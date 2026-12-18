@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # HiGHS releases can change which optimal solution is returned; update
+      # highs only after comparing results with pyDEA (see CLAUDE.md)
+      - dependency-name: highs

@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is in progress or not yet started. Its decision record will be `docs/decisions/0001-highs-js-and-toolchain.md`. Until it is approved, treat the architecture and commands below as the intended design, not as a description of existing code. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and awaiting approval. Its decision record is `docs/decisions/0001-highs-js-and-toolchain.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).
@@ -31,39 +31,54 @@ pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `3fee3af
 
 ## Commands
 
-To be filled in by phase 1. Expected:
-
 ```
-npm ci              # install exact locked versions
+npm ci              # install exact locked versions (Node >= 22)
 npm run dev         # Vite dev server
-npm run build       # production build for GitHub Pages
-npm test            # Vitest (core library, in Node)
+npm run build       # typecheck + production build into dist/
+npm test            # Vitest (core library, in Node); ~25 s, mostly the 1000-DMU Book1 data
+npx vitest run tests/lp.test.ts -t "statuses"   # one file / one test
 npm run typecheck   # tsc --noEmit
+node scripts/bench.ts env_book1 3               # timing on Book1
 ```
 
-## Architecture (intended)
+- Production build as GitHub Pages serves it: `BASE_PATH=/webDEA/ npm run build && npx vite preview`, then open `http://localhost:4173/webDEA/`. The deploy workflow sets `BASE_PATH=/<repo>/`.
+- Node runs `.ts` files directly (type stripping), so code must use erasable TypeScript only (`erasableSyntaxOnly`: no enums, namespaces or parameter properties).
+- Reference results (`tests/reference/*.json`) come from pyDEA through `scripts/make_fixtures.py`, which runs the same pipeline as pyDEA's CLI but keeps full precision (the CLI's csv output has 6 decimals). Run it with pyDEA's environment and `PYTHONHASHSEED=0`, with pyDEA on `PYTHONPATH`, from a temp directory or this repo (never write inside the pyDEA folder). Parameter files are in `docs/research/phase1/cases/`. Each fixture records the pyDEA commit in `source`.
+- `docs/research/phase1/capture.py` and `replay.mjs` record every HiGHS call pyDEA makes and replay it in highs-js. Use them to find out why a result differs from pyDEA.
 
-- `src/core/`: DEA models, parameters, validation and solutions. Pure TypeScript with **no DOM or browser APIs**, so it runs and is tested in Node.
-- `src/solver/`: the only code that talks to highs-js (see "Solver").
-- `src/io/`: xlsx/csv reading and writing, and the pyDEA parameters text format.
-- `src/worker/`: the Web Worker that runs the core. It reports progress and supports cancel.
-- `src/ui/`: the page. It talks to the worker by messages only and never calls the core or solver directly.
-- `tests/`: Vitest tests. `tests/reference/` holds the reference test set generated from pyDEA.
+## Architecture
+
+- `src/core/`: DEA models, validation checks and results. Pure TypeScript with **no DOM or browser APIs**, so it runs and is tested in Node.
+  - `envelopment.ts`, `multiplier.ts`: radial models (CRS/VRS, input/output). They build each LP with the same columns, rows and edit order as pyDEA (see "Numerical results").
+  - `checks.ts`: `checkRadialResult`, solver-independent validity checks of weights and lambdas.
+  - `data.ts`: data and result types, pyDEA's DMU-code order and name order, score normalisation.
+  - Planned: parameters, validation, the remaining model options.
+- `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, and `browser.ts` loads it in a browser with the right `.wasm` URL.
+- `src/io/` (planned): xlsx/csv reading and writing, and the pyDEA parameters text format.
+- `src/worker/`: the Web Worker that runs the core. It reports progress. Cancel terminates the worker (see "Browser and deployment").
+- `src/ui/`: the page. It talks to the worker by messages only (`src/ui/solver-client.ts`) and never calls the core or solver directly. It only imports their types.
+- `tests/`: Vitest tests. `tests/reference/` holds the reference results generated from pyDEA. `tests/fixtures.ts` loads them.
+- `docs/decisions/`: decision records. `docs/research/`: scripts and raw results behind them. `docs/differences.md`: intentional differences from pyDEA.
 
 Keep the core free of UI concerns. Long-running work must never run on the main thread.
 
 ## Solver
 
-- **Every solve goes through one wrapper in `src/solver/`** (the equivalent of pyDEA's `dea_utils.solve_lp()`). Nothing else imports `highs`.
-- Pin `highs` to an exact version. A solver update can change which of several optimal solutions (weights, lambdas, duals) is returned. Change the pin only after rerunning the reference comparison.
+- **Every solve goes through one wrapper in `src/solver/`**: `ReusableLp` in `lp.ts`, the equivalent of pyDEA's `dea_utils.solve_lp()`. Nothing else imports `highs`.
+- `highs` is pinned to **1.16.1**, which embeds the same HiGHS build as pyDEA's highspy 1.16.1 (git hash ae2dc9e). Replaying pyDEA's HiGHS calls in it gives bit-identical results (decision 0001). A solver update can change which of several optimal solutions (weights, lambdas, duals) is returned. Change the pin only together with pyDEA's highspy pin, after rerunning the replay and the reference comparison. Dependabot is told to ignore `highs`.
 - The wrapper is responsible for:
   - converting maximisation to minimisation so dual signs are consistent (as pyDEA's `_DEASolver` does)
   - mapping HiGHS statuses to the project's status codes, including infeasible-or-unbounded and unknown
-  - fixed options: dual simplex and a fixed random seed, so results are repeatable
-  - retrying with stricter options (feasibility tolerances, presolve off, scaling off) or primal simplex when a result fails the consistency checks, as pyDEA does
-  - building the model text with full number precision and valid, unique variable and constraint names
+  - fixed options: `solver=simplex` (dual simplex) and `random_seed=0`, so results are repeatable
+  - keeping the HiGHS model between DMUs and editing it in place (hot start, pyDEA's `LP_REUSE='hot'`), and checking every hot-started solution with `certificateMeasures` (primal and dual feasibility and the duality gap, recomputed from the model), rebuilding and solving from scratch if it fails
+  - retrying with primal simplex when HiGHS returns status "unknown" (done), and with stricter options (feasibility tolerances, presolve off, scaling off) when a multiplier result fails the consistency checks (planned, as pyDEA does)
+  - building the model through the persistent API with typed arrays (`addCols` without entries, then one CSR `addRows`, as PuLP does). **Don't build LP-format text.** Names with a space, `[` or `:` abort the Wasm module, and `1x` or `x-1` are silently mis-parsed. The API needs no names.
+- Every `highs.createModel()` must be disposed. Models are not garbage-collected (about 150 KB each leaks otherwise). `ReusableLp` disposes in `finally` and supports `using`.
+- Don't set the `threads` option: the build is single-threaded and highs-js throws.
+- `getSolution()` throws for some non-optimal statuses. Read solutions only for optimal LPs.
+- After a Wasm `RuntimeError` (abort), load a new HiGHS runtime instead of reusing the old one.
 - Multiplier LPs can have unbounded optimal faces, and badly scaled data can produce slightly infeasible "optimal" points. Port pyDEA's multiplier solution check (`check_primal`, `certified_dual_bound`, `select_bounded_solution`) rather than trusting raw solver output.
-- Solve DMUs in sorted order and create variables in name order, as pyDEA does, so results are repeatable.
+- Solve DMUs in sorted order and create variables in name order, as pyDEA does, so results are repeatable. Note pyDEA's DMU codes: `InputData.add_coefficient` gives the DMU at file position d the code `dmu_{d*K+1}`, where K is the number of categories in the file (dmu_1, dmu_5, dmu_9, ... for K = 4), and sorts codes as strings. `pyDeaCodeOrder` in `src/core/data.ts` reproduces this.
 
 ## Parity
 
@@ -80,11 +95,15 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 - Efficiency scores must match the reference test set to a tolerance. A score difference is a bug until shown otherwise.
 - Weights, lambdas and duals can legitimately differ where the LP has several optimal solutions. Judge them by validity checks (feasibility, objective value, complementary slackness, normalisation), not by exact match. Never loosen a tolerance to make a mismatch pass.
 - When the reference set is regenerated, record the pyDEA commit and `PYTHONHASHSEED` used next to it.
+- Which optimal vertex HiGHS returns depends on column order, row order, the edit sequence (coefficients, then row bounds, then costs) and the starting basis. With pyDEA's layout, webDEA's envelopment lambdas and duals are bit-identical to pyDEA's (`tests/pydea-match.test.ts`). Keep that layout when porting more models.
+- pyDEA keeps categories and multiplier DMU rows in Python sets, so some of its orders follow `PYTHONHASHSEED`. Don't try to reproduce hash order (see `docs/differences.md`). Fixtures store pyDEA's seed-0 category order (`pyDEACategoryOrder`) for the exact tests.
+- pyDEA normalises scores within 1e-7 of 1 to 1 (`SCORE_ROUNDOFF_TOLERANCE`), see `normalizeScore`.
 
 ## Browser and deployment
 
 - The site must work under the GitHub Pages base path (`/<repo>/`), including loading the `.wasm` file from the worker.
-- Large runs must stay responsive: progress updates from the worker, and a working Cancel button.
+- Large runs must stay responsive: progress updates from the worker, and a working Cancel button. HiGHS solves synchronously, so a busy worker can't read a cancel message, and `SharedArrayBuffer` needs COOP/COEP headers that GitHub Pages can't send. Cancel therefore terminates the worker and starts a new one (`src/ui/solver-client.ts`).
+- The worker loads `highs.wasm` through `import wasmUrl from 'highs/runtime?url'` (`src/solver/browser.ts`), which Vite emits as a hashed asset under the base path.
 - Supported browsers: current Chrome, Edge, Firefox and Safari, unless the decision record says otherwise.
 
 ## Licensing
@@ -94,7 +113,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 ## Working rules
 
 ### Git and GitHub
-- Do each piece of work in its own git worktree, on a branch with a descriptive name based on the work (e.g. `check-highs-js`), never a random or generated name. (The repo has not been initialised yet. The first session may run `git init` in this folder.)
+- Do each piece of work in its own git worktree, on a branch with a descriptive name based on the work (e.g. `check-highs-js`), never a random or generated name.
 - Never push, force-push, or rewrite published history unless asked.
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.
 - When you're done, list the commits you made (hash and subject) so the user can review them before pushing.

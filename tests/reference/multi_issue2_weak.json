@@ -1,0 +1,150 @@
+{
+ "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "parameters": {
+  "INPUT_CATEGORIES": "x1; x2",
+  "OUTPUT_CATEGORIES": "q",
+  "DEA_FORM": "multi",
+  "RETURN_TO_SCALE": "VRS",
+  "ORIENTATION": "output",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "q",
+  "MAXIMIZE_SLACKS": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "0"
+ },
+ "data": {
+  "dmus": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "E"
+  ],
+  "categories": [
+   "x1",
+   "x2",
+   "q"
+  ],
+  "values": [
+   [
+    2.0,
+    5.0,
+    1.0
+   ],
+   [
+    2.0,
+    4.0,
+    2.0
+   ],
+   [
+    6.0,
+    6.0,
+    3.0
+   ],
+   [
+    3.0,
+    2.0,
+    1.0
+   ],
+   [
+    6.0,
+    2.0,
+    2.0
+   ]
+  ]
+ },
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "x2",
+   "x1"
+  ],
+  "outputs": [
+   "q"
+  ]
+ },
+ "models": [
+  {
+   "model": "output orientation, VRS",
+   "orientation": "output",
+   "returnsToScale": "VRS",
+   "form": "multi",
+   "dmus": {
+    "A": {
+     "status": 1,
+     "efficiency": 0.5,
+     "lambdas": {
+      "B": 1.0
+     },
+     "inputDuals": {
+      "x2": 0.0,
+      "x1": 0.25
+     },
+     "outputDuals": {
+      "q": 1.0
+     },
+     "vrsDual": 1.5
+    },
+    "D": {
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D": 1.0
+     },
+     "inputDuals": {
+      "x2": 0.6666666666666666,
+      "x1": 0.3333333333333333
+     },
+     "outputDuals": {
+      "q": 1.0
+     },
+     "vrsDual": -1.333333333333333
+    },
+    "E": {
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "E": 1.0
+     },
+     "inputDuals": {
+      "x2": 0.3333333333333333,
+      "x1": 0.16666666666666666
+     },
+     "outputDuals": {
+      "q": 0.5
+     },
+     "vrsDual": -0.6666666666666665
+    },
+    "B": {
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "B": 1.0
+     },
+     "inputDuals": {
+      "x2": 0.3333333333333333,
+      "x1": 0.16666666666666666
+     },
+     "outputDuals": {
+      "q": 0.5
+     },
+     "vrsDual": -0.6666666666666665
+    },
+    "C": {
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "x2": 0.0,
+      "x1": 0.0
+     },
+     "outputDuals": {
+      "q": 0.3333333333333333
+     },
+     "vrsDual": 1.0
+    }
+   }
+  }
+ ]
+}

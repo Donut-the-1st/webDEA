@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>webDEA</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M2 14 L6 6 L10 9 L14 2%22 stroke=%22%230969da%22 stroke-width=%222%22 fill=%22none%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>webDEA</h1>
+      <p class="tagline">Data envelopment analysis in your browser. Toolchain preview: the data stays on your computer.</p>
+    </header>
+    <main>
+      <form id="run-form">
+        <fieldset>
+          <legend>Data</legend>
+          <label>Sample data set
+            <select id="sample">
+              <option value="page181">Hospitals (14 DMUs)</option>
+              <option value="issue2">Issue #2 example (5 DMUs)</option>
+              <option value="book1">Book1 (1000 DMUs)</option>
+            </select>
+          </label>
+          <p id="sample-info" class="muted"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Model</legend>
+          <label><input type="radio" name="form" value="envelopment" checked /> Envelopment</label>
+          <label><input type="radio" name="form" value="multiplier" /> Multiplier</label>
+          <div class="row">
+            <label><input type="checkbox" name="rts" value="CRS" checked /> CRS</label>
+            <label><input type="checkbox" name="rts" value="VRS" checked /> VRS</label>
+            <span class="sep"></span>
+            <label><input type="checkbox" name="orientation" value="input" checked /> Input oriented</label>
+            <label><input type="checkbox" name="orientation" value="output" checked /> Output oriented</label>
+          </div>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" id="run">Run</button>
+          <button type="button" id="cancel" disabled>Cancel</button>
+          <progress id="progress" max="1" value="0"></progress>
+          <span id="status" role="status" class="muted">Loading solver…</span>
+        </div>
+      </form>
+      <section id="results"></section>
+    </main>
+    <footer class="muted">
+      Solver: <span id="highs-version">HiGHS (loading)</span> via highs-js, in a Web Worker.
+      Results follow <a href="https://github.com/Donut-the-1st/pyDEA">pyDEA</a>.
+    </footer>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>

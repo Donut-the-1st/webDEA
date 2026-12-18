@@ -1,0 +1,404 @@
+/**
+ * A linear program that is solved many times with small edits in between,
+ * as DEA solves one LP per DMU. Mirrors pyDEA's solve path
+ * (pyDEA/core/utils/dea_utils.py: solve_lp, _DEASolver, is_certified_optimal):
+ *
+ * - HiGHS options: simplex, random_seed 0 (pyDEA's _FIXED_HIGHS_OPTIONS).
+ * - Maximisation problems are passed to HiGHS as minimisation of the negated
+ *   objective, and row duals are flipped back, so duals have one sign
+ *   convention whatever the sense.
+ * - The HiGHS model is kept between solves and edited in place, so each solve
+ *   starts from the last basis (pyDEA's LP_REUSE = 'hot'). A solution of an
+ *   edited model is accepted only if it is optimal and passes
+ *   certificateMeasures(); otherwise the LP is rebuilt and solved from scratch.
+ * - If HiGHS ends with status "unknown", the LP is solved again from scratch
+ *   with primal simplex.
+ *
+ * The model is built with the same calls, in the same order, as PuLP 4 makes
+ * through highspy (addCols without entries, then addRows in row-wise form), so
+ * that HiGHS sees the same model and returns the same optimal vertex.
+ */
+import type { Highs } from './highs.ts';
+
+type Model = ReturnType<Highs['createModel']>;
+
+export type LpStatus =
+  | 'optimal'
+  | 'infeasible'
+  | 'unbounded'
+  | 'infeasibleOrUnbounded'
+  | 'unknown'
+  | 'error';
+
+export type Sense = 'minimize' | 'maximize';
+
+/** One row: lower <= sum(values[k] * x[cols[k]]) <= upper. */
+export interface RowInput {
+  lower: number;
+  upper: number;
+  cols: number[];
+  values: number[];
+}
+
+export interface LpInput {
+  sense: Sense;
+  cost: number[];
+  colLower: number[];
+  colUpper: number[];
+  rows: RowInput[];
+}
+
+export interface LpSolution {
+  status: LpStatus;
+  /** Objective value in the LP's own sense, computed from the column values. */
+  objective: number;
+  colValue: Float64Array;
+  /** Row duals; for a maximisation problem the sign is flipped back (as pyDEA does). */
+  rowDual: Float64Array;
+  /** True if the solution came from the edited (hot-started) model. */
+  reused: boolean;
+}
+
+/** HiGHS options set for every DEA LP (pyDEA's _FIXED_HIGHS_OPTIONS). */
+export const FIXED_OPTIONS = { solver: 'simplex', random_seed: 0 } as const;
+/** Options of the second solve after status "unknown" (pyDEA's PRIMAL_SIMPLEX_OPTIONS). */
+export const PRIMAL_SIMPLEX_OPTIONS = { simplex_strategy: 4 } as const;
+/** Relative tolerance of the optimality certificate (pyDEA's CERTIFICATE_TOLERANCE). */
+export const CERTIFICATE_TOLERANCE = 1e-9;
+
+export type HighsOptions = Record<string, string | number | boolean>;
+
+const STATUS_BY_CODE: Record<number, LpStatus> = {
+  7: 'optimal',
+  8: 'infeasible',
+  9: 'infeasibleOrUnbounded',
+  10: 'unbounded',
+  15: 'unknown',
+};
+
+export class ReusableLp {
+  private readonly highs: Highs;
+  private readonly sense: Sense;
+  /** Objective as HiGHS sees it (negated for maximisation). */
+  private readonly minCost: Float64Array;
+  private readonly colLower: Float64Array;
+  private readonly colUpper: Float64Array;
+  private readonly rowLower: Float64Array;
+  private readonly rowUpper: Float64Array;
+  /** Row-wise entries, kept to rebuild the model and to check certificates. */
+  private readonly rowEntries: Map<number, number>[];
+  private model: Model | undefined;
+  private solvedOnce = false;
+  private pendingCoefficients: [number, number, number][] = [];
+  private pendingRowBounds = new Set<number>();
+  private pendingCosts = new Set<number>();
+  /** Counts of hot solves and of rejected hot solutions, for diagnostics. */
+  readonly counts = { solves: 0, reused: 0, rejected: 0, primalRetries: 0 };
+
+  private readonly extraOptions: HighsOptions;
+
+  constructor(highs: Highs, lp: LpInput, extraOptions: HighsOptions = {}) {
+    this.highs = highs;
+    this.extraOptions = extraOptions;
+    this.sense = lp.sense;
+    const sign = lp.sense === 'maximize' ? -1 : 1;
+    // -0 for a negated zero, as Python gives for -objective
+    this.minCost = Float64Array.from(lp.cost, (c) => sign * c);
+    this.colLower = Float64Array.from(lp.colLower);
+    this.colUpper = Float64Array.from(lp.colUpper);
+    this.rowLower = Float64Array.from(lp.rows, (r) => r.lower);
+    this.rowUpper = Float64Array.from(lp.rows, (r) => r.upper);
+    this.rowEntries = lp.rows.map((r) => {
+      const entries = new Map<number, number>();
+      r.cols.forEach((col, k) => entries.set(col, (entries.get(col) ?? 0) + r.values[k]!));
+      return entries;
+    });
+  }
+
+  get numCols(): number {
+    return this.minCost.length;
+  }
+
+  get numRows(): number {
+    return this.rowLower.length;
+  }
+
+  setCoefficient(row: number, col: number, value: number): void {
+    const entries = this.rowEntries[row]!;
+    if ((entries.get(col) ?? 0) === value) return;
+    if (value === 0) entries.delete(col);
+    else entries.set(col, value);
+    this.pendingCoefficients.push([row, col, value]);
+  }
+
+  setRowBounds(row: number, lower: number, upper: number): void {
+    if (this.rowLower[row] === lower && this.rowUpper[row] === upper) return;
+    this.rowLower[row] = lower;
+    this.rowUpper[row] = upper;
+    this.pendingRowBounds.add(row);
+  }
+
+  setCost(col: number, cost: number): void {
+    const value = this.sense === 'maximize' ? -cost : cost;
+    if (Object.is(this.minCost[col], value)) return;
+    this.minCost[col] = value;
+    this.pendingCosts.add(col);
+  }
+
+  /** Solves the LP, reusing the HiGHS model and basis of the last solve when possible. */
+  solve(): LpSolution {
+    this.counts.solves++;
+    let reused = false;
+    let status: LpStatus;
+    if (this.model && this.solvedOnce) {
+      this.applyPendingChanges(this.model);
+      status = this.run(this.model);
+      reused = true;
+      this.counts.reused++;
+      if (status !== 'optimal' || !this.isCertifiedOptimal(this.model)) {
+        this.counts.rejected++;
+        reused = false;
+        status = this.rebuildAndRun(this.extraOptions);
+      }
+    } else {
+      status = this.rebuildAndRun(this.extraOptions);
+    }
+    if (status === 'unknown') {
+      const options = { ...this.extraOptions, ...PRIMAL_SIMPLEX_OPTIONS };
+      this.counts.primalRetries++;
+      // like pyDEA, the primal simplex solve uses a separate model; the next
+      // solve rebuilds the default one
+      const primal = this.buildModel(options);
+      try {
+        status = this.run(primal);
+        const result = this.readSolution(primal, status, false);
+        this.disposeModel();
+        return result;
+      } finally {
+        primal.dispose();
+      }
+    }
+    return this.readSolution(this.model!, status, reused);
+  }
+
+  /** Measures checked before a hot-started solution is accepted (see isCertifiedOptimal). */
+  certificateMeasures(): { primal: number; dual: number; gap: number } | undefined {
+    return this.model ? measures(this, this.model) : undefined;
+  }
+
+  dispose(): void {
+    this.disposeModel();
+  }
+
+  [Symbol.dispose](): void {
+    this.dispose();
+  }
+
+  // --- internals -----------------------------------------------------------
+
+  /** @internal data for certificate checks */
+  get data() {
+    return {
+      cost: this.minCost,
+      colLower: this.colLower,
+      colUpper: this.colUpper,
+      rowLower: this.rowLower,
+      rowUpper: this.rowUpper,
+      rowEntries: this.rowEntries,
+    };
+  }
+
+  private isCertifiedOptimal(model: Model): boolean {
+    const m = measures(this, model);
+    return m !== undefined && Math.max(m.primal, m.dual, m.gap) <= CERTIFICATE_TOLERANCE;
+  }
+
+  private disposeModel(): void {
+    this.model?.dispose();
+    this.model = undefined;
+    this.solvedOnce = false;
+  }
+
+  private rebuildAndRun(options: HighsOptions): LpStatus {
+    this.disposeModel();
+    this.model = this.buildModel(options);
+    const status = this.run(this.model);
+    this.solvedOnce = true;
+    return status;
+  }
+
+  private buildModel(options: HighsOptions): Model {
+    const model = this.highs.createModel();
+    try {
+      model.options.set({ output_flag: false, ...FIXED_OPTIONS, ...options });
+      const n = this.numCols;
+      const empty = new Int32Array(0);
+      model.addCols({
+        cost: this.minCost,
+        lower: this.colLower,
+        upper: this.colUpper,
+        matrix: {
+          format: 'csc',
+          numRows: 0,
+          numCols: n,
+          starts: new Int32Array(n + 1),
+          indices: empty,
+          values: new Float64Array(0),
+        },
+      });
+      const starts = new Int32Array(this.numRows + 1);
+      const indices: number[] = [];
+      const values: number[] = [];
+      this.rowEntries.forEach((entries, row) => {
+        starts[row] = indices.length;
+        for (const [col, value] of entries) {
+          if (value !== 0) {
+            indices.push(col);
+            values.push(value);
+          }
+        }
+      });
+      starts[this.numRows] = indices.length;
+      model.addRows({
+        lower: this.rowLower,
+        upper: this.rowUpper,
+        matrix: {
+          format: 'csr',
+          numRows: this.numRows,
+          numCols: n,
+          starts,
+          indices: Int32Array.from(indices),
+          values: Float64Array.from(values),
+        },
+      });
+    } catch (error) {
+      model.dispose();
+      throw error;
+    }
+    this.pendingCoefficients = [];
+    this.pendingRowBounds.clear();
+    this.pendingCosts.clear();
+    return model;
+  }
+
+  /** Applies edits in the order PuLP's applyChanges does: coefficients, row bounds, costs. */
+  private applyPendingChanges(model: Model): void {
+    for (const [row, col, value] of this.pendingCoefficients) model.changeCoefficient(row, col, value);
+    if (this.pendingRowBounds.size) {
+      const rows = [...this.pendingRowBounds];
+      model.changeRowsBounds(
+        { kind: 'set', indices: Int32Array.from(rows) },
+        Float64Array.from(rows, (r) => this.rowLower[r]!),
+        Float64Array.from(rows, (r) => this.rowUpper[r]!),
+      );
+    }
+    if (this.pendingCosts.size) {
+      const cols = [...this.pendingCosts];
+      model.changeColsCost(
+        { kind: 'set', indices: Int32Array.from(cols) },
+        Float64Array.from(cols, (c) => this.minCost[c]!),
+      );
+    }
+    this.pendingCoefficients = [];
+    this.pendingRowBounds.clear();
+    this.pendingCosts.clear();
+  }
+
+  private run(model: Model): LpStatus {
+    model.run();
+    return STATUS_BY_CODE[model.getModelStatus()] ?? 'error';
+  }
+
+  private readSolution(model: Model, status: LpStatus, reused: boolean): LpSolution {
+    if (status !== 'optimal') {
+      // HiGHS has no valid solution to return (getSolution throws for some statuses)
+      return {
+        status,
+        objective: Number.NaN,
+        colValue: new Float64Array(this.numCols).fill(Number.NaN),
+        rowDual: new Float64Array(this.numRows).fill(Number.NaN),
+        reused,
+      };
+    }
+    const solution = model.getSolution();
+    const rowDual = Float64Array.from(solution.rowDual);
+    if (this.sense === 'maximize') for (let i = 0; i < rowDual.length; i++) rowDual[i] = -rowDual[i]!;
+    const sign = this.sense === 'maximize' ? -1 : 1;
+    let objective = 0;
+    for (let j = 0; j < this.numCols; j++) {
+      const c = this.minCost[j]!;
+      if (c !== 0) objective += sign * c * solution.colValue[j]!;
+    }
+    return { status, objective, colValue: Float64Array.from(solution.colValue), rowDual, reused };
+  }
+}
+
+/**
+ * Checks the last HiGHS solution independently of the solver: the primal values
+ * must satisfy the rows and bounds, the duals must be feasible for the dual LP,
+ * and the primal and dual objective values must agree. Row activities and
+ * reduced costs are recomputed from the model's matrix. Violations and the gap
+ * are measured relative to 1 plus the magnitude of the terms they are made of.
+ * A port of pyDEA's dea_utils.certificate_measures.
+ */
+function measures(lp: ReusableLp, model: Model): { primal: number; dual: number; gap: number } | undefined {
+  const { cost, colLower, colUpper, rowLower, rowUpper, rowEntries } = lp.data;
+  let sol;
+  try {
+    sol = model.getSolution();
+  } catch {
+    return undefined;
+  }
+  const x = sol.colValue;
+  const y = sol.rowDual;
+  if (x.length !== cost.length || y.length !== rowLower.length) return undefined;
+  const nCol = cost.length;
+  const reduced = Float64Array.from(cost);
+  const colSize = Float64Array.from(cost, (c) => 1 + Math.abs(c));
+  let primal = 0;
+  rowEntries.forEach((entries, i) => {
+    let activity = 0;
+    let size = 1;
+    for (const [j, a] of entries) {
+      const term = a * x[j]!;
+      activity += term;
+      size += Math.abs(term);
+      const dualTerm = a * y[i]!;
+      reduced[j]! -= dualTerm;
+      colSize[j]! += Math.abs(dualTerm);
+    }
+    primal = Math.max(primal, Math.max(rowLower[i]! - activity, activity - rowUpper[i]!) / size);
+  });
+  for (let j = 0; j < nCol; j++) {
+    primal = Math.max(primal, Math.max(colLower[j]! - x[j]!, x[j]! - colUpper[j]!) / (1 + Math.abs(x[j]!)));
+  }
+  let dual = 0;
+  let primalObj = 0;
+  let primalAbs = 0;
+  let dualObj = 0;
+  let dualAbs = 0;
+  for (let i = 0; i < rowLower.length; i++) {
+    const bound = y[i]! > 0 ? rowLower[i]! : rowUpper[i]!;
+    if (!Number.isFinite(bound)) {
+      dual = Math.max(dual, Math.abs(y[i]!) / (1 + Math.abs(y[i]!)));
+    } else {
+      dualObj += y[i]! * bound;
+      dualAbs += Math.abs(y[i]! * bound);
+    }
+  }
+  for (let j = 0; j < nCol; j++) {
+    const d = reduced[j]!;
+    const bound = d > 0 ? colLower[j]! : colUpper[j]!;
+    if (!Number.isFinite(bound)) {
+      dual = Math.max(dual, Math.abs(d) / colSize[j]!);
+    } else {
+      dualObj += d * bound;
+      dualAbs += Math.abs(d * bound);
+    }
+    primalObj += cost[j]! * x[j]!;
+    primalAbs += Math.abs(cost[j]! * x[j]!);
+  }
+  if ([primal, dual].some(Number.isNaN)) return { primal: Infinity, dual: Infinity, gap: Infinity };
+  const gap = Math.abs(primalObj - dualObj) / (1 + primalAbs + dualAbs);
+  return { primal, dual, gap };
+}

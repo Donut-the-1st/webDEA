@@ -13,7 +13,7 @@
  * Output orientation: max phi    s.t. -phi y_r0 + sum_j lambda_j y_rj >= 0,
  *                                     -sum_j lambda_j x_ij >= -x_i0, phi >= 1.
  */
-import { columnOf, normalizeScore, pyDeaCodeOrder, ZERO_TOLERANCE } from './data.ts';
+import { checkUniqueDmuNames, columnOf, normalizeScore, pyDeaCodeOrder, ZERO_TOLERANCE } from './data.ts';
 import type { DeaData, DmuResult, ModelResult, RadialModelSpec, RunControl } from './data.ts';
 import type { Highs } from '../solver/highs.ts';
 import { ReusableLp } from '../solver/lp.ts';
@@ -27,6 +27,7 @@ export function solveEnvelopment(
 ): ModelResult {
   const n = data.dmus.length;
   if (n === 0) throw new Error('No DMUs');
+  checkUniqueDmuNames(data);
   const order = pyDeaCodeOrder(n, data.categories.length); // lambda column order and solve order
   const lambdaCol = new Array<number>(n);
   order.forEach((dmu, k) => (lambdaCol[dmu] = 1 + k));
@@ -109,8 +110,15 @@ export function solveEnvelopment(
       result.dmus[data.dmus[dmu]!] = entry;
       control.onProgress?.(count + 1, n);
     });
-  } finally {
-    lp.dispose();
+  } catch (error) {
+    // after a Wasm abort, disposing can throw too; report the first error
+    try {
+      lp.dispose();
+    } catch {
+      // ignore
+    }
+    throw error;
   }
+  lp.dispose();
   return result;
 }

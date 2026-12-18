@@ -68,3 +68,9 @@ test('Wasm memory stays flat over thousands of solves', () => {
   for (let k = 0; k < 300; k++) solveEnvelopment(highs, fixture.data, spec); // 4,200 LP solves, 300 models
   expect(highs.memoryBytes).toBe(before);
 });
+
+test('data with duplicate DMU names is refused', () => {
+  const data = { dmus: ['A', 'A'], categories: ['x', 'y'], values: [[1, 1], [2, 1]] };
+  const spec = { orientation: 'input', returnsToScale: 'CRS', inputs: ['x'], outputs: ['y'] } as const;
+  expect(() => solveEnvelopment(highs, data, spec)).toThrow('Some DMUs have the same name: A');
+});

@@ -18,27 +18,39 @@ const results = $<HTMLElement>('results');
 const sampleSelect = $<HTMLSelectElement>('sample');
 
 const client = new SolverClient();
-client.ready.then((version) => {
-  $('highs-version').textContent = `HiGHS ${version}`;
-  status.textContent = 'Ready.';
-});
+client.ready.then(
+  (version) => {
+    $('highs-version').textContent = `HiGHS ${version}`;
+    status.textContent = 'Ready.';
+  },
+  (error: Error) => {
+    status.textContent = `Error: ${error.message}`;
+  },
+);
 
 const samples = new Map<string, Promise<Sample>>();
 function loadSample(name: string): Promise<Sample> {
   if (!samples.has(name)) {
     // BASE_URL is the GitHub Pages base path in production builds
-    samples.set(name, fetch(`${import.meta.env.BASE_URL}samples/${name}.json`).then((r) => {
+    const loading = fetch(`${import.meta.env.BASE_URL}samples/${name}.json`).then((r) => {
       if (!r.ok) throw new Error(`Could not load sample ${name}: ${r.status}`);
       return r.json() as Promise<Sample>;
-    }));
+    });
+    // forget a failed load, so that the next attempt fetches again
+    loading.catch(() => samples.delete(name));
+    samples.set(name, loading);
   }
   return samples.get(name)!;
 }
 
 async function showSampleInfo() {
-  const sample = await loadSample(sampleSelect.value);
-  $('sample-info').textContent =
-    `${sample.title}. Inputs: ${sample.inputs.join(', ')}. Outputs: ${sample.outputs.join(', ')}.`;
+  try {
+    const sample = await loadSample(sampleSelect.value);
+    $('sample-info').textContent =
+      `${sample.title}. Inputs: ${sample.inputs.join(', ')}. Outputs: ${sample.outputs.join(', ')}.`;
+  } catch (error) {
+    $('sample-info').textContent = (error as Error).message;
+  }
 }
 sampleSelect.addEventListener('change', showSampleInfo);
 void showSampleInfo();
@@ -47,9 +59,30 @@ function checked(name: string): string[] {
   return [...form.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((i) => i.value);
 }
 
+let running = false;
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const sample = await loadSample(sampleSelect.value);
+  if (running) return;
+  running = true;
+  runButton.disabled = true;
+  try {
+    await runSelected();
+  } finally {
+    running = false;
+    runButton.disabled = false;
+    cancelButton.disabled = true;
+  }
+});
+
+async function runSelected() {
+  let sample: Sample;
+  try {
+    sample = await loadSample(sampleSelect.value);
+  } catch (error) {
+    status.textContent = `Error: ${(error as Error).message}`;
+    return;
+  }
   const formValue = checked('form')[0] as 'envelopment' | 'multiplier';
   const specs: RadialModelSpec[] = [];
   // pyDEA's model order: CRS before VRS, input before output
@@ -62,7 +95,6 @@ form.addEventListener('submit', async (event) => {
     status.textContent = 'Choose at least one returns-to-scale option and one orientation.';
     return;
   }
-  runButton.disabled = true;
   cancelButton.disabled = false;
   progress.value = 0;
   status.textContent = 'Solving…';
@@ -77,11 +109,8 @@ form.addEventListener('submit', async (event) => {
     renderResults(sample, modelResults);
   } catch (error) {
     status.textContent = error instanceof DOMException && error.name === 'AbortError' ? 'Cancelled.' : `Error: ${(error as Error).message}`;
-  } finally {
-    runButton.disabled = false;
-    cancelButton.disabled = true;
   }
-});
+}
 
 cancelButton.addEventListener('click', () => client.cancel());
 

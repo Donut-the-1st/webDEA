@@ -53,6 +53,15 @@ export function inNameOrder(names: readonly string[]): string[] {
   });
 }
 
+/** Throws if two DMUs share a name; results are keyed by DMU name (pyDEA refuses such data too). */
+export function checkUniqueDmuNames(data: DeaData): void {
+  const seen = new Set<string>();
+  for (const name of data.dmus) {
+    if (seen.has(name)) throw new Error(`Some DMUs have the same name: ${name}`);
+    seen.add(name);
+  }
+}
+
 export function columnOf(data: DeaData, category: string): number {
   const index = data.categories.indexOf(category);
   if (index < 0) throw new Error(`Unknown category: ${category}`);

@@ -11,7 +11,7 @@ import type { RunRequest, WorkerMessage } from './protocol.ts';
 
 const post = (message: WorkerMessage) => self.postMessage(message);
 
-const highsReady: Promise<Highs> = createBrowserHighs();
+let highsReady: Promise<Highs> = createBrowserHighs();
 
 highsReady.then(
   (highs) => post({ type: 'ready', highsVersion: `${highs.version.string} (${highs.version.gitHash})` }),
@@ -42,6 +42,8 @@ self.addEventListener('message', async (event: MessageEvent<RunRequest>) => {
     });
     post({ type: 'result', results, milliseconds: performance.now() - start });
   } catch (error) {
+    // an aborted Wasm module must not be used again: load a new runtime
+    if (error instanceof WebAssembly.RuntimeError) highsReady = createBrowserHighs();
     post({ type: 'error', message: error instanceof Error ? error.message : String(error) });
   }
 });

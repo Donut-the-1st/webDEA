@@ -4,13 +4,17 @@ Runs the same pipeline as pyDEA's CLI (read the data, build the models,
 solve every DMU) and stores the results at full precision, which the CLI's
 csv/xlsx output does not keep.
 
-usage (from the pyDEA checkout, with its environment):
-    PYTHONHASHSEED=0 python path/to/make_fixtures.py params.txt out.json
+usage (with pyDEA's environment, pyDEA on PYTHONPATH, from any directory
+outside the pyDEA folder, e.g. this repository):
+    PYTHONHASHSEED=0 PYTHONPATH=<pyDEA> python scripts/make_fixtures.py params.txt out.json
 """
 import json
 import math
+import os
 import subprocess
 import sys
+
+import pyDEA
 
 from pyDEA.core.data_processing.parameters import parse_parameters_from_file
 from pyDEA.core.data_processing.read_data import (
@@ -63,8 +67,12 @@ def main(params_file, out_file):
             'form': model_params.get_parameter_value('DEA_FORM'),
             'dmus': per_dmu,
         })
+    # the commit of the pyDEA checkout that was imported, not of the cwd
+    pydea_dir = os.path.dirname(os.path.dirname(os.path.abspath(pyDEA.__file__)))
     commit = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True,
-                            text=True).stdout.strip()
+                            text=True, cwd=pydea_dir).stdout.strip()
+    if not commit:
+        sys.exit(f'Could not read the git commit of pyDEA in {pydea_dir}')
     json.dump({
         'source': 'pyDEA ' + commit,
         'parameters': {k: params.get_parameter_value(k) for k in (

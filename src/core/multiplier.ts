@@ -19,7 +19,7 @@
  * (multiplier_solution_check.py: check_primal, select_bounded_solution) and
  * the re-solve with stricter options (MultiplierModelBase._resolve_if_inaccurate).
  */
-import { columnOf, inNameOrder, normalizeScore, pyDeaCodeOrder } from './data.ts';
+import { checkUniqueDmuNames, columnOf, inNameOrder, normalizeScore, pyDeaCodeOrder } from './data.ts';
 import type { DeaData, DmuResult, ModelResult, RadialModelSpec, RunControl } from './data.ts';
 import type { Highs } from '../solver/highs.ts';
 import { ReusableLp } from '../solver/lp.ts';
@@ -34,6 +34,7 @@ export function solveMultiplier(
 ): ModelResult {
   const n = data.dmus.length;
   if (n === 0) throw new Error('No DMUs');
+  checkUniqueDmuNames(data);
   const order = pyDeaCodeOrder(n, data.categories.length);
   const inputs = inNameOrder(spec.inputs);
   const outputs = inNameOrder(spec.outputs);
@@ -99,8 +100,15 @@ export function solveMultiplier(
       result.dmus[data.dmus[dmu]!] = entry;
       control.onProgress?.(count + 1, n);
     });
-  } finally {
-    lp.dispose();
+  } catch (error) {
+    // after a Wasm abort, disposing can throw too; report the first error
+    try {
+      lp.dispose();
+    } catch {
+      // ignore
+    }
+    throw error;
   }
+  lp.dispose();
   return result;
 }

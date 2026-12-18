@@ -13,11 +13,17 @@ export interface RunHandlers {
 export class SolverClient {
   private worker!: Worker;
   private pending: { resolve: (r: { results: ModelResult[]; milliseconds: number }) => void; reject: (e: Error) => void; handlers: RunHandlers } | undefined;
+  /** Resolves with the HiGHS version once the first worker has loaded it; rejects if it can't. */
   readonly ready: Promise<string>;
   private resolveReady!: (version: string) => void;
+  private rejectReady!: (error: Error) => void;
 
   constructor() {
-    this.ready = new Promise((resolve) => (this.resolveReady = resolve));
+    this.ready = new Promise((resolve, reject) => {
+      this.resolveReady = resolve;
+      this.rejectReady = reject;
+    });
+    this.ready.catch(() => {}); // callers handle it; avoid an unhandled rejection
     this.start();
   }
 
@@ -41,9 +47,14 @@ export class SolverClient {
     this.worker = new Worker(new URL('../worker/solver.worker.ts', import.meta.url), { type: 'module' });
     this.worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => this.handle(event.data));
     this.worker.addEventListener('error', (event) => {
+      const error = new Error(event.message || 'Solver worker failed to start');
       const pending = this.pending;
       this.pending = undefined;
-      pending?.reject(new Error(event.message || 'Solver worker failed'));
+      pending?.reject(error);
+      this.rejectReady(error);
+      // a worker whose script failed is dead: replace it for the next run
+      this.worker.terminate();
+      this.start();
     });
   }
 
@@ -68,7 +79,7 @@ export class SolverClient {
         const pending = this.pending;
         this.pending = undefined;
         if (pending) pending.reject(new Error(message.message));
-        else console.error(message.message);
+        else this.rejectReady(new Error(message.message)); // HiGHS failed to load
         break;
       }
     }

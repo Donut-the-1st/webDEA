@@ -1,6 +1,7 @@
 /** The HiGHS wrapper: statuses, dual signs, model reuse and memory. */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { solveEnvelopment } from '../src/core/index.ts';
+import type { RadialModelSpec } from '../src/core/index.ts';
 import { createHighs, ReusableLp } from '../src/solver/index.ts';
 import type { Highs, LpInput } from '../src/solver/index.ts';
 import { loadFixture, specOf } from './fixtures.ts';
@@ -71,6 +72,6 @@ test('Wasm memory stays flat over thousands of solves', () => {
 
 test('data with duplicate DMU names is refused', () => {
   const data = { dmus: ['A', 'A'], categories: ['x', 'y'], values: [[1, 1], [2, 1]] };
-  const spec = { orientation: 'input', returnsToScale: 'CRS', inputs: ['x'], outputs: ['y'] } as const;
+  const spec: RadialModelSpec = { orientation: 'input', returnsToScale: 'CRS', inputs: ['x'], outputs: ['y'] };
   expect(() => solveEnvelopment(highs, data, spec)).toThrow('Some DMUs have the same name: A');
 });

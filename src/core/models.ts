@@ -236,11 +236,12 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   };
   // absolute and virtual weight restrictions: one variable per bound
   const multiplier = input ? 1 : -1;
-  // EnvelopmentModelWithVirtualWeightRestrictions._get_multiplier; a zero
-  // value stops pyDEA's run with Python's ZeroDivisionError message
+  // EnvelopmentModelWithVirtualWeightRestrictions._get_multiplier divides by
+  // the DMU's value; pyDEA stops on a zero value with Python's "float
+  // division by zero", webDEA with a clearer message (docs/differences.md)
   const virtualFactor = (dmu: number, c: string) => {
     const x = value(dmu, c);
-    if (x === 0) throw new DeaError('float division by zero');
+    if (x === 0) throw new DeaError(virtualZeroMessage(c, data.dmus[dmu]!));
     return multiplier / x;
   };
   const restrictionVars: { variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
@@ -339,6 +340,14 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       return { problem: q, lambdas: new Map([...lambdas].map(([d, v]) => [d, q.variables[v.id]!])) };
     },
   };
+}
+
+/** The error for a virtual weight restriction on a category in which a DMU has the value 0 (envelopment form). */
+export function virtualZeroMessage(category: string, dmu: string): string {
+  return (
+    `Virtual weight restriction on category <${category}> cannot be used with the envelopment form: ` +
+    `DMU <${dmu}> has the value 0 in this category`
+  );
 }
 
 /** maximize_slacks.py: relative tolerance used to fix the phase-1 objective variable in phase 2. */

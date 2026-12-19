@@ -1,7 +1,7 @@
 /**
- * Errors pyDEA reports that no reference case covers. The expected messages
- * were checked by running pyDEA's CLI (3fee3af) on the same data and
- * parameters.
+ * Errors pyDEA reports that no reference case covers. pyDEA's messages were
+ * checked by running its CLI (3fee3af) on the same data and parameters;
+ * where webDEA's message is clearer, docs/differences.md lists it.
  */
 import { beforeAll, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
@@ -36,7 +36,10 @@ function errorOf(parameters: Record<string, string>): unknown {
 test('a virtual weight restriction on a category with a zero value stops an envelopment run', () => {
   const error = errorOf({ DEA_FORM: 'env', VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0.1' });
   expect(error).toBeInstanceOf(DeaError);
-  expect((error as Error).message).toBe('float division by zero');
+  // pyDEA: "float division by zero"
+  expect((error as Error).message).toBe(
+    'Virtual weight restriction on category <O1> cannot be used with the envelopment form: DMU <B> has the value 0 in this category',
+  );
 });
 
 test('the multiplier form needs a tolerance', () => {

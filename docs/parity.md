@@ -107,7 +107,7 @@ not decided.
 | --- | --- | --- | --- | --- | --- |
 | M-50 | Constraint syntax: `Cat <= v`, `Cat >= v`, `v <= Cat`, `v >= Cat`, and price ratios `A/B <= v` etc.; parse errors raise "Cannot parse constraint: ...", "Incorrect constraint, category does not exist: ...", "Unexpected constraint type, supported types >= and <=". | `utils/dea_utils.py: create_bounds, parse_constraint, parse_price_ratio` | `test_dea_utils.py`, `test_weight_restrictions.py` | done (`restrictions.ts`) | `error_constraint_syntax`, `error_constraint_category`, `error_price_ratio_category` |
 | M-51 | Absolute weight restrictions, envelopment and multiplier. | `envelopment_model_decorators.py`, `multiplier_model_decorators.py` | `test_weight_restrictions.py` | done | `*_abs_example2`, `env_abs_harish`, `*_all_weights_*` |
-| M-52 | Virtual weight restrictions, envelopment and multiplier. | as M-51 | `test_weight_restrictions.py` | done | `*_virtual_example2`, `*_all_weights_*` |
+| M-52 | Virtual weight restrictions, envelopment and multiplier. | as M-51 | `test_weight_restrictions.py` | done (a zero value gets a clearer message, see `docs/differences.md`) | `*_virtual_example2`, `*_all_weights_*` |
 | M-53 | Price ratio restrictions, envelopment and multiplier. | as M-51 | `test_weight_restrictions.py` | done | `*_price_ratio_example2`, `*_all_weights_*` |
 
 ### 3.6 SBM

@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is in review on branch `core-models`: every model option is ported and matches the reference set. Phase 1's decision record is `docs/decisions/0001-highs-js-and-toolchain.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is in review: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).
@@ -36,7 +36,7 @@ pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `3fee3af
 npm ci              # install exact locked versions (Node >= 22)
 npm run dev         # Vite dev server
 npm run build       # typecheck + production build into dist/
-npm test            # Vitest (core library, in Node); ~35 s, mostly the 1000-DMU Book1 data
+npm test            # Vitest (core and I/O, in Node); ~50 s, mostly the 1000-DMU Book1 data
 npx vitest run tests/lp.test.ts -t "statuses"   # one file / one test
 npm run typecheck   # tsc --noEmit
 node scripts/bench.ts env_book1 3               # timing on Book1
@@ -44,6 +44,7 @@ node scripts/bench.ts env_book1 3               # timing on Book1
 
 - Production build as GitHub Pages serves it: `BASE_PATH=/webDEA/ npm run build && npx vite preview`, then open `http://localhost:4173/webDEA/`. The deploy workflow sets `BASE_PATH=/<repo>/`.
 - Node runs `.ts` files directly (type stripping), so code must use erasable TypeScript only (`erasableSyntaxOnly`: no enums, namespaces or parameter properties).
+- `tests/io-output.test.ts` compares webDEA's xlsx and csv files with pyDEA's for every reference case. The cases' data files from pyDEA's tests are copied in `tests/reference/data/pydea-tests/` (pyDEA 3fee3af), so the tests don't need pyDEA.
 - The reference set (`tests/reference/`, described in its README) comes from pyDEA through `scripts/make_reference.py`, which runs pyDEA's own CLI routine on each parameter file in `tests/reference/cases/` and keeps every solution at full precision (the CLI's csv output has 6 decimals) plus the xlsx and csv files the CLI writes. Run it with pyDEA's environment, `PYTHONHASHSEED=0` and `PYTHONDONTWRITEBYTECODE=1`, with pyDEA on `PYTHONPATH`; it works in a temp directory, so nothing is written inside the pyDEA folder. Each `reference.json` records the pyDEA commit in `source`. The phase 1 fixtures (`tests/reference/*.json`) were written by `scripts/make_fixtures.py` from `docs/research/phase1/cases/`.
 - `docs/research/phase1/capture.py` and `replay.mjs` record every HiGHS call pyDEA makes and replay it in highs-js. Use them to find out why a result differs from pyDEA.
 
@@ -56,9 +57,12 @@ node scripts/bench.ts env_book1 3               # timing on Book1
   - `radial.ts`: `solveEnvelopment`/`solveMultiplier`, the option-free radial models the worker uses (wrappers over `models.ts`).
   - `checks.ts`: `checkRadialResult` and `checkMultiplierWeights`, solver-independent validity checks of weights and lambdas.
   - `data.ts`: data and result types, pyDEA's DMU-code order and name order, score normalisation.
-  - Planned: reading the parameters file, output sheets (phase 4).
 - `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, `problem.ts` has `LpProblem` (a PuLP-like LP with named variables and constraints, on which the models are written), and `browser.ts` loads it in a browser with the right `.wasm` URL.
-- `src/io/` (planned): xlsx/csv reading and writing, and the pyDEA parameters text format.
+- `src/io/`: files, pure TypeScript with no DOM (it runs in Node, the worker and the page).
+  - `read-data.ts`: `readDataFile` (xlsx with read-excel-file, csv), pyDEA's read_data rules for headers, DMU names and values, and `tableToData` (clear messages for bad cells). `text.ts`: decoding (UTF-8, else Windows-1252) and `readPythonCsv`, a port of Python's csv reader (not a csv library: malformed quoting must read as in pyDEA).
+  - `params-file.ts`: pyDEA's parameters text file, and DATA_FILE as a file name to ask for.
+  - `solution-sheets.ts`: `solutionSheets`, pyDEA's FileWriter. A sheet is the sequence of pyDEA's write calls, because the csv writer depends on their order.
+  - `output-files.ts`: xlsx (write-excel-file, numbers rounded to 16 significant digits as openpyxl writes them), csv (pyDEA's '%.6f' text writer) in one zip file (fflate), and output file names.
 - `src/worker/`: the Web Worker that runs the core. It reports progress. Cancel terminates the worker (see "Browser and deployment").
 - `src/ui/`: the page. It talks to the worker by messages only (`src/ui/solver-client.ts`) and never calls the core or solver directly. It only imports their types.
 - `tests/`: Vitest tests. `tests/reference/` holds the reference results generated from pyDEA. `tests/fixtures.ts` loads them.
@@ -115,7 +119,7 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 
 ## Licensing
 
-pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). This project is derived from it, so keep that copyright notice in `LICENSE` next to the project's own. Keep the licence texts of bundled dependencies (HiGHS, highs-js, any xlsx library) in `licenses/` and update them when pinned versions change.
+pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). This project is derived from it, so keep that copyright notice in `LICENSE` next to the project's own. Keep the licence texts of bundled dependencies (HiGHS, highs-js, read-excel-file with its copy of saxen, write-excel-file, fflate) in `licenses/` and update them when pinned versions change.
 
 ## Working rules
 

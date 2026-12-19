@@ -7,7 +7,10 @@ highspy 1.16.1, openpyxl 3.1.5.
 - `cases/<case>.txt`: one pyDEA parameter file per case. `DATA_FILE` is
   either `<pyDEA>/tests/...` (data from pyDEA's own tests) or a path relative
   to the case file (`data/`).
-- `data/`: small data files for cases pyDEA's test data doesn't cover.
+- `data/`: small data files for cases pyDEA's test data doesn't cover, and
+  `data/pydea-tests/`, a copy of the pyDEA test data files the cases use
+  (from pyDEA 3fee3af, MIT licence), so webDEA's tests can read them
+  without pyDEA (`tests/io-reference.ts` maps `<pyDEA>/tests/` there).
 - `pydea/<case>/reference.json`: every solution at full precision, with the
   parameters as parsed from the case file, the two the run replaced
   (`overrides`: DATA_FILE becomes the bare file name, and OUTPUT_FILE

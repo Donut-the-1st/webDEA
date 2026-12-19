@@ -15,10 +15,16 @@
  * - Multiplier cases: pyDEA's LP rows follow Python's set order, so weights
  *   and lambdas can be another optimal solution (judged by
  *   tests/validity.test.ts). Only the sheets that don't depend on them are
- *   compared value by value; the others are compared by their labels.
+ *   compared value by value. The others must have pyDEA's layout: the same
+ *   rows, text and empty cells, numbers where pyDEA has numbers, the data
+ *   values on the Targets sheet, and on the Peers and PeerCount sheets the
+ *   same DMUs and efficient DMUs. Every case's xlsx cells are also checked
+ *   against the sheets written from webDEA's own run, so its numbers are
+ *   written as computed.
  */
 import fs from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
+import { roundSignificant } from '../src/core/pyformat.ts';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { runDea } from '../src/core/index.ts';
@@ -110,6 +116,17 @@ describe.each(solvedCases)('%s', (name) => {
     const got = await readXlsxFile(await sheetsToXlsx(output.xlsx), { trim: false });
     const want = await pydeaXlsx(name);
     expect(got.map((s) => s.sheet)).toEqual(want.map((s) => s.sheet));
+    // the file holds the sheets written from webDEA's run (numbers to 16 digits, -0 as 0, nan, inf and empty text as empty cells)
+    got.forEach((sheet, s) => {
+      const written: XlsxCell[][] = [];
+      for (const [r, cells] of sheetCells(output.xlsx[s]!)) {
+        for (const [c, value] of cells) {
+          (written[r] ??= [])[c] = typeof value === 'number' ? (Number.isFinite(value) ? roundSignificant(value, 16) + 0 : null) : value === '' ? null : value;
+        }
+      }
+      const rows = Array.from({ length: written.length }, (_, r) => Array.from({ length: written[r]?.length ?? 0 }, (_, c) => written[r]![c] ?? null));
+      expect(trimRows(sheet.data), `${sheet.sheet} as written`).toEqual(trimRows(rows));
+    });
     const values = output.input.data.values;
     got.forEach((sheet, s) => {
       const gotRows = trimRows(sheet.data);
@@ -120,10 +137,30 @@ describe.each(solvedCases)('%s', (name) => {
         expect(gotRows.slice(2), label).toEqual(wantRows.slice(2));
         return;
       }
+      if (multiplier && (sheet.sheet === 'Peers' || sheet.sheet === 'PeerCount')) {
+        // the peers, and so which DMUs a row counts, can differ with the
+        // lambdas: the same DMUs and labels in order, and the same efficient DMUs
+        const firsts = (rows: XlsxCell[][]) => rows.filter((r) => r.length && r[0] !== null).map((r) => r[0]);
+        expect(firsts(gotRows), label).toEqual(firsts(wantRows));
+        const efficient = (rows: XlsxCell[][]) => rows.filter((r) => r[0] === 'Efficient Peers');
+        expect(efficient(gotRows), label).toEqual(efficient(wantRows));
+        return;
+      }
       if (multiplier && !['EfficiencyScores', 'OnionRank'].includes(sheet.sheet)) {
-        // weights and lambdas can be another optimal solution: compare the labels
-        const labels = (rows: XlsxCell[][]) => rows.filter((r) => typeof r[0] === 'string' && /orientation|^DMU$|^Efficient Peers$/.test(r[0] as string)).map((r) => r[0]);
-        expect(labels(gotRows), label).toEqual(labels(wantRows));
+        // weights and lambdas can be another optimal solution: pyDEA's layout,
+        // with numbers where pyDEA has numbers
+        expect(gotRows.length, `${label} rows`).toBe(wantRows.length);
+        gotRows.forEach((gotRow, r) => {
+          const wantRow = wantRows[r]!;
+          expect(gotRow.length, `${label} row ${r + 1} length`).toBe(wantRow.length);
+          gotRow.forEach((cell, c) => {
+            const wantCell = wantRow[c]!;
+            const where = `${label} row ${r + 1} column ${c + 1}: ${String(cell)} vs ${String(wantCell)}`;
+            if (typeof wantCell !== 'number') expect(cell, where).toEqual(wantCell);
+            else if (sheet.sheet === 'Targets' && c === 2 && typeof gotRow[1] === 'string') expect(cell, where).toBe(wantCell);
+            else expect(typeof cell, where).toBe('number');
+          });
+        });
         return;
       }
       if (sheet.sheet === 'Peers') {
@@ -176,9 +213,28 @@ describe.each(solvedCases)('%s', (name) => {
         expect(got.slice(3), label).toEqual(exp.slice(3));
         continue;
       }
+      if (multiplier && (sheet.name === 'Peers' || sheet.name === 'PeerCount')) {
+        // as in the xlsx file (a further peer's line starts with ',')
+        const firsts = (lines: string[]) => lines.filter((l) => l !== '' && !l.startsWith(',')).map((l) => l.split(',')[0]);
+        expect(firsts(got), label).toEqual(firsts(exp));
+        const efficient = (lines: string[]) => lines.filter((l) => l.startsWith('Efficient Peers,') || l === 'Efficient Peers');
+        expect(efficient(got), label).toEqual(efficient(exp));
+        continue;
+      }
       if (multiplier && sheet.name !== 'EfficiencyScores' && sheet.name !== 'OnionRank') {
-        const labels = (lines: string[]) => lines.filter((l) => /orientation|^DMU,|^Efficient Peers/.test(l)).map((l) => l.split(',')[0]);
-        expect(labels(got), label).toEqual(labels(exp));
+        // pyDEA's layout: the same text, and a '%.6f' number where pyDEA has one
+        const number = /^-?\d+\.\d{6}$|^-?inf$|^nan$/;
+        expect(got.length, label).toBe(exp.length);
+        got.forEach((line, i) => {
+          const g = line.split(',');
+          const e = exp[i]!.split(',');
+          const where = `${label} line ${i}: ${line} vs ${exp[i]}`;
+          expect(g.length, where).toBe(e.length);
+          g.forEach((v, c) => {
+            if (number.test(e[c]!)) expect(v, where).toMatch(number);
+            else expect(v, where).toBe(e[c]);
+          });
+        });
         continue;
       }
       if (sheet.name === 'Peers') {

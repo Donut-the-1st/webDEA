@@ -141,6 +141,25 @@ function modelLabel(params: Parameters, orientation: string, rts: string): strin
   return `${orientation} orientation, ${rts}`;
 }
 
+/**
+ * MULTIPLIER_MODEL_TOLERANCE as pyDEA reads it (Python float()). pyDEA stops
+ * on an empty or non-numeric value with Python's "could not convert string
+ * to float"; webDEA says which parameter is wrong (docs/differences.md).
+ */
+export function multiplierTolerance(text: string): number {
+  try {
+    return pyFloat(text);
+  } catch (error) {
+    if (!(error instanceof DeaError)) throw error;
+    const value = pyStrip(text);
+    throw new DeaError(
+      value === ''
+        ? 'Parameter <MULTIPLIER_MODEL_TOLERANCE> must be set for the multiplier form, for example to 0'
+        : `Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <${value}>`,
+    );
+  }
+}
+
 /** pyDEA's model_factory.create_model for one returns to scale and orientation, as a spec. */
 function createSpec(
   params: Parameters,
@@ -226,7 +245,7 @@ function createSpec(
   } else {
     throw new DeaError('Unexpected value of parameter <ORIENTATION>');
   }
-  const tolerance = form === 'multi' ? pyFloat(params.MULTIPLIER_MODEL_TOLERANCE) : 0;
+  const tolerance = form === 'multi' ? multiplierTolerance(params.MULTIPLIER_MODEL_TOLERANCE) : 0;
   const bounds = (value: string) => {
     const constraints = parameterList(value);
     return constraints.length ? createBounds(constraints, categorySet) : [];

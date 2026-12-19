@@ -45,5 +45,13 @@ test('a virtual weight restriction on a category with a zero value stops an enve
 test('the multiplier form needs a tolerance', () => {
   const error = errorOf({ DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '' });
   expect(error).toBeInstanceOf(DeaError);
-  expect((error as Error).message).toBe("could not convert string to float: ''");
+  // pyDEA: "could not convert string to float: ''"
+  expect((error as Error).message).toBe('Parameter <MULTIPLIER_MODEL_TOLERANCE> must be set for the multiplier form, for example to 0');
+});
+
+test('the multiplier tolerance must be a number', () => {
+  const error = errorOf({ DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: ' abc ' });
+  expect(error).toBeInstanceOf(DeaError);
+  // pyDEA: "could not convert string to float: ' abc '"
+  expect((error as Error).message).toBe('Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <abc>');
 });

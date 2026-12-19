@@ -99,3 +99,23 @@ test.each(['input', 'non', 'output'])('SBM stops on an input value too close to 
     expect(run()).toBe('SBM cannot be solved for DMU <B>: its value of category <I1> is too close to 0 (1e-310)');
   }
 });
+
+test.each([
+  ['a data value of 1e16', { DEA_FORM: 'env' }, [[2, 3], [1, 1e16], [3, 5]], 'constraints'],
+  ['a multiplier tolerance of 1e25', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '1e25' }, data.values, 'variables'],
+] as const)('values HiGHS refuses stop the run: %s', (_, parameters, values, what) => {
+  // pyDEA: "HiGHS: cannot add the <what>, check for very large coefficients"
+  expect(messageOf({ ...parameters }, values.map((r) => [...r]))).toBe(
+    `The solver cannot accept the LP's ${what}: check the data and parameters for very large values (1e15 or more) or values very close to 0`,
+  );
+});
+
+test('an LP that HiGHS fails to solve is a solver error, and the run goes on', () => {
+  // pyDEA writes "Not solved: solver error" for every DMU
+  const result = runDea(
+    highs,
+    data,
+    makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: 'O1 >= 1e25' }),
+  );
+  expect(result.models[0]!.dmus.map((d) => d.status)).toEqual(['error', 'error', 'error']);
+});

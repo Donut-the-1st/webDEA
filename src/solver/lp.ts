@@ -76,6 +76,37 @@ const STATUS_BY_CODE: Record<number, LpStatus> = {
   15: 'unknown',
 };
 
+/**
+ * HiGHS refused to add a model's columns or rows, or to change a
+ * coefficient: PuLP raises "HiGHS: cannot add the {what}, check for very
+ * large coefficients". HiGHS rejects matrix values of 1e15 or more and
+ * bounds of 1e20 or more (taken as infinite) where they make no sense;
+ * highs-js also rejects NaN.
+ */
+export class LpBuildError extends Error {
+  readonly what: 'variables' | 'constraints';
+  constructor(what: 'variables' | 'constraints', options?: ErrorOptions) {
+    super(`HiGHS: cannot add the ${what}, check for very large coefficients`, options);
+    this.name = 'LpBuildError';
+    this.what = what;
+  }
+}
+
+/** A highs-js error for a native status -1 or an input highs-js validates (HighsError and its subclasses, except use after dispose). */
+function isNativeFailure(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name === 'HighsDisposedError') return false;
+  return (error as { status?: unknown }).status === -1;
+}
+
+function addOrFail(what: 'variables' | 'constraints', add: () => unknown): void {
+  try {
+    add();
+  } catch (error) {
+    if (isNativeFailure(error)) throw new LpBuildError(what, { cause: error });
+    throw error;
+  }
+}
+
 export class ReusableLp {
   private readonly highs: Highs;
   private readonly sense: Sense;
@@ -247,7 +278,7 @@ export class ReusableLp {
       model.options.set({ output_flag: false, ...FIXED_OPTIONS, ...options });
       const n = this.numCols;
       const empty = new Int32Array(0);
-      model.addCols({
+      addOrFail('variables', () => model.addCols({
         cost: this.minCost,
         lower: this.colLower,
         upper: this.colUpper,
@@ -259,7 +290,7 @@ export class ReusableLp {
           indices: empty,
           values: new Float64Array(0),
         },
-      });
+      }));
       model.changeObjectiveOffset(0); // as PuLP's buildSolverModel
       const starts = new Int32Array(this.numRows + 1);
       const indices: number[] = [];
@@ -274,7 +305,7 @@ export class ReusableLp {
         }
       });
       starts[this.numRows] = indices.length;
-      model.addRows({
+      addOrFail('constraints', () => model.addRows({
         lower: this.rowLower,
         upper: this.rowUpper,
         matrix: {
@@ -285,7 +316,7 @@ export class ReusableLp {
           indices: Int32Array.from(indices),
           values: Float64Array.from(values),
         },
-      });
+      }));
     } catch (error) {
       model.dispose();
       throw error;
@@ -307,7 +338,8 @@ export class ReusableLp {
     // PuLP changes the entries in (row, column) order
     const n = this.numCols;
     for (const key of [...this.pendingCoefficients.keys()].sort((a, b) => a - b)) {
-      model.changeCoefficient(Math.floor(key / n), key % n, this.pendingCoefficients.get(key)!);
+      const value = this.pendingCoefficients.get(key)!;
+      addOrFail('constraints', () => model.changeCoefficient(Math.floor(key / n), key % n, value));
     }
     if (this.pendingRowBounds.size) {
       const rows = [...this.pendingRowBounds].sort((a, b) => a - b);
@@ -340,8 +372,14 @@ export class ReusableLp {
     this.objectiveReplaced = false;
   }
 
+  /** A run that HiGHS fails (native status -1) is a solver error, as PuLP reports it (pyDEA: "Not solved: solver error"). */
   private run(model: Model): LpStatus {
-    model.run();
+    try {
+      model.run();
+    } catch (error) {
+      if (isNativeFailure(error)) return 'error';
+      throw error;
+    }
     return STATUS_BY_CODE[model.getModelStatus()] ?? 'error';
   }
 

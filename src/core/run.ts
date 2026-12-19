@@ -5,6 +5,7 @@
  * returns to scale and orientation, solve them (peeling the onion if asked),
  * and label returns to scale. Writing the output files is phase 4.
  */
+import { LpBuildError } from '../solver/lp.ts';
 import type { LpStatus } from '../solver/lp.ts';
 import type { Highs } from '../solver/highs.ts';
 import { checkUniqueDmuNames } from './data.ts';
@@ -422,7 +423,26 @@ function outcome(ctx: DeaContext, plan: ModelPlan, solution: ModelSolution, phas
  * DeaError with pyDEA's message (or an equivalent one) when pyDEA would
  * stop with an error.
  */
+/**
+ * Runs every model the parameters ask for, as pyDEA's run routine does.
+ * Throws DeaError with pyDEA's message (or a clearer one, see
+ * docs/differences.md) when the parameters or data are not valid.
+ */
 export function runDea(highs: Highs, data: DeaData, params: Parameters, options: RunOptions = {}): RunOutcome {
+  try {
+    return runAll(highs, data, params, options);
+  } catch (error) {
+    // pyDEA shows PuLP's "HiGHS: cannot add the ..., check for very large coefficients"
+    if (error instanceof LpBuildError) {
+      throw new DeaError(
+        `The solver cannot accept the LP's ${error.what}: check the data and parameters for very large values (1e15 or more) or values very close to 0`,
+      );
+    }
+    throw error;
+  }
+}
+
+function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOptions): RunOutcome {
   checkUniqueDmuNames(data, 'Some DMUs have the same name');
   validateData(data);
   const { inputs, outputs } = inputAndOutputCategories(params, data, options);

@@ -130,15 +130,24 @@ function errorCaseData(name: string): DeaData | undefined {
 }
 
 /**
- * Error cases that are about reading the data file, which is phase 4: pyDEA's
- * CLI crashes with a Python error on an empty or text cell, and webDEA will
- * show a clear message instead (project plan; docs/differences.md).
+ * Error cases about reading the data file: pyDEA's CLI crashes with a Python
+ * error on an empty or text cell, and webDEA shows a clear message instead
+ * (project plan; docs/differences.md). tests/io-read.test.ts covers them.
  */
 const READING_ERRORS = new Set(['error_empty_cell', 'error_text_cell']);
 
+/**
+ * Error cases where webDEA's message is clearer than pyDEA's, as the user
+ * asked (project plan; docs/differences.md).
+ */
+const CLEARER_MESSAGES: Record<string, string> = {
+  // pyDEA: "Cannot multiply variables with NaN/inf values"
+  error_nan_cell: 'DMU <B> has the value nan for category <I1>. Values must be finite numbers',
+};
+
 describe.each(errorCases.filter((c) => !READING_ERRORS.has(c)))('%s', (name) => {
   const reference = loadReference(name);
-  test("stops with pyDEA's message", () => {
+  test(name in CLEARER_MESSAGES ? 'stops with a clearer message than pyDEA\'s' : "stops with pyDEA's message", () => {
     const data = errorCaseData(name)!;
     let error: unknown;
     try {
@@ -147,7 +156,10 @@ describe.each(errorCases.filter((c) => !READING_ERRORS.has(c)))('%s', (name) => 
       error = e;
     }
     expect(error).toBeInstanceOf(DeaError);
-    expect(sortSetItems((error as Error).message)).toBe(sortSetItems(reference.errors[0]!));
+    if (name in CLEARER_MESSAGES) {
+      expect(reference.errors[0]).toBe('Cannot multiply variables with NaN/inf values');
+      expect((error as Error).message).toBe(CLEARER_MESSAGES[name]);
+    } else expect(sortSetItems((error as Error).message)).toBe(sortSetItems(reference.errors[0]!));
   });
 });
 

@@ -144,11 +144,13 @@ function modelLabel(params: Parameters, orientation: string, rts: string): strin
 /**
  * MULTIPLIER_MODEL_TOLERANCE as pyDEA reads it (Python float()). pyDEA stops
  * on an empty or non-numeric value with Python's "could not convert string
- * to float"; webDEA says which parameter is wrong (docs/differences.md).
+ * to float", and on inf or nan with "HiGHS: cannot add the variables";
+ * webDEA says which parameter is wrong (docs/differences.md).
  */
 export function multiplierTolerance(text: string): number {
+  let tolerance: number;
   try {
-    return pyFloat(text);
+    tolerance = pyFloat(text);
   } catch (error) {
     if (!(error instanceof DeaError)) throw error;
     const value = pyStrip(text);
@@ -158,6 +160,9 @@ export function multiplierTolerance(text: string): number {
         : `Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <${value}>`,
     );
   }
+  // pyDEA accepts inf and nan, then stops with "HiGHS: cannot add the variables"
+  if (!Number.isFinite(tolerance)) throw new DeaError(`Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a finite number, not <${pyStrip(text)}>`);
+  return tolerance;
 }
 
 /** pyDEA's model_factory.create_model for one returns to scale and orientation, as a spec. */

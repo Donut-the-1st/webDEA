@@ -29,6 +29,17 @@ class BoundMap {
   }
 }
 
+/**
+ * A bound's value (Python float()). pyDEA accepts inf and nan here and then
+ * stops with PuLP's "Cannot multiply variables with NaN/inf values";
+ * webDEA names the restriction (docs/differences.md).
+ */
+function finiteBound(text: string, constraint: string): number {
+  const value = pyFloat(text);
+  if (!Number.isFinite(value)) throw new DeaError(`Weight restriction <${constraint}> needs a finite number as its bound`);
+  return value;
+}
+
 function parsePriceRatio(element: string, value: string, constraint: string, categories: ReadonlySet<string>, bounds: BoundMap): void {
   const parts = element.split('/');
   if (parts.length !== 2) throw new DeaError(`Cannot parse constraint: ${constraint}`);
@@ -37,7 +48,7 @@ function parsePriceRatio(element: string, value: string, constraint: string, cat
   if (!categories.has(numerator) || !categories.has(denominator)) {
     throw new DeaError(`Incorrect constraint, category does not exist: ${constraint}`);
   }
-  bounds.set({ kind: 'ratio', numerator, denominator }, pyFloat(value));
+  bounds.set({ kind: 'ratio', numerator, denominator }, finiteBound(value, constraint));
 }
 
 function parseConstraint(constraint: string, split: '<=' | '>=', lower: BoundMap, upper: BoundMap, categories: ReadonlySet<string>): boolean {
@@ -52,8 +63,8 @@ function parseConstraint(constraint: string, split: '<=' | '>=', lower: BoundMap
   const b = elements[1 - first]!;
   if (a.includes('/')) parsePriceRatio(a, b, constraint, categories, upper);
   else if (b.includes('/')) parsePriceRatio(b, a, constraint, categories, lower);
-  else if (categories.has(a)) upper.set({ kind: 'category', category: a }, pyFloat(b));
-  else if (categories.has(b)) lower.set({ kind: 'category', category: b }, pyFloat(a));
+  else if (categories.has(a)) upper.set({ kind: 'category', category: a }, finiteBound(b, constraint));
+  else if (categories.has(b)) lower.set({ kind: 'category', category: b }, finiteBound(a, constraint));
   else throw new DeaError(`Incorrect constraint, category does not exist: ${constraint}`);
   return true;
 }

@@ -237,31 +237,34 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   // absolute and virtual weight restrictions: one variable per bound
   const multiplier = input ? 1 : -1;
   // EnvelopmentModelWithVirtualWeightRestrictions._get_multiplier divides by
-  // the DMU's value; pyDEA stops on a zero value with Python's "float
-  // division by zero", webDEA with a clearer message (docs/differences.md)
-  const virtualFactor = (dmu: number, c: string) => {
+  // the DMU's value. pyDEA stops on a zero value with Python's "float
+  // division by zero", and on a value so close to 0 that the coefficient is
+  // infinite with PuLP's "Cannot multiply variables with NaN/inf values";
+  // webDEA names the category and the DMU (docs/differences.md)
+  const virtualCoefficient = (dmu: number, c: string, bound: number) => {
     const x = value(dmu, c);
-    if (x === 0) throw new DeaError(virtualZeroMessage(c, data.dmus[dmu]!));
-    return multiplier / x;
+    const coefficient = x === 0 ? Infinity : (multiplier / x) * bound;
+    if (!Number.isFinite(coefficient)) throw new DeaError(virtualZeroMessage(c, data.dmus[dmu]!, x));
+    return coefficient;
   };
   const restrictionVars: { variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
   const addRestrictions = (bounds: Bound[], prefix: 'abs' | 'virtual') => {
     if (!bounds.length) return;
     p.setBounds(objVar, null, null);
     const virtual = prefix === 'virtual';
-    const factor = (dmu: number, c: string) => (virtual ? virtualFactor(dmu, c) : multiplier);
+    const coefficient = (dmu: number, c: string, bound: number) => (virtual ? virtualCoefficient(dmu, c, bound) : multiplier * bound);
     for (const bound of bounds) {
       const [c, row] = categoryRow(bound);
       if (isSet(bound.lower)) {
         const v = p.addVariable(pulp(`${prefix}_category_${c}_lb`), null, 0);
         p.addToConstraint(row, v, 1);
-        p.addToObjective(v, factor(first, c) * bound.lower);
+        p.addToObjective(v, coefficient(first, c, bound.lower));
         restrictionVars.push({ variable: v, category: c, bound: bound.lower, virtual });
       }
       if (isSet(bound.upper)) {
         const v = p.addVariable(pulp(`${prefix}_category_${c}_ub`), 0, null);
         p.setCoefficient(row, v, 1);
-        p.addToObjective(v, factor(first, c) * bound.upper);
+        p.addToObjective(v, coefficient(first, c, bound.upper));
         restrictionVars.push({ variable: v, category: c, bound: bound.upper, virtual });
       }
     }
@@ -305,7 +308,7 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       }
       // absolute restrictions keep their coefficients, virtual ones depend on the DMU
       for (const r of restrictionVars) {
-        if (r.virtual) p.setObjectiveCoefficient(r.variable, virtualFactor(dmu, r.category) * r.bound);
+        if (r.virtual) p.setObjectiveCoefficient(r.variable, virtualCoefficient(dmu, r.category, r.bound));
       }
     },
     fill(dmu, solution) {
@@ -342,12 +345,15 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   };
 }
 
-/** The error for a virtual weight restriction on a category in which a DMU has the value 0 (envelopment form). */
-export function virtualZeroMessage(category: string, dmu: string): string {
-  return (
-    `Virtual weight restriction on category <${category}> cannot be used with the envelopment form: ` +
-    `DMU <${dmu}> has the value 0 in this category`
-  );
+/** The error for a virtual weight restriction on a category in which a DMU's value is 0 or too close to 0 (envelopment form). */
+export function virtualZeroMessage(category: string, dmu: string, value: number): string {
+  const problem = value === 0 ? 'the value 0' : `a value too close to 0 (${formatFloat(value)})`;
+  return `Virtual weight restriction on category <${category}> cannot be used with the envelopment form: DMU <${dmu}> has ${problem} in this category`;
+}
+
+/** The error for an SBM coefficient 1 / value that is infinite because a DMU's value is too close to 0. */
+export function sbmTinyValueMessage(category: string, dmu: string, value: number): string {
+  return `SBM cannot be solved for DMU <${dmu}>: its value of category <${category}> is too close to 0 (${formatFloat(value)})`;
 }
 
 /** maximize_slacks.py: relative tolerance used to fix the phase-1 objective variable in phase 2. */
@@ -597,6 +603,14 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
     }
     return { averaged, zero };
   };
+  // A positive value below about 1e-308 makes 1 / value infinite. pyDEA
+  // then reports the DMU as "Not solved: solver error" and gives other DMUs
+  // wrong scores (0, nan); webDEA stops with a clear message instead
+  // (docs/differences.md).
+  const sbmCoefficient = (dmu: number, c: string, coefficient: number) => {
+    if (!Number.isFinite(coefficient)) throw new DeaError(sbmTinyValueMessage(c, data.dmus[dmu]!, value(dmu, c)));
+    return coefficient;
+  };
 
   return {
     problem: p,
@@ -615,12 +629,12 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
       for (const c of spec.inputs) {
         const slack = inputSlacks.get(c);
         if (!slack) continue;
-        p.setObjectiveCoefficient(slack, averagedInputs.includes(c) ? -1 / (averagedInputs.length * value(dmu, c)) : 0);
+        p.setObjectiveCoefficient(slack, averagedInputs.includes(c) ? sbmCoefficient(dmu, c, -1 / (averagedInputs.length * value(dmu, c))) : 0);
       }
       for (const c of spec.outputs) {
         const slack = outputSlacks.get(c);
         if (!slack) continue;
-        p.setCoefficient(normalisation, slack, averagedOutputs.includes(c) ? 1 / (averagedOutputs.length * value(dmu, c)) : 0);
+        p.setCoefficient(normalisation, slack, averagedOutputs.includes(c) ? sbmCoefficient(dmu, c, 1 / (averagedOutputs.length * value(dmu, c))) : 0);
       }
     },
     fill(dmu, solution) {

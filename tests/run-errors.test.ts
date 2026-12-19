@@ -24,9 +24,9 @@ const data: DeaData = {
   ],
 };
 
-function errorOf(parameters: Record<string, string>): unknown {
+function errorOf(parameters: Record<string, string>, values: number[][] = data.values): unknown {
   try {
-    runDea(highs, data, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', ...parameters }));
+    runDea(highs, { ...data, values }, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', ...parameters }));
   } catch (error) {
     return error;
   }
@@ -54,4 +54,48 @@ test('the multiplier tolerance must be a number', () => {
   expect(error).toBeInstanceOf(DeaError);
   // pyDEA: "could not convert string to float: ' abc '"
   expect((error as Error).message).toBe('Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <abc>');
+});
+
+function messageOf(parameters: Record<string, string>, values?: number[][]): string {
+  const error = errorOf(parameters, values);
+  expect(error).toBeInstanceOf(DeaError);
+  return (error as Error).message;
+}
+
+// below about 1e-308, 1 / value is infinite
+const TINY = 1e-310;
+
+test('a virtual weight restriction on a value too close to 0 stops an envelopment run', () => {
+  // pyDEA: "Cannot multiply variables with NaN/inf values"
+  expect(messageOf({ DEA_FORM: 'env', VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0.1' }, [[2, 3], [1, TINY], [3, 5]])).toBe(
+    'Virtual weight restriction on category <O1> cannot be used with the envelopment form: DMU <B> has a value too close to 0 (1e-310) in this category',
+  );
+});
+
+test.each([
+  ['ABS_WEIGHT_RESTRICTIONS', 'O1 >= inf'],
+  ['ABS_WEIGHT_RESTRICTIONS', 'O1 <= nan'],
+  ['VIRTUAL_WEIGHT_RESTRICTIONS', '-inf <= I1'],
+  ['PRICE_RATIO_RESTRICTIONS', 'I1/O1 <= inf'],
+])('a weight restriction needs a finite bound: %s %s', (name, constraint) => {
+  // pyDEA: "Cannot multiply variables with NaN/inf values"
+  expect(messageOf({ DEA_FORM: 'env', [name]: constraint })).toBe(`Weight restriction <${constraint}> needs a finite number as its bound`);
+});
+
+test.each(['inf', 'nan', '-inf'])('the multiplier tolerance must be finite: %s', (value) => {
+  // pyDEA: "HiGHS: cannot add the variables, check for very large coefficients"
+  expect(messageOf({ DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: value })).toBe(
+    `Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a finite number, not <${value}>`,
+  );
+});
+
+test.each(['input', 'non', 'output'])('SBM stops on an input value too close to 0 (%s orientation)', (orientation) => {
+  // pyDEA: the DMU is "Not solved: solver error" and other DMUs get wrong scores
+  const run = () => messageOf({ DEA_FORM: 'env', MODEL_TYPE: 'SBM', ORIENTATION: orientation }, [[2, 3], [TINY, 2], [3, 5]]);
+  if (orientation === 'output') {
+    // output orientation does not divide by inputs: every DMU is unbounded, as in pyDEA
+    expect(errorOf({ DEA_FORM: 'env', MODEL_TYPE: 'SBM', ORIENTATION: orientation }, [[2, 3], [TINY, 2], [3, 5]])).toBeUndefined();
+  } else {
+    expect(run()).toBe('SBM cannot be solved for DMU <B>: its value of category <I1> is too close to 0 (1e-310)');
+  }
 });

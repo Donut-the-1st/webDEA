@@ -117,6 +117,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 - Never push, force-push, or rewrite published history unless asked.
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.
 - When you're done, list the commits you made (hash and subject) so the user can review them before pushing.
+- Before a branch is merged, run `code-review` on its changes and fix what it finds. The project coordinator does the merging.
 - Don't post anything to GitHub (comments, reviews, issues, PRs) and don't change repo settings, Pages configuration or Actions secrets. Tell the user what to set up instead.
 
 ### Approach

@@ -27,6 +27,7 @@ pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `3fee3af
 - It is **read-only**. Never modify, commit to, or run anything that writes inside that folder. Write its outputs (e.g. the reference test set) into this repo or a temp directory.
 - Read its `CLAUDE.md` before working on models or the solver path. It documents the architecture (run pipeline, decorator order, SBM, peel the onion, returns-to-scale labels) and the numerical pitfalls this project inherits.
 - pyDEA is the source of truth for behaviour. Any intentional difference must be recorded in `docs/differences.md` with the reason.
+- Its GitHub repository is the fork `Donut-the-1st/pyDEA` (upstream `araith/pyDEA`). Reading it is fine. When you find a problem in pyDEA (a bug, a crash, an unclear message), file an issue on the fork so it can be fixed later: how to reproduce it on the reference commit, where in the code it happens, and what webDEA does instead. Don't push to it.
 - pyDEA uses its project `.venv` Python. Run its CLI with `PYTHONHASHSEED` set, e.g. `python -m pyDEA.main params.txt xlsx <output_dir>`.
 
 ## Commands
@@ -123,7 +124,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.
 - When you're done, list the commits you made (hash and subject) so the user can review them before pushing.
 - Before a branch is merged, run `code-review` on its changes and fix what it finds. The project coordinator does the merging.
-- Don't post anything to GitHub (comments, reviews, issues, PRs) and don't change repo settings, Pages configuration or Actions secrets. Tell the user what to set up instead.
+- Don't post anything to GitHub (comments, reviews, issues, PRs) and don't change repo settings, Pages configuration or Actions secrets. Tell the user what to set up instead. The exception is issues about pyDEA problems on the fork `Donut-the-1st/pyDEA` (see "Reference implementation").
 
 ### Approach
 - For bugs, find the root cause with evidence before fixing: reproduce the problem, measure it, recompute values. Don't settle on the first plausible hypothesis.

@@ -1,0 +1,72 @@
+/**
+ * pyDEA's parameters file (pyDEA/core/data_processing/parameters.py): every
+ * reference case's file reads to the parameters pyDEA read.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { DeaError, makeParameters, PARAMETER_NAMES } from '../src/core/index.ts';
+import { dataFileName, formatParameters, matchDataFile, parseParameters, readParametersFile } from '../src/io/index.ts';
+import { REFERENCE_ROOT, loadReference, referenceCases } from './reference.ts';
+
+describe('parameters file', () => {
+  test.each(referenceCases())('%s: reads the parameters pyDEA read', (name) => {
+    const file = path.join(REFERENCE_ROOT, 'cases', `${name}.txt`);
+    expect(readParametersFile(file, fs.readFileSync(file))).toEqual(loadReference(name).parameters);
+  });
+
+  test('writes one line per parameter in pyDEA\'s order, and reads it back', () => {
+    const params = makeParameters({ DATA_FILE: 'data.csv', INPUT_CATEGORIES: 'a; b', ABS_WEIGHT_RESTRICTIONS: 'a >= 0.1; b <= 2' });
+    const text = formatParameters(params);
+    expect(text.split('\n')).toHaveLength(PARAMETER_NAMES.length + 1);
+    expect(text.startsWith('<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {a; b}\n<OUTPUT_CATEGORIES> {}\n')).toBe(true);
+    expect(parseParameters(text)).toEqual(params);
+  });
+
+  test('comments, unknown and repeated names, spaces', () => {
+    const params = parseParameters(
+      [
+        '# a comment',
+        '<DEA_FORM> {env} # the form',
+        '<UNKNOWN> {x}',
+        '<ORIENTATION>   {input}',
+        '<ORIENTATION> {output}',
+        '<RETURN_TO_SCALE> { VRS}',
+        '<MODEL_TYPE> {}',
+        '<INPUT_CATEGORIES> {a#b}',
+        '\t<OUTPUT_CATEGORIES>{c; d }  ',
+      ].join('\r\n'),
+    );
+    expect(params.DEA_FORM).toBe('env');
+    // a repeated name keeps the last value
+    expect(params.ORIENTATION).toBe('output');
+    // a value must be empty or start with a non-space character
+    expect(params.RETURN_TO_SCALE).toBe('');
+    // '#' starts a comment even inside a value, which then has no closing brace
+    expect(params.INPUT_CATEGORIES).toBe('');
+    expect(params.OUTPUT_CATEGORIES).toBe('c; d ');
+  });
+
+  test('a value runs to the last closing brace on its line, as in pyDEA', () => {
+    const params = parseParameters('<DEA_FORM> {env} <ORIENTATION> {input}\n');
+    expect(params.DEA_FORM).toBe('env} <ORIENTATION> {input');
+    expect(params.ORIENTATION).toBe('');
+  });
+
+  test('a file without any valid parameter', () => {
+    expect(() => parseParameters('nothing here\n<UNKNOWN> {x}\n', 'params.txt')).toThrow(
+      new DeaError('File params.txt does not contain any valid parameter values'),
+    );
+  });
+
+  test('DATA_FILE names the data file the user is asked for', () => {
+    const params = makeParameters({ DATA_FILE: 'C:\\Users\\me\\data\\Book1.xlsx' });
+    expect(dataFileName(params)).toBe('Book1.xlsx');
+    expect(dataFileName(makeParameters({ DATA_FILE: '/home/me/x.csv' }))).toBe('x.csv');
+    expect(dataFileName(makeParameters({}))).toBe('');
+    const files = [{ name: 'other.csv' }, { name: 'book1.XLSX' }];
+    expect(matchDataFile(params, files)).toBe(files[1]);
+    expect(matchDataFile(params, [...files, { name: 'Book1.xlsx' }])?.name).toBe('Book1.xlsx');
+    expect(matchDataFile(makeParameters({ DATA_FILE: 'none.csv' }), files)).toBeUndefined();
+  });
+});

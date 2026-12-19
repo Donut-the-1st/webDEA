@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is done and awaiting approval. Its decision record is `docs/decisions/0001-highs-js-and-toolchain.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist and reference set) is in progress: the checklist is drafted in `docs/parity.md`; the reference set waits on open questions in the project plan. Phase 1's decision record is `docs/decisions/0001-highs-js-and-toolchain.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).

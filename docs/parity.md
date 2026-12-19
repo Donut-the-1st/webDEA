@@ -1,0 +1,171 @@
+# Parity checklist
+
+Reference: pyDEA `3fee3af` (branch `py3.14-update`). Every row is something
+pyDEA does that webDEA must match, unless `docs/differences.md` lists it as an
+intentional difference.
+
+Columns:
+
+- **Source**: the pyDEA code that defines the behaviour. Paths are relative to
+  `pyDEA/core/` unless they start with `tests/` or `pyDEA/`.
+- **pyDEA tests**: the pyDEA test files that cover it.
+- **Status**: `done` (implemented and tested in webDEA), `partial`, or
+  `not started`.
+- **Reference**: the webDEA reference case(s) in `tests/reference/` that check
+  it. `none yet` means a case still has to be made.
+
+Rows marked OPEN depend on a question in the project plan that has not been
+answered. They record what pyDEA does; whether and how webDEA matches it is
+not decided.
+
+## 1. Parameters
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| P-01 | The 18 parameter names in `VALID_PARAM_NAMES`: DATA_FILE, INPUT_CATEGORIES, OUTPUT_CATEGORIES, DEA_FORM, RETURN_TO_SCALE, ORIENTATION, NON_DISCRETIONARY_CATEGORIES, WEAKLY_DISPOSAL_CATEGORIES, USE_SUPER_EFFICIENCY, ABS_WEIGHT_RESTRICTIONS, VIRTUAL_WEIGHT_RESTRICTIONS, PRICE_RATIO_RESTRICTIONS, MAXIMIZE_SLACKS, MULTIPLIER_MODEL_TOLERANCE, OUTPUT_FILE, CATEGORICAL_CATEGORY, PEEL_THE_ONION, MODEL_TYPE. Every name starts as an empty string. | `data_processing/parameters.py` | `test_parameters.py` | not started | none yet |
+| P-02 | File syntax: `<NAME> {value}` matched by regex anywhere on a line, several per line allowed; `#` starts a comment to the end of the line (also inside a value); unknown names are ignored; a file with no valid parameter raises "File {filename} does not contain any valid parameter values". A value must be empty or start with a non-space character. | `parameters.py: parse_parameters_from_file, extract_comment, VALID_PARAM_VALUE` | `test_parameters.py` | not started | none yet |
+| P-03 | A repeated name keeps the last value (the docstring says repeats raise, the code does not). | `parameters.py: parse_parameters_from_file` | none found | not started | none yet |
+| P-04 | Writing: one `<name> {value}` line per parameter, in `VALID_PARAM_NAMES` order. | `parameters.py: write_parameters_to_file` | `test_parameters.py` | not started | none yet |
+| P-05 | List values are split on `;`, stripped, empties dropped, and returned as a Python `set` (order not kept). | `parameters.py: get_set_of_parameters` | `test_parameters.py` | not started | none yet |
+| P-06 | Renaming a category updates every list parameter that names it, including inside weight restrictions and price ratios. | `parameters.py: change_category_name` | `test_parameters.py` | not started | none yet |
+| P-07 | Boolean options (USE_SUPER_EFFICIENCY, MAXIMIZE_SLACKS, PEEL_THE_ONION) are true when the value is any non-empty string. | `utils/model_factory.py`, `utils/run_routine.py` | `test_model_factory.py` | not started | none yet |
+| P-08 | DATA_FILE and OUTPUT_FILE are file paths. OPEN: what they mean in the browser. | `utils/run_routine.py`, `utils/dea_utils.py: auto_name_if_needed` | `test_main.py` | not started | none yet |
+
+## 2. Input data
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| D-01 | xlsx and csv only, chosen by extension; anything else raises "{ext} format is not supported". | `data_processing/read_data.py: read_data` | `test_read_data_from_xlsx.py` | not started | none yet |
+| D-02 | xlsx: openpyxl with `data_only=True` (cached formula results); the named sheet, or the first sheet. Error cells count as empty. | `read_data.py: XLSXReader` | `test_read_data_from_xlsx.py` | not started | none yet |
+| D-03 | csv: Python `csv.reader` default dialect (comma delimiter, `"` quoting), file opened with the platform's default encoding. Numbers go through Python `float()`, so a decimal comma is not a number. OPEN: whether webDEA matches the platform-dependent encoding. | `read_data.py: CSVReader, extract_coefficients` | `test_read_data_from_xlsx.py`, `test_main.py` | not started | none yet |
+| D-04 | The first non-empty row holds the categories; its non-empty columns decide which columns are read. If the header cell above the DMU column is not empty, it is the DMU column name and is dropped from the categories. | `read_data.py: read_data, extract_categories` | `test_read_data_from_xlsx.py` | not started | none yet |
+| D-05 | In each later non-empty row, the first non-empty cell is the DMU name; text is stripped; numeric names stay numbers. Text coefficients that parse as floats become numbers; empty cells become `''`. | `read_data.py: extract_coefficients` | `test_read_data_from_xlsx.py` | not started | none yet |
+| D-06 | Duplicate DMU names stop the run with "Some DMUs have the same name". | `read_data.py: convert_to_dictionary`, `utils/run_routine.py` | `test_run_routine.py` | done (`checkUniqueDmuNames`) | `tests/lp.test.ts` |
+| D-07 | Data is invalid if there are no categories, no DMUs, a row with the wrong number of values, or a value that is negative or not a number; the run stops with "Some of the input data is not correct". Zero is allowed. | `read_data.py: validate_data`, `utils/dea_utils.py: is_valid_coeff` | `test_read_data_from_xlsx.py`, `test_dea_utils.py` | not started | none yet |
+| D-08 | DMU codes: the DMU at file position d gets `dmu_{d*K+1}`, K = number of categories in the file; codes in `DMU_codes_in_added_order` keep file order. | `data_processing/input_data.py: add_coefficient` | `test_input_data.py` | done (`pyDeaCodeOrder`) | `env_*`, `multi_*` |
+| D-09 | Both input and output categories must be given: "Both input and output categories must be specified". | `utils/model_factory.py: add_input_and_output_categories` | `test_model_factory.py` | not started | none yet |
+| D-10 | Category names are invalid if they parse as a number, contain `;`, or repeat (GUI). | `utils/dea_utils.py: validate_category_name` | `test_dea_utils.py` | not started | none yet |
+
+## 3. Models
+
+### 3.1 Model choice and splitting
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| M-01 | DEA_FORM is `env` or `multi`; anything else raises "Invalid value of parameter <DEA_FORM>". | `utils/model_factory.py: create_model` | `test_model_factory.py` | partial (both forms exist, no validation) | `env_*`, `multi_*` |
+| M-02 | MODEL_TYPE empty or `radial` means radial, `SBM` means SBM, anything else raises the "Invalid value of parameter <MODEL_TYPE>" message. | `model_factory.py: get_model_type` | `test_model_factory.py`, `test_sbm.py` | not started | none yet |
+| M-03 | RETURN_TO_SCALE: one or more of CRS, VRS, NIRS, NDRS separated by `;`, case ignored; `both` means CRS;VRS; duplicates dropped; empty or unknown values raise. | `utils/dea_utils.py: parse_returns_to_scale` | `test_dea_utils.py`, `test_nirs_ndrs.py` | partial (CRS and VRS only) | `env_*`, `multi_*` |
+| M-04 | ORIENTATION: `input`, `output`, `both` (input then output), or `non` (SBM only, otherwise "Orientation <non> (non-oriented) is only available with <MODEL_TYPE> SBM"). | `model_factory.py`, `utils/model_builder.py` | `test_model_builder.py`, `test_model_factory.py` | partial (input and output) | `env_*`, `multi_*` |
+| M-05 | One model per returns to scale and orientation, ordered CRS, VRS, NIRS, NDRS, and input before output within each. | `utils/model_builder.py: build_models` | `test_model_builder.py` | not started | none yet |
+| M-06 | Model description string: "{orientation} orientation, {RTS}", or "SBM {orientation} orientation, {RTS}", or "SBM non-oriented, {RTS}"; the second phase adds " second phase". | `utils/dea_utils.py: create_params_str`, `run_routine.py` | `test_dea_utils.py` | not started | none yet |
+| M-07 | Decorator order: base model, weak disposability and ND extras, RTS, absolute, virtual, price ratio restrictions, super efficiency, two phase, categorical. | `model_factory.py: ModelFactoryBase.create_model` | `test_model_factory.py`, `test_option_combinations.py` | not started | none yet |
+
+### 3.2 Radial envelopment and multiplier
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| M-10 | CRS envelopment, input and output orientation. | `models/envelopment_model.py`, `models/envelopment_model_base.py` | `test_CRS_env_*` | done | `env_page181`, `env_book1` |
+| M-11 | VRS envelopment, input and output orientation. | `models/envelopment_model_decorators.py: EnvelopmentModelVRSDecorator` | `test_VRS_env_*` | done | `env_page181`, `env_book1` |
+| M-12 | NIRS and NDRS envelopment. | `envelopment_model_decorators.py` | `test_nirs_ndrs.py` | not started | none yet |
+| M-13 | CRS and VRS multiplier, input and output orientation. | `models/multiplier_model.py`, `models/multiplier_model_base.py`, `models/multiplier_model_decorators.py` | `test_CRS_multi_*`, `test_VRS_multi_*` | done (scores; weights by validity checks) | `multi_*` |
+| M-14 | NIRS and NDRS multiplier. | `multiplier_model_decorators.py: MultiplierModelVRSDecorator` | `test_nirs_ndrs.py` | not started | none yet |
+| M-15 | MULTIPLIER_MODEL_TOLERANCE is read as a float. | `model_factory.py: MultiplierModelFactory.get_basic_model` | `test_model_factory.py` | not started | none yet |
+| M-16 | Multiplier solution check: certified dual bound, primal check, bounded-solution selection, strict re-solve. | `models/multiplier_solution_check.py` | `test_multiplier_solution_validity.py`, `test_multiplier_numerical_robustness.py` | not started | none yet |
+| M-17 | Multiplier and envelopment scores agree. | — | `test_multiplier_envelopment_agreement.py` | partial (phase 1 tests compare both to pyDEA) | `env_*`, `multi_*` |
+| M-18 | Efficiency scores within 1e-7 of 1 become 1, and scores in [-1e-7, 0) become 0. Without super efficiency a score outside [0, 1] then raises "Efficiency score must be within [0, 1]"; with super efficiency only a negative score raises ("Efficiency score must be >= 0"). The bound generators set the LP bounds of theta and phi. | `data_processing/solution.py: add_efficiency_score`, `models/bound_generators.py` | `test_solution.py` | partial (rounding to 1 and the normal bounds) | `env_*`, `multi_*` |
+| M-19 | LP statuses and their texts: Not Solved, Optimal, Infeasible, Unbounded, "Not solved: solver error", "Infeasible or unbounded", and the PuLP limit statuses -4 to -12. | `utils/lp_utils.py: _LP_STATUS_TEXT` | `test_lp_solver.py` | partial (statuses mapped, texts not) | `tests/lp.test.ts` |
+| M-20 | LP reuse: hot reuse with certificate check, rebuild on reject, primal simplex retry on unknown status. | `utils/dea_utils.py: solve_lp, is_certified_optimal` | `test_lp_reuse.py`, `test_lp_solver.py` | done | `tests/lp.test.ts` |
+
+### 3.3 Category options
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| M-30 | Non-discretionary categories, envelopment and multiplier. Input orientation accepts only input categories, output only output ("For input-oriented model only input categories can be non-discretionary" and the output version). | `model_factory.py`, `envelopment_model.py`, `multiplier_model_decorators.py` | `test_non_discretionary_reference.py`, `test_model_factory.py` | not started | none yet |
+| M-31 | At least one category on the oriented side must be discretionary: "Too many non-discretionary categories. At least one {side} must be discretionary". | `utils/dea_utils.py: check_some_categories_discretionary` | `test_model_factory.py`, `test_dea_utils.py` | not started | none yet |
+| M-32 | Weakly disposable categories, envelopment and multiplier; each must exist ("Category <{0}> is not present in categories: {1}"). | `envelopment_model_decorators.py: DisposableVarsConstraintCreator`, `multiplier_model_decorators.py: MultiplierModelWithDisposableCategories` | `test_model_factory.py`, `test_option_combinations.py` | not started | none yet |
+| M-33 | Categorical variable: values truncated to integers with Python `int()` (toward zero); levels are taken in increasing order, and the DMUs of each level are compared with the DMUs of that level and all lower levels (lowest level = least favourable). Output sheets show the truncated value. The category must exist ("Category <{category}> does not exist"). | `models/categorical_dmus.py` | `test_categorical_dmus.py` | not started | none yet |
+
+### 3.4 Model options
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| M-40 | Two phase (MAXIMIZE_SLACKS): envelopment only ("Two phase model doesn't work with multiplier model"); produces a second solution written as "... second phase". | `models/maximize_slacks.py` | `test_maximize_slacks.py`, `test_maximize_slacks_two_phase.py` | not started | none yet |
+| M-41 | Super efficiency: the evaluated DMU leaves its own reference set; scores can exceed 1. | `models/super_efficiency_model.py`, `bound_generators.py` | `test_super_efficiency.py` | not started | none yet |
+| M-42 | Peel the onion: tiers decided by a standard model (super efficiency and two phase switched off when they are on); super efficiency within each tier when super efficiency is on; "Peel the onion stopped early because an LP has no optimal solution in: ..." when an LP fails. | `models/peel_the_onion.py`, `utils/run_routine.py: build_tier_model, build_within_tier_super_efficiency_model` | `test_peel_the_onion.py` | not started | none yet |
+| M-43 | Returns-to-scale classification when CRS and VRS are both run (radial only): CRS if the scores agree within 1e-10, else IRS if the CRS lambda sum is below 1, else DRS. With super efficiency, separate standard CRS and VRS models are solved for it. | `utils/run_routine.py: classify_returns_to_scale, needs_standard_models_for_rts` | `test_returns_to_scale.py` | not started | none yet |
+
+### 3.5 Weight restrictions
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| M-50 | Constraint syntax: `Cat <= v`, `Cat >= v`, `v <= Cat`, `v >= Cat`, and price ratios `A/B <= v` etc.; parse errors raise "Cannot parse constraint: ...", "Incorrect constraint, category does not exist: ...", "Unexpected constraint type, supported types >= and <=". | `utils/dea_utils.py: create_bounds, parse_constraint, parse_price_ratio` | `test_dea_utils.py`, `test_weight_restrictions.py` | not started | none yet |
+| M-51 | Absolute weight restrictions, envelopment and multiplier. | `envelopment_model_decorators.py`, `multiplier_model_decorators.py` | `test_weight_restrictions.py` | not started | none yet |
+| M-52 | Virtual weight restrictions, envelopment and multiplier. | as M-51 | `test_weight_restrictions.py` | not started | none yet |
+| M-53 | Price ratio restrictions, envelopment and multiplier. | as M-51 | `test_weight_restrictions.py` | not started | none yet |
+
+### 3.6 SBM
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| M-60 | SBM (Tone 2001) in envelopment form with the Charnes-Cooper transformation; input, output and non-oriented; CRS, VRS, NIRS, NDRS. | `models/sbm_model.py` | `test_sbm.py` | not started | none yet |
+| M-61 | SBM with ND and weakly disposable categories; ND checks per orientation, with "input or output" for non-oriented. | `model_factory.py: create_sbm_model` | `test_sbm.py` | not started | none yet |
+| M-62 | SBM rejects multiplier form, two phase, super efficiency and weight restrictions in one message: "SBM cannot be combined with ...". | `model_factory.py: check_sbm_options` | `test_sbm.py`, `test_model_factory.py` | not started | none yet |
+| M-63 | SBM with a categorical variable. | `model_factory.py: create_sbm_model` | `test_sbm.py` | not started | none yet |
+| M-64 | SBM numerical warnings per DMU, written on the Targets sheet. | `sbm_model.py`, `data_processing/write_data.py: create_sheet_targets` | `test_sbm.py` | not started | none yet |
+| M-65 | SBM runs get no returns-to-scale classification. | `run_routine.py` | `test_sbm.py` | not started | none yet |
+
+## 4. Output
+
+All sheets are written once per model, stacked down the sheet with one blank
+row between models, in the order of M-05.
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| O-01 | Sheet order: EfficiencyScores, Peers, PeerCount, InputOutputWeights, WeightedData, Targets, then OnionRank (peel the onion only), then Parameters. SBM leaves out WeightedData. | `data_processing/write_data.py: FileWriter` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-02 | EfficiencyScores: model string; DMU, Efficiency, optional "Categorical: {name}" (integer value); status text when not optimal. | `write_data.py: create_sheet_efficiency_scores` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-03 | Peers: DMU, Peer, Lambda for each non-zero lambda; Classification column (CRS, IRS, DRS, or "n/a") when M-43 applies. | `write_data.py: create_sheet_peers` | `test_write_data_to_xlsx.py`, `test_returns_to_scale.py` | not started | none yet |
+| O-04 | PeerCount: "Efficient Peers" row listing efficient DMUs, then one row per DMU with a lambda or `-` for each efficient DMU, then a "Peer count" row. Efficiency is `Solution.is_efficient`: score 1, or the DMU's own lambda above 1e-10, or score above 1; with super efficiency, any score of at least 1. In the matrix rows, the candidate's lambda is taken from the row DMU's lambdas, not its own. | `write_data.py: create_sheet_peer_count`, `data_processing/solution.py: is_efficient`, `utils/dea_utils.py: is_efficient` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-05 | InputOutputWeights: one column per input then output category (in Python set order), plus the VRS dual column labelled by the RTS label. | `write_data.py: create_sheet_input_output_data_base` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-06 | WeightedData: as O-05, each weight times the DMU's data value. | `write_data.py: create_sheet_weighted_data` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-07 | Targets: DMU, Category, Original, Target, Radial, Non-radial, optional Categorical; efficiency score under the DMU name; non-radial values below 1e-10 written as 0; SBM radial is 0; the super efficiency note line when super efficiency is on. | `write_data.py: create_sheet_targets`, `data_processing/targets_and_slacks.py` | `test_targets_and_slacks.py` | not started | none yet |
+| O-08 | OnionRank: explanation line, DMU, Efficiency, "Tier / Rank", optional "Super efficiency within tier". | `write_data.py: SheetOnionRank`, `models/peel_the_onion.py` | `test_peel_the_onion.py` | not started | none yet |
+| O-09 | Parameters: "Run date and time:" (Python `strftime('%c')`, locale-dependent), "Calculation time:" ("{seconds} seconds"), then every parameter. OPEN: how the date and time are compared, since they differ every run. | `write_data.py: SheetWithParameters` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-10 | xlsx: openpyxl, numbers written as numbers. | `data_processing/xlsx_workbook.py` | `test_write_data_to_xlsx.py` | not started | none yet |
+| O-11 | csv: a folder named after the output file, one `{sheet}.csv` per sheet; numbers written with `'%.6f'` (6 decimals); comma delimiter with no quoting; each row starts with a newline, so the file starts with an empty line. OPEN: how the browser saves a folder. | `data_processing/solution_text_writer.py`, `utils/dea_utils.py: format_data` | `test_solution_text_writer.py` | not started | none yet |
+| O-12 | If writing xlsx raises ValueError, pyDEA falls back to the csv writer. | `utils/run_routine.py: RunMethodTerminal.post_process_solutions` | none found | not started | none yet |
+| O-13 | Automatic output name when OUTPUT_FILE is empty or `auto`: `{data file base}_result.{xlsx|csv}`, with `_1`, `_2`... added if the file exists. | `utils/dea_utils.py: auto_name_if_needed, change_to_unique_name_if_needed` | `test_dea_utils.py`, `test_main.py` | not started | none yet |
+| O-14 | Saving the edited data table to xlsx (sheet "Data" by default, other sheets kept) or csv. | `data_processing/save_data_to_file.py` | `test_save_data_to_file.py` | not started | none yet |
+
+## 5. Command line
+
+| ID | Behaviour | Source | pyDEA tests | Status | Reference |
+| --- | --- | --- | --- | --- | --- |
+| C-01 | `python -m pyDEA.main params [format] [dir] [sheet]`. OPEN: whether webDEA has an equivalent. | `pyDEA/main.py` | `test_main.py` | not started | none yet |
+
+## 6. GUI
+
+OPEN: which of these are in scope (project plan, "Before phase 5").
+
+| ID | Behaviour | Source | pyDEA tests |
+| --- | --- | --- | --- |
+| G-01 | Load xlsx or csv, choose a sheet. | `gui_modules/load_xlsx_gui.py`, `params_frame_gui.py` | `test_gui_load_xlsx_gui.py`, `test_gui_params_frame.py` |
+| G-02 | Data table: paging, editing cells, adding and removing rows and columns, clearing all, renaming categories. | `gui_modules/table_gui.py`, `table_modifier_gui.py`, `data_tab_frame_gui.py` | `test_gui_table.py`, `test_gui_table_modifier.py`, `test_gui_data_tab_frame.py` |
+| G-03 | Cell colours: invalid (negative or text) and zero values highlighted; columns with invalid or empty values can't be chosen. | `table_gui.py`, `categories_checkbox_gui.py` | `test_gui_table.py`, `test_gui_categories_checkbox.py` |
+| G-04 | Input and output checkboxes per category. | `categories_checkbox_gui.py`, `table_gui.py: ObserverCheckbutton` | `test_gui_categories_checkbox.py`, `test_gui_observer_check_btn.py` |
+| G-05 | Options: RTS checkboxes, orientation, form, tolerance, two phase, super efficiency, peel the onion, measure, categorical box; warnings "Parameter <{0}> does not have valid values. It will be set to default", "Category: <{0}> cannot be chosen as a categorical variable", "Value: <{0}> is not valid as a multiplier model tolerance". | `gui_modules/options_frame_gui.py` | `test_gui_options_frame.py` |
+| G-06 | Weights editor with validation of each constraint, and the price-ratio checks. | `gui_modules/weight_frame_gui.py`, `text_for_weights_gui.py` | `test_gui_weight_frame.py`, `test_gui_text_for_weights.py` |
+| G-07 | Save and load parameters; "Cannot load data file: ..." warning. | `gui_modules/params_frame_gui.py` | `test_gui_params_frame.py` |
+| G-08 | Run with a progress bar and current-DMU display. | `utils/run_routine.py: RunMethodGUI`, `models/model_progress_bar_decorator.py` | — |
+| G-09 | Solution tabs showing each sheet, and saving the solution as xlsx or csv. | `gui_modules/solution_frame_gui.py`, `solution_tab_frame_gui.py` | `test_gui_solution_frame.py`, `test_gui_solution_tab_frame.py` |
+| G-10 | Navigation between pages of the data and solution tables. | `gui_modules/navigation_frame_gui.py` | `test_gui_navigation_frame.py` |
+
+## 7. Not yet read
+
+These parts of pyDEA were only skimmed for this checklist. They are read in
+full before their rows are implemented:
+
+- `models/maximize_slacks.py`, `models/super_efficiency_model.py`,
+  `models/peel_the_onion.py`, `models/sbm_model.py`,
+  `models/multiplier_solution_check.py`
+- `data_processing/solution.py`, `data_processing/targets_and_slacks.py`
+- every `gui_modules/` file

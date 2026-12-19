@@ -236,12 +236,19 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   };
   // absolute and virtual weight restrictions: one variable per bound
   const multiplier = input ? 1 : -1;
+  // EnvelopmentModelWithVirtualWeightRestrictions._get_multiplier; a zero
+  // value stops pyDEA's run with Python's ZeroDivisionError message
+  const virtualFactor = (dmu: number, c: string) => {
+    const x = value(dmu, c);
+    if (x === 0) throw new DeaError('float division by zero');
+    return multiplier / x;
+  };
   const restrictionVars: { variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
   const addRestrictions = (bounds: Bound[], prefix: 'abs' | 'virtual') => {
     if (!bounds.length) return;
     p.setBounds(objVar, null, null);
     const virtual = prefix === 'virtual';
-    const factor = (dmu: number, c: string) => (virtual ? multiplier / value(dmu, c) : multiplier);
+    const factor = (dmu: number, c: string) => (virtual ? virtualFactor(dmu, c) : multiplier);
     for (const bound of bounds) {
       const [c, row] = categoryRow(bound);
       if (isSet(bound.lower)) {
@@ -297,7 +304,7 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       }
       // absolute restrictions keep their coefficients, virtual ones depend on the DMU
       for (const r of restrictionVars) {
-        if (r.virtual) p.setObjectiveCoefficient(r.variable, (multiplier / value(dmu, r.category)) * r.bound);
+        if (r.virtual) p.setObjectiveCoefficient(r.variable, virtualFactor(dmu, r.category) * r.bound);
       }
     },
     fill(dmu, solution) {

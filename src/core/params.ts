@@ -111,13 +111,29 @@ export function pyStrip(text: string): string {
 const PY_FLOAT = /^[+-]?(?:\d(?:_?\d)*(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/;
 const PY_FLOAT_SPECIAL = /^[+-]?(?:inf|infinity|nan)$/i;
 
+const UNICODE_DIGIT = /\p{Nd}/u;
+
+/**
+ * Python reads any Unicode decimal digit (such as '１' or '١') as its value.
+ * Unicode encodes each script's digits 0 to 9 in one contiguous run, so a
+ * digit's value is its distance from the start of its run of digits, modulo
+ * 10 (some runs hold several sets, such as the mathematical digits).
+ */
+function asciiDigit(digit: string): string {
+  const code = digit.codePointAt(0)!;
+  let start = code;
+  while (UNICODE_DIGIT.test(String.fromCodePoint(start - 1))) start--;
+  return String((code - start) % 10);
+}
+
 /**
  * Python's float(text): decimal and exponent notation with optional
  * underscores between digits, inf, infinity and nan in any case, and
- * surrounding whitespace. Anything else raises the error Python raises.
+ * surrounding whitespace. Digits may be any Unicode decimal digits.
+ * Anything else raises the error Python raises.
  */
 export function pyFloat(text: string): number {
-  const s = pyStrip(text);
+  const s = pyStrip(text).replace(/[^\x00-\x7f]/gu, (c) => (UNICODE_DIGIT.test(c) ? asciiDigit(c) : c));
   if (PY_FLOAT.test(s)) return Number(s.replace(/_/g, ''));
   if (PY_FLOAT_SPECIAL.test(s)) {
     const negative = s.startsWith('-');

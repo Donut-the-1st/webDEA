@@ -9,7 +9,7 @@
  * row's DMU name is not empty, it names the DMU column and the first
  * category is dropped.
  */
-import readXlsxFile from 'read-excel-file/universal-single-thread';
+import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
 import { decodeText, readPythonCsv } from './text.ts';
@@ -179,19 +179,42 @@ export function readCsvData(text: string): DataTable {
 
 /** The sheet names of an xlsx file, in workbook order. */
 export async function xlsxSheetNames(bytes: Uint8Array | ArrayBuffer): Promise<string[]> {
-  return (await readXlsxSheets(bytes)).map((s) => s.sheet);
+  const input = toUint8Array(bytes);
+  try {
+    // asking for a sheet number past the end reads the workbook's sheet list
+    // but no sheet's cells; the error carries the names
+    await readSheet(input, Number.MAX_SAFE_INTEGER);
+  } catch (error) {
+    const sheets: unknown = error instanceof SheetNotFoundError ? (error as SheetNotFoundError & { sheets?: unknown }).sheets : undefined;
+    if (Array.isArray(sheets) && sheets.every((name) => typeof name === 'string')) return sheets;
+    if (!(error instanceof SheetNotFoundError)) throw unreadable(error);
+  }
+  // not reached with read-excel-file 9.3; read every sheet if a later version differs
+  try {
+    return (await readXlsxFile(input)).map((s) => s.sheet);
+  } catch (error) {
+    throw unreadable(error);
+  }
 }
 
-async function readXlsxSheets(bytes: Uint8Array | ArrayBuffer) {
+function toUint8Array(bytes: Uint8Array | ArrayBuffer): Uint8Array {
+  return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+}
+
+function unreadable(error: unknown): DeaError {
+  return new DeaError(`The file cannot be read as an xlsx workbook: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+/** The cells of one sheet; only that sheet is parsed. */
+async function readXlsxSheet(bytes: Uint8Array, sheet: string) {
   try {
     // numbers come back as their text, so integers and decimals can be told
     // apart as openpyxl does; trim: false keeps the text as it is
-    return await readXlsxFile<{ text: string }>(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), {
-      trim: false,
-      parseNumber: (text) => ({ text }),
-    });
+    return await readSheet<{ text: string }>(bytes, sheet, { trim: false, parseNumber: (text) => ({ text }) });
   } catch (error) {
-    throw new DeaError(`The file cannot be read as an xlsx workbook: ${error instanceof Error ? error.message : String(error)}`);
+    // pyDEA stops with openpyxl's KeyError "Worksheet <name> does not exist."
+    if (error instanceof SheetNotFoundError) throw new DeaError(`The workbook has no sheet named <${sheet}>`);
+    throw unreadable(error);
   }
 }
 
@@ -202,20 +225,54 @@ function xlsxNumber(text: string): number {
 
 /** Reads the named sheet of an xlsx file, or the first sheet if no name is given (pyDEA's XLSXReader). */
 export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''): Promise<DataTable> {
-  const sheets = await readXlsxSheets(bytes);
-  const chosen = sheet ? sheets.find((s) => s.sheet === sheet) : sheets[0];
-  if (!chosen) {
-    // pyDEA stops with openpyxl's KeyError "Worksheet <name> does not exist."
-    throw new DeaError(sheet ? `The workbook has no sheet named <${sheet}>` : 'The workbook has no sheets');
+  const input = toUint8Array(bytes);
+  let name = sheet;
+  if (!name) {
+    const names = await xlsxSheetNames(input);
+    if (names.length === 0) throw new DeaError('The workbook has no sheets');
+    name = names[0]!;
   }
-  const grid: Cell[][] = chosen.data.map((row) =>
-    row.map((cell) => (cell !== null && typeof cell === 'object' && !(cell instanceof Date) ? xlsxNumber(cell.text) : cell)),
+  const data = await readXlsxSheet(input, name);
+  // whole numbers too large for a double, by position, to refuse them as names
+  const largeIntegers = new Map<string, string>();
+  const grid: Cell[][] = data.map((row, r) =>
+    row.map((cell, c) => {
+      if (cell === null || typeof cell !== 'object' || cell instanceof Date) return cell;
+      const value = xlsxNumber(cell.text);
+      if (!/[.eE]/.test(cell.text) && !Number.isSafeInteger(value)) largeIntegers.set(`${r},${c}`, cell.text);
+      return value;
+    }),
   );
   // XLSXReader.get_cell_value: the cell in the header row (openpyxl fails for
   // column -1, which happens only with no DMU name in the first data row; the
   // header then counts as having no DMU column name)
   const table = readRows(grid, xlsxReader, (row, column) => (column >= 0 ? (row[column] ?? null) : null));
-  return { ...table, sheet: chosen.sheet };
+  if (largeIntegers.size) checkNameIntegers(grid, table, name, largeIntegers);
+  return { ...table, sheet: name };
+}
+
+/**
+ * openpyxl reads a whole number cell as a Python int, which keeps every
+ * digit; a JavaScript number does not above 2^53, so two such DMU names
+ * could become one. Such a number is fine as a value (pyDEA turns values
+ * into floats too) but is refused as a DMU or category name
+ * (docs/differences.md).
+ */
+function checkNameIntegers(grid: Cell[][], table: Omit<DataTable, 'sheet'>, sheet: string, largeIntegers: Map<string, string>): void {
+  const present = (cell: Cell) => xlsxReader.isPresent(cell) || xlsxReader.isValidText(cell);
+  const refuse = (what: string, r: number, c: number) => {
+    const text = largeIntegers.get(`${r},${c}`);
+    if (text === undefined) return;
+    throw new DeaError(
+      `The ${what} in row ${r + 1} of sheet <${sheet}> is the whole number ${text}, which is too large to keep exactly. Store it as text`,
+    );
+  };
+  const header = grid.findIndex((row) => row.some(present));
+  if (header >= 0) grid[header]!.forEach((cell, c) => refuse('header', header, c));
+  for (const row of table.rows) {
+    const r = row.line - 1;
+    refuse('DMU name', r, grid[r]!.findIndex((cell) => xlsxReader.isPresent(cell)));
+  }
 }
 
 /** The extension of a file name, as Python's os.path.splitext gives it. */
@@ -246,12 +303,18 @@ export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBu
 /**
  * A name as text: numbers as JavaScript spells them, as the rest of webDEA
  * keys DMUs and categories. An xlsx date or TRUE/FALSE cell used as a name
- * becomes text too, as Python prints it ("2026-01-02 00:00:00", "True").
+ * becomes text too, as Python prints it ("2026-01-02 00:00:00",
+ * "2026-01-02 00:00:00.250000", "True").
  */
 export function nameText(name: Name | boolean | Date): string {
   if (typeof name === 'string') return name;
   if (typeof name === 'boolean') return name ? 'True' : 'False';
-  if (name instanceof Date) return Number.isNaN(name.getTime()) ? String(name) : name.toISOString().slice(0, 19).replace('T', ' ');
+  if (name instanceof Date) {
+    if (Number.isNaN(name.getTime())) return String(name);
+    // str(datetime): fractional seconds as six digits, only when not zero
+    const ms = name.getUTCMilliseconds();
+    return name.toISOString().slice(0, 19).replace('T', ' ') + (ms ? `.${String(ms * 1000).padStart(6, '0')}` : '');
+  }
   return String(name);
 }
 

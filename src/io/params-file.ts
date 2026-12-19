@@ -9,7 +9,7 @@
  */
 import { DeaError, emptyParameters, PARAMETER_NAMES } from '../core/params.ts';
 import type { ParameterName, Parameters } from '../core/params.ts';
-import { decodeText, pyLines } from './text.ts';
+import { decodeText, pyLines, universalNewlines } from './text.ts';
 
 /**
  * pyDEA's pattern `<(\w[\w ]*)>\s*{((?imsux:\S.*|))}`: the value runs to the
@@ -29,7 +29,8 @@ const NAMES = new Set<string>(PARAMETER_NAMES);
 export function parseParameters(text: string, fileName = ''): Parameters {
   const params = emptyParameters();
   let parsed = 0;
-  for (const rawLine of pyLines(text)) {
+  // Python reads the file with universal newlines: '\r' and '\r\n' end a line too
+  for (const rawLine of pyLines(universalNewlines(text))) {
     // extract_comment: everything from the first '#' is dropped
     const hash = rawLine.indexOf('#');
     const line = hash === -1 ? rawLine : rawLine.slice(0, hash);

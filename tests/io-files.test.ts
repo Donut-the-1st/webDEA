@@ -51,6 +51,8 @@ describe('Python number formatting', () => {
     expect(formatCsvValue('Infinity')).toBe('inf');
     expect(formatCsvValue('input orientation, CRS')).toBe('input orientation, CRS');
     expect(formatCsvValue('')).toBe('');
+    // Python: '%.6f' % float('１２') is '12.000000'
+    expect(formatCsvValue('１２')).toBe('12.000000');
   });
 
   test('run date and calculation time', () => {
@@ -81,6 +83,12 @@ describe('csv files', () => {
     expect(Object.keys(zip)).toEqual(['data_result/A.csv', 'data_result/B.csv']);
     expect(strFromU8(zip['data_result/A.csv']!)).toBe('\nx');
   });
+
+  test('the folder is one path part, so unzipping stays in the chosen folder', () => {
+    for (const folder of ['', '.', '..', 'a/b', 'a\\b']) {
+      expect(() => sheetsToCsvZip([{ name: 'A', writes: [] }], folder)).toThrow();
+    }
+  });
 });
 
 test('an xlsx sheet with more rows than a function call can take arguments', async () => {
@@ -97,6 +105,10 @@ describe('output file name', () => {
     [{ DATA_FILE: 'a.b.csv', OUTPUT_FILE: '  ' }, 'xlsx', { format: 'xlsx', fileName: 'a.b_result.xlsx' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '/tmp/out/res.csv' }, 'xlsx', { format: 'csv', fileName: 'res.zip', folder: 'res' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'res.xlsx' }, 'csv', { format: 'xlsx', fileName: 'res.xlsx' }],
+    // pyDEA's folder is os.path.splitext(name)[0], which keeps a name of leading dots whole
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '.csv' }, 'xlsx', { format: 'csv', fileName: '.csv.zip', folder: '.csv' }],
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '...csv' }, 'xlsx', { format: 'csv', fileName: '...csv.zip', folder: '...csv' }],
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'a..csv' }, 'xlsx', { format: 'csv', fileName: 'a..zip', folder: 'a.' }],
   ] as const)('%j as %s', (params, format, name) => {
     expect(outputFileName(makeParameters(params), format)).toEqual(name);
   });

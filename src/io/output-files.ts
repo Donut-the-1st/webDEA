@@ -10,6 +10,7 @@ import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import { formatFixed, roundSignificant } from '../core/pyformat.ts';
 import { baseName } from './params-file.ts';
+import { fileExtension } from './read-data.ts';
 import { sheetCells } from './solution-sheets.ts';
 import type { OutputSheet, OutputValue } from './solution-sheets.ts';
 
@@ -88,6 +89,10 @@ export async function sheetsToXlsx(sheets: readonly OutputSheet[]): Promise<Uint
  * writes them. Text is UTF-8 with '\n' line ends.
  */
 export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string): Uint8Array {
+  // the folder is one path part, so unzipping cannot write outside the chosen folder
+  if (folder === '' || folder === '.' || folder === '..' || /[/\\]/.test(folder)) {
+    throw new Error(`Not a folder name for the csv files: ${JSON.stringify(folder)}`);
+  }
   const files: Record<string, Uint8Array> = {};
   for (const sheet of sheets) {
     let name = `${folder}/${sheet.name}.csv`;
@@ -129,7 +134,10 @@ export function outputFileName(params: Parameters, format: OutputFormat): Output
   } else name = baseName(output);
   if (name.endsWith('.xlsx')) return { format: 'xlsx', fileName: name };
   if (name.endsWith('.csv')) {
-    const folder = name.slice(0, -'.csv'.length);
+    // TxtWriter's folder is os.path.splitext(name)[0], which keeps leading
+    // dots: ".csv" and "...csv" have no extension, so the folder is the whole
+    // name (never "", "." or "..")
+    const folder = fileExtension(name) === '.csv' ? name.slice(0, -'.csv'.length) : name;
     return { format: 'csv', fileName: `${folder}.zip`, folder };
   }
   throw new DeaError(`File ${output} has unsupported output format`);

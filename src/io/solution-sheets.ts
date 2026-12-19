@@ -18,7 +18,7 @@ import type { DmuOutcome, ModelOutcome, RunOutcome } from '../core/run.ts';
 import { ZERO_TOLERANCE } from '../core/data.ts';
 import { isEfficientScore } from '../core/models.ts';
 import { formatFloat } from '../core/pyformat.ts';
-import { isOn, parameterList, PARAMETER_NAMES } from '../core/params.ts';
+import { isOn, parameterList, PARAMETER_NAMES, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import type { InputData, Name } from './read-data.ts';
 
@@ -371,13 +371,14 @@ export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
       if (column === undefined) throw new Error(`Unknown category: ${category}`);
       return column;
     },
-    categorical: params.CATEGORICAL_CATEGORY.trim() ? params.CATEGORICAL_CATEGORY : null,
+    categorical: pyStrip(params.CATEGORICAL_CATEGORY) ? params.CATEGORICAL_CATEGORY : null,
     superEfficiencyNote: isOn(params.USE_SUPER_EFFICIENCY),
     nonDiscretionary: new Set(parameterList(params.NON_DISCRETIONARY_CATEGORIES)),
   };
   const functions: SheetFunction[] = [efficiencyScores, peers, peerCount, (c, s, m, r, l) => weights(c, s, m, r, l, false)];
-  // pyDEA leaves WeightedData out when MODEL_TYPE is SBM
-  if (params.MODEL_TYPE.trim() !== 'SBM') functions.push((c, s, m, r, l) => weights(c, s, m, r, l, true));
+  // pyDEA leaves WeightedData out when MODEL_TYPE.strip() is SBM (Python's
+  // strip, as the run routine uses to choose the model)
+  if (pyStrip(params.MODEL_TYPE) !== 'SBM') functions.push((c, s, m, r, l) => weights(c, s, m, r, l, true));
   functions.push(targets);
   if (isOn(params.PEEL_THE_ONION)) functions.push(onionRank);
 

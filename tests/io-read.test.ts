@@ -5,6 +5,7 @@
  * case from pyDEA itself (reference.json).
  */
 import fs from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
@@ -133,6 +134,43 @@ describe('reading errors', () => {
     expect(sheets.find((s) => s.name === 'Targets')!.writes.length).toBeGreaterThan(0);
   });
 
+  test('date names keep fractional seconds, as Python prints a datetime', async () => {
+    const date = (ms: number) => ({ value: new Date(Date.UTC(2020, 0, 1, 0, 0, 0, ms)), type: Date, format: 'yyyy-mm-dd hh:mm:ss' });
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      [date(250), 2, 3],
+      [date(750), 1, 4],
+    ]).toArrayBuffer();
+    // Python: str(datetime(2020, 1, 1, 0, 0, 0, 250000)) is '2020-01-01 00:00:00.250000'
+    expect(tableToData(await readXlsxData(bytes)).dmuNames).toEqual(['2020-01-01 00:00:00.250000', '2020-01-01 00:00:00.750000']);
+  });
+
+  test('a whole number too large to keep exactly is refused as a name, accepted as a value', async () => {
+    // write-excel-file cannot write such a number: put its digits in the sheet's XML
+    const withDigits = async (rows: (string | number)[][]) => {
+      const zip = unzipSync(new Uint8Array(await writeXlsxFile(rows).toArrayBuffer()));
+      zip['xl/worksheets/sheet1.xml'] = strToU8(strFromU8(zip['xl/worksheets/sheet1.xml']!).replace('<v>1234567</v>', '<v>9007199254740993</v>'));
+      return zipSync(zip);
+    };
+    await expect(readXlsxData(await withDigits([['', 'I', 'O'], [1234567, 2, 3], ['B', 1, 4]]))).rejects.toThrow(
+      new DeaError('The DMU name in row 2 of sheet <Sheet1> is the whole number 9007199254740993, which is too large to keep exactly. Store it as text'),
+    );
+    await expect(readXlsxData(await withDigits([['', 1234567, 'O'], ['A', 2, 3]]))).rejects.toThrow(
+      new DeaError('The header in row 1 of sheet <Sheet1> is the whole number 9007199254740993, which is too large to keep exactly. Store it as text'),
+    );
+    // Python's float(9007199254740993) is 9007199254740992.0, as a value is used
+    expect(tableToData(await readXlsxData(await withDigits([['', 'I', 'O'], ['A', 1234567, 3]]))).data.values).toEqual([[9007199254740992, 3]]);
+  });
+
+  test('MODEL_TYPE is read with Python\'s strip, as pyDEA does, to leave out WeightedData for SBM', async () => {
+    const input = tableToData(readCsvData(',I,O\nA,1,2\nB,2,3\n'));
+    const params = makeParameters({ INPUT_CATEGORIES: 'I', OUTPUT_CATEGORIES: 'O', DEA_FORM: 'env', MODEL_TYPE: 'SBM\u0085', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' });
+    const outcome = runDea(highs, input.data, params);
+    expect(outcome.models[0]!.measure).toBe('SBM');
+    const sheets = solutionSheets({ outcome, input, params, runDate: new Date(), seconds: 0 });
+    expect(sheets.map((s) => s.name)).not.toContain('WeightedData');
+  });
+
   test('a row with too few values is left for the run to reject', async () => {
     const { data } = tableToData(readCsvData(',a,b\nA,1,2\nB,1\n'));
     expect(data.values).toEqual([[1, 2], [1]]);
@@ -175,6 +213,11 @@ describe('csv as Python reads it', () => {
       ['A', 1000, 2000],
       ['B', Infinity, 0.5],
     ]);
+  });
+
+  test('values in other scripts\' digits are numbers, as Python\'s float() reads them', () => {
+    // Python: float('１２.５') == 12.5, float('١٢') == 12.0, float('𝟗') == 9.0
+    expect(tableToData(readCsvData(',I,O\nA,１２.５,١٢\nB,𝟗,1_０\n')).data.values).toEqual([[12.5, 12], [9, 10]]);
   });
 
   test('empty rows and columns before the data are skipped', () => {
@@ -242,6 +285,7 @@ describe('xlsx', () => {
 
   test('a file that is not an xlsx workbook', async () => {
     await expect(readXlsxData(new Uint8Array([1, 2, 3]))).rejects.toThrow(DeaError);
+    await expect(xlsxSheetNames(new Uint8Array([1, 2, 3]))).rejects.toThrow(DeaError);
   });
 });
 

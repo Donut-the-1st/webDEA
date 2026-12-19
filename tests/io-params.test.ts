@@ -53,6 +53,12 @@ describe('parameters file', () => {
     expect(params.ORIENTATION).toBe('');
   });
 
+  test('a line may end with \\r alone, as Python reads text files', () => {
+    const params = parseParameters('<DEA_FORM> {env}\r<ORIENTATION> {input}\r');
+    expect(params.DEA_FORM).toBe('env');
+    expect(params.ORIENTATION).toBe('input');
+  });
+
   test('a file without any valid parameter', () => {
     expect(() => parseParameters('nothing here\n<UNKNOWN> {x}\n', 'params.txt')).toThrow(
       new DeaError('File params.txt does not contain any valid parameter values'),

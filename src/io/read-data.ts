@@ -282,8 +282,8 @@ function describeValue(value: RawValue): string {
  * Python reads as a number (such as "nan" or "1e3") is that number.
  *
  * Duplicate DMU names stop the run with pyDEA's "Some DMUs have the same
- * name", and a category that appears twice in the header with a clear
- * message (pyDEA would silently use the last column of the two).
+ * name", and a category that appears twice in the header with a clearer
+ * message than pyDEA's "'Pair (dmu_1, I1) is already recorded'".
  */
 export function tableToData(table: DataTable): InputData {
   const categories = table.categories.map(nameText);

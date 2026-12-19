@@ -4,6 +4,13 @@ pyDEA's results for webDEA's tests. Reference: pyDEA `3fee3af` (branch
 `py3.14-update`), `PYTHONHASHSEED=0`, Linux, Python 3.12, PuLP 4.3.1,
 highspy 1.16.1, openpyxl 3.1.5.
 
+Cross-checked on Windows (Python 3.14.7, same pyDEA commit and package
+versions) on 2026-12-19: all 75 cases gave the same results, and all
+123,812 numbers were bit-identical. The csv files matched apart from the
+run date and calculation time. The only difference was the underline
+markers in the two crash tracebacks (`error_empty_cell`, `error_text_cell`),
+which differ between Python versions and are not compared.
+
 - `cases/<case>.txt`: one pyDEA parameter file per case. `DATA_FILE` is
   either `<pyDEA>/tests/...` (data from pyDEA's own tests) or a path relative
   to the case file (`data/`).

@@ -8,11 +8,12 @@
  * category order its lambdas and duals are expected to match exactly too.
  */
 import { beforeAll, describe, expect, test } from 'vitest';
-import { checkRadialResult, solveEnvelopment, solveMultiplier } from '../src/core/index.ts';
+import { checkRadialResult, emptyParameters, runDea, solveEnvelopment, solveMultiplier } from '../src/core/index.ts';
 import type { ModelResult } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { loadFixture, pyDEAResult, specOf } from './fixtures.ts';
+import type { Fixture, FixtureModel } from './fixtures.ts';
 
 const SCORE_TOLERANCE = 1e-9;
 const CASES = ['env_page181', 'multi_page181', 'multi_issue2', 'multi_issue2_weak', 'env_book1', 'multi_book1'];
@@ -30,9 +31,9 @@ describe.each(CASES)('%s', (name) => {
   const fixture = loadFixture(name);
   const weak = fixture.parameters.WEAKLY_DISPOSAL_CATEGORIES !== '';
   describe.each(fixture.models.map((m) => [m.model, m] as const))('%s', (_, model) => {
-    // weakly disposable categories are not ported yet (phase 2)
-    test.skipIf(weak)('scores and statuses match pyDEA', () => {
-      const result = solve(model.form, fixture.data, specOf(fixture, model));
+    test('scores and statuses match pyDEA', () => {
+      // the simple radial models have no options; weakly disposable categories go through runDea
+      const result = weak ? runWithOptions(fixture, model) : solve(model.form, fixture.data, specOf(fixture, model));
       const reference = pyDEAResult(fixture, model);
       expect(Object.keys(result.dmus).sort()).toEqual(Object.keys(reference.dmus).sort());
       for (const [dmu, ref] of Object.entries(reference.dmus)) {
@@ -44,6 +45,7 @@ describe.each(CASES)('%s', (name) => {
       }
     });
 
+    // checkRadialResult assumes strongly disposable categories; tests/validity.test.ts covers weak ones
     test.skipIf(weak)('weights and lambdas pass the validity checks', () => {
       for (const pyDEAOrder of [true, false]) {
         const result = solve(model.form, fixture.data, specOf(fixture, model, pyDEAOrder));
@@ -70,3 +72,13 @@ describe.each(CASES)('%s', (name) => {
     });
   });
 });
+
+/** A fixture model solved with runDea and all of the fixture's parameters, as a ModelResult. */
+function runWithOptions(fixture: Fixture, model: FixtureModel): ModelResult {
+  const outcome = runDea(highs, fixture.data, { ...emptyParameters(), ...fixture.parameters }, { categoryOrder: fixture.pyDEACategoryOrder });
+  const found = outcome.models.find((m) => m.model === model.model);
+  if (!found) throw new Error(`runDea did not solve ${model.model}`);
+  const dmus: ModelResult['dmus'] = {};
+  for (const d of found.dmus) dmus[d.name] = { status: d.status === 'notSolved' ? 'error' : d.status, efficiency: d.efficiency };
+  return { spec: specOf(fixture, model), form: model.form === 'env' ? 'envelopment' : 'multiplier', dmus };
+}

@@ -89,9 +89,12 @@ export class ReusableLp {
   private readonly rowEntries: Map<number, number>[];
   private model: Model | undefined;
   private solvedOnce = false;
-  private pendingCoefficients: [number, number, number][] = [];
+  /** Edited entries, keyed by row * numCols + col; the last edit of an entry wins. */
+  private pendingCoefficients = new Map<number, number>();
   private pendingRowBounds = new Set<number>();
   private pendingCosts = new Set<number>();
+  /** The whole objective was replaced since the last solve (PuLP's objective_replaced). */
+  private objectiveReplaced = false;
   /** Counts of hot solves and of rejected hot solutions, for diagnostics. */
   readonly counts = { solves: 0, reused: 0, rejected: 0, primalRetries: 0 };
 
@@ -123,26 +126,37 @@ export class ReusableLp {
     return this.rowLower.length;
   }
 
+  /**
+   * Edits are passed on to HiGHS even when they change nothing, as PuLP does:
+   * any change call can alter the solver state HiGHS keeps, and so which
+   * optimal solution the next solve returns.
+   */
   setCoefficient(row: number, col: number, value: number): void {
     const entries = this.rowEntries[row]!;
-    if ((entries.get(col) ?? 0) === value) return;
     if (value === 0) entries.delete(col);
     else entries.set(col, value);
-    this.pendingCoefficients.push([row, col, value]);
+    this.pendingCoefficients.set(row * this.numCols + col, value);
   }
 
   setRowBounds(row: number, lower: number, upper: number): void {
-    if (this.rowLower[row] === lower && this.rowUpper[row] === upper) return;
     this.rowLower[row] = lower;
     this.rowUpper[row] = upper;
     this.pendingRowBounds.add(row);
   }
 
   setCost(col: number, cost: number): void {
-    const value = this.sense === 'maximize' ? -cost : cost;
-    if (Object.is(this.minCost[col], value)) return;
-    this.minCost[col] = value;
+    this.minCost[col] = this.sense === 'maximize' ? -cost : cost;
     this.pendingCosts.add(col);
+  }
+
+  /**
+   * Replaces the whole objective (PuLP's lp.objective = expression): the next
+   * resolve sets the objective offset and the cost of every column.
+   */
+  replaceObjective(cost: ArrayLike<number>): void {
+    const sign = this.sense === 'maximize' ? -1 : 1;
+    for (let j = 0; j < this.numCols; j++) this.minCost[j] = sign * (cost[j] ?? 0);
+    this.objectiveReplaced = true;
   }
 
   /** Solves the LP, reusing the HiGHS model and basis of the last solve when possible. */
@@ -246,6 +260,7 @@ export class ReusableLp {
           values: new Float64Array(0),
         },
       });
+      model.changeObjectiveOffset(0); // as PuLP's buildSolverModel
       const starts = new Int32Array(this.numRows + 1);
       const indices: number[] = [];
       const values: number[] = [];
@@ -275,33 +290,54 @@ export class ReusableLp {
       model.dispose();
       throw error;
     }
-    this.pendingCoefficients = [];
-    this.pendingRowBounds.clear();
-    this.pendingCosts.clear();
+    this.clearPending();
     return model;
   }
 
-  /** Applies edits in the order PuLP's applyChanges does: coefficients, row bounds, costs. */
+  /**
+   * Applies edits with the calls PuLP 4's applyChanges makes, in its order:
+   * sense, coefficients, row bounds, then offset and costs. A maximisation
+   * problem is solved as minimisation of the negated objective, as pyDEA's
+   * _DEASolver does; it restores the sense and objective after each solve,
+   * so PuLP reports a changed sense and a replaced objective on every resolve.
+   */
   private applyPendingChanges(model: Model): void {
-    for (const [row, col, value] of this.pendingCoefficients) model.changeCoefficient(row, col, value);
+    const flipped = this.sense === 'maximize';
+    if (flipped) model.changeObjectiveSense(this.highs.constants.objectiveSense.minimize);
+    // PuLP changes the entries in (row, column) order
+    const n = this.numCols;
+    for (const key of [...this.pendingCoefficients.keys()].sort((a, b) => a - b)) {
+      model.changeCoefficient(Math.floor(key / n), key % n, this.pendingCoefficients.get(key)!);
+    }
     if (this.pendingRowBounds.size) {
-      const rows = [...this.pendingRowBounds];
+      const rows = [...this.pendingRowBounds].sort((a, b) => a - b);
       model.changeRowsBounds(
         { kind: 'set', indices: Int32Array.from(rows) },
         Float64Array.from(rows, (r) => this.rowLower[r]!),
         Float64Array.from(rows, (r) => this.rowUpper[r]!),
       );
     }
-    if (this.pendingCosts.size) {
-      const cols = [...this.pendingCosts];
+    let cols: number[];
+    if (flipped || this.objectiveReplaced) {
+      model.changeObjectiveOffset(0);
+      cols = Array.from({ length: this.numCols }, (_, j) => j);
+    } else {
+      cols = [...this.pendingCosts].sort((a, b) => a - b);
+    }
+    if (cols.length) {
       model.changeColsCost(
         { kind: 'set', indices: Int32Array.from(cols) },
         Float64Array.from(cols, (c) => this.minCost[c]!),
       );
     }
-    this.pendingCoefficients = [];
+    this.clearPending();
+  }
+
+  private clearPending(): void {
+    this.pendingCoefficients.clear();
     this.pendingRowBounds.clear();
     this.pendingCosts.clear();
+    this.objectiveReplaced = false;
   }
 
   private run(model: Model): LpStatus {

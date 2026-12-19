@@ -1,3 +1,6 @@
+import { DeaError } from './params.ts';
+import type { ReturnsToScale } from './params.ts';
+
 /** Input data of a DEA run: one row of values per DMU, one column per category. */
 export interface DeaData {
   /** DMU names, in file order. */
@@ -9,7 +12,6 @@ export interface DeaData {
 }
 
 export type Orientation = 'input' | 'output';
-export type ReturnsToScale = 'CRS' | 'VRS';
 
 export interface RadialModelSpec {
   orientation: Orientation;
@@ -54,10 +56,10 @@ export function inNameOrder(names: readonly string[]): string[] {
 }
 
 /** Throws if two DMUs share a name; results are keyed by DMU name (pyDEA refuses such data too). */
-export function checkUniqueDmuNames(data: DeaData): void {
+export function checkUniqueDmuNames(data: DeaData, message?: string): void {
   const seen = new Set<string>();
   for (const name of data.dmus) {
-    if (seen.has(name)) throw new Error(`Some DMUs have the same name: ${name}`);
+    if (seen.has(name)) throw new DeaError(message ?? `Some DMUs have the same name: ${name}`);
     seen.add(name);
   }
 }

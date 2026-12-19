@@ -15,7 +15,7 @@ interface FixtureDmu {
   vrsDual?: Num;
 }
 
-interface FixtureModel {
+export interface FixtureModel {
   model: string;
   orientation: 'input' | 'output';
   returnsToScale: 'CRS' | 'VRS';

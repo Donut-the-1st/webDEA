@@ -1,0 +1,767 @@
+/**
+ * pyDEA's DEA models, ported on top of LpProblem so that each LP has the same
+ * columns, rows and edits as pyDEA's (see src/solver/problem.ts).
+ *
+ * pyDEA builds a model as a stack of decorators (model_factory.py); here one
+ * builder per form does the work of the whole stack, in the order the stack
+ * does it:
+ *
+ * - envelopment (envelopment_model_base.py, envelopment_model.py,
+ *   envelopment_model_decorators.py): base model with weakly disposable rows,
+ *   non-discretionary categories, VRS/NIRS/NDRS, absolute, virtual and price
+ *   ratio weight restrictions;
+ * - multiplier (multiplier_model_base.py, multiplier_model.py,
+ *   multiplier_model_decorators.py): base model, weakly disposable and
+ *   non-discretionary categories, VRS/NIRS/NDRS, weight restrictions, and the
+ *   solution check of multiplier_solution_check.py;
+ * - SBM (sbm_model.py).
+ *
+ * runModel then adds what pyDEA's run-level decorators do: super efficiency
+ * (super_efficiency_model.py), two phase (maximize_slacks.py) and the
+ * categorical variable (categorical_dmus.py).
+ *
+ * DMUs are identified by their index in the data. Wherever pyDEA iterates
+ * its DMU-code set, webDEA uses pyDEA's sorted code order (pyDeaCodeOrder);
+ * pyDEA sorts by code where the order matters, and elsewhere its set order
+ * follows Python's string hashing.
+ */
+import type { LpStatus } from '../solver/lp.ts';
+import { LpProblem } from '../solver/problem.ts';
+import type { Constraint, Variable } from '../solver/problem.ts';
+import type { Highs } from '../solver/highs.ts';
+import { inNameOrder, pyDeaCodeOrder, SCORE_ROUNDOFF_TOLERANCE, ZERO_TOLERANCE } from './data.ts';
+import type { DeaData } from './data.ts';
+import {
+  certifiedDualBound,
+  checkPrimal,
+  isSolutionConsistent,
+  restoreSolution,
+  saveSolution,
+  selectBoundedSolution,
+  STRICT_SOLVER_OPTIONS,
+} from './multiplier-check.ts';
+import { DeaError, pyRepr } from './params.ts';
+import type { ReturnsToScale } from './params.ts';
+import { formatFloat, formatG } from './pyformat.ts';
+import { isSet } from './restrictions.ts';
+import type { Bound } from './restrictions.ts';
+
+export type Form = 'env' | 'multi' | 'sbm';
+export type ModelOrientation = 'input' | 'output' | 'non';
+
+/** One model: one form, orientation and returns to scale, with its options. */
+export interface ModelSpec {
+  form: Form;
+  orientation: ModelOrientation;
+  rts: ReturnsToScale;
+  /** Input categories, in the order pyDEA iterates them (its set order). */
+  inputs: string[];
+  /** Output categories, in the order pyDEA iterates them. */
+  outputs: string[];
+  nonDiscretionary: ReadonlySet<string>;
+  weaklyDisposable: ReadonlySet<string>;
+  absBounds: Bound[];
+  virtualBounds: Bound[];
+  priceRatioBounds: Bound[];
+  superEfficiency: boolean;
+  twoPhase: boolean;
+  categorical: string | null;
+  /** MULTIPLIER_MODEL_TOLERANCE: lower bound of the multiplier weights. */
+  tolerance: number;
+}
+
+/** The data with pyDEA's DMU codes, shared by the models of a run. */
+export interface DeaContext {
+  highs: Highs;
+  data: DeaData;
+  columns: Map<string, number>;
+  /** pyDEA's DMU code of each DMU (dmu_{d*K+1}). */
+  codes: string[];
+  /** All DMU indices in sorted code order. */
+  codeOrder: number[];
+  /** position[d]: place of DMU d in codeOrder. */
+  position: Int32Array;
+}
+
+export function createContext(highs: Highs, data: DeaData): DeaContext {
+  const columns = new Map<string, number>();
+  data.categories.forEach((c, i) => columns.set(c, i));
+  const k = data.categories.length;
+  const codes = data.dmus.map((_, d) => `dmu_${d * k + 1}`);
+  const codeOrder = pyDeaCodeOrder(data.dmus.length, k);
+  const position = new Int32Array(data.dmus.length);
+  codeOrder.forEach((d, p) => (position[d] = p));
+  return { highs, data, columns, codes, codeOrder, position };
+}
+
+/** Per-DMU solution, as pyDEA's Solution holds it. */
+export interface DmuSolution {
+  status: LpStatus | 'notSolved';
+  efficiency?: number;
+  /** Non-zero lambdas by DMU index. */
+  lambdas?: Map<number, number>;
+  inputDuals?: Record<string, number>;
+  outputDuals?: Record<string, number>;
+  vrsDual?: number;
+  warnings?: string[];
+}
+
+/** pyDEA's Solution / SolutionWithVRS / SolutionWithSuperEfficiency. */
+export interface ModelSolution {
+  superEfficiency: boolean;
+  /** The returns to scale label of a SolutionWithVRS, or null. */
+  vrsLabel: ReturnsToScale | null;
+  dmus: Map<number, DmuSolution>;
+}
+
+export interface ModelRun {
+  first: ModelSolution;
+  /** Two phase only: the second-phase solution. */
+  second?: ModelSolution;
+}
+
+export interface RunControl {
+  /** Called after each DMU's LP. */
+  onDmuSolved?: () => void;
+  /** Checked before each DMU; when true the run stops with an AbortError. */
+  shouldStop?: () => boolean;
+}
+
+/** pyDEA's dea_utils.is_efficient. */
+export function isEfficientScore(score: number, ownLambda: number): boolean {
+  return score === 1 || ownLambda > ZERO_TOLERANCE || score > 1;
+}
+
+/** pyDEA's Solution.is_efficient (and SolutionWithSuperEfficiency's). */
+export function isEfficient(solution: ModelSolution, dmu: number): boolean {
+  const s = solution.dmus.get(dmu);
+  if (solution.superEfficiency) return s?.efficiency !== undefined && s.efficiency >= 1;
+  if (!s || s.status !== 'optimal' || s.efficiency === undefined) return false;
+  return isEfficientScore(s.efficiency, s.lambdas?.get(dmu) ?? 0);
+}
+
+function newSolution(spec: ModelSpec): ModelSolution {
+  return {
+    superEfficiency: spec.superEfficiency && spec.form !== 'sbm',
+    vrsLabel: spec.rts === 'CRS' ? null : spec.rts,
+    dmus: new Map(),
+  };
+}
+
+function entry(solution: ModelSolution, dmu: number): DmuSolution {
+  let s = solution.dmus.get(dmu);
+  if (!s) solution.dmus.set(dmu, (s = { status: 'notSolved' }));
+  return s;
+}
+
+/** pyDEA's Solution.add_efficiency_score: roundoff at 0 and 1, then the range check. */
+function addEfficiencyScore(solution: ModelSolution, s: DmuSolution, score: number): void {
+  if (Math.abs(score - 1) <= SCORE_ROUNDOFF_TOLERANCE) score = 1;
+  else if (score >= -SCORE_ROUNDOFF_TOLERANCE && score < 0) score = 0;
+  if (solution.superEfficiency) {
+    if (score < 0) throw new DeaError('Efficiency score must be >= 0');
+  } else if (score < 0 || score > 1) throw new DeaError('Efficiency score must be within [0, 1]');
+  s.efficiency = score;
+}
+
+function addWarning(s: DmuSolution, message: string): void {
+  (s.warnings ??= []).push(message);
+}
+
+/** process_obj_var of pyDEA's InputOrientedModel / OutputOrientedModel. */
+function processObjective(orientation: ModelOrientation, value: number): number {
+  if (orientation === 'input') return value > 1 && value <= 1 + ZERO_TOLERANCE ? 1 : value;
+  return value === 0 ? Infinity : 1 / value;
+}
+
+/** process_dual_value: output orientation negates non-zero duals. */
+function processDual(orientation: ModelOrientation, value: number): number {
+  return orientation === 'output' && value !== 0 ? -value : value;
+}
+
+/** An LP built for a set of DMUs, solved once per DMU. */
+interface BuiltLp {
+  problem: LpProblem;
+  /** _update_lp: sets the coefficients of the given DMU. */
+  update(dmu: number): void;
+  /** _fill_solution: reads the last solve into the solution. */
+  fill(dmu: number, solution: ModelSolution): void;
+  /** Two phase: the phase-two LP after an optimal phase-one solve. */
+  phaseTwo?(): { problem: LpProblem; lambdas: Map<number, Variable> };
+}
+
+// --- envelopment ------------------------------------------------------------
+
+function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[]): BuiltLp {
+  const { data } = ctx;
+  const input = spec.orientation === 'input';
+  const value = (dmu: number, category: string) => data.values[dmu]![ctx.columns.get(category)!]!;
+  const isNdInput = (c: string) => input && spec.nonDiscretionary.has(c);
+  const isNdOutput = (c: string) => !input && spec.nonDiscretionary.has(c);
+  const first = members[0]!;
+  const p = new LpProblem(ctx.highs, `Envelopment_model_${spec.orientation}_oriented`, input ? 'minimize' : 'maximize');
+  // bound generators: super efficiency lifts the bound at 1
+  const objVar = input
+    ? p.addVariable('Variable_in_objective_function', 0, spec.superEfficiency ? null : 1)
+    : p.addVariable('Variable_in_objective_function', spec.superEfficiency ? 0 : 1, null);
+  p.setObjective([[objVar, 1]]);
+  const lambdas = new Map<number, Variable>();
+  for (const dmu of members) lambdas.set(dmu, p.addVariable(`lambda_${ctx.codes[dmu]}`, 0, null));
+  const rowOf = new Map<string, Constraint>();
+  const sense = (c: string) => (spec.weaklyDisposable.has(c) ? 'EQ' : 'GE') as 'EQ' | 'GE';
+  spec.outputs.forEach((c, k) => {
+    const terms: [Variable, number][] = [];
+    const radial = !input && !isNdOutput(c);
+    if (radial) terms.push([objVar, -value(first, c)]);
+    for (const dmu of members) terms.push([lambdas.get(dmu)!, value(dmu, c)]);
+    rowOf.set(c, p.addConstraint(`constraint_output_${k}`, terms, sense(c), radial ? 0 : value(first, c)));
+  });
+  spec.inputs.forEach((c, k) => {
+    const terms: [Variable, number][] = [];
+    const radial = input && !isNdInput(c);
+    if (radial) terms.push([objVar, value(first, c)]);
+    for (const dmu of members) terms.push([lambdas.get(dmu)!, -value(dmu, c)]);
+    rowOf.set(c, p.addConstraint(`constraint_input_${k}`, terms, sense(c), radial ? 0 : -value(first, c)));
+  });
+  let vrsRow: Constraint | undefined;
+  if (spec.rts !== 'CRS') {
+    const terms = members.map((dmu) => [lambdas.get(dmu)!, 1] as const);
+    vrsRow = p.addConstraint('VRS_constraint', terms, spec.rts === 'NIRS' ? 'LE' : spec.rts === 'NDRS' ? 'GE' : 'EQ', 1);
+  }
+  const categoryRow = (bound: Bound): [string, Constraint] => {
+    if (bound.key.kind !== 'category') throw new DeaError(pyRepr(`(${bound.key.numerator}, ${bound.key.denominator})`));
+    const row = rowOf.get(bound.key.category);
+    if (!row) throw new DeaError(pyRepr(bound.key.category));
+    return [bound.key.category, row];
+  };
+  // absolute and virtual weight restrictions: one variable per bound
+  const multiplier = input ? 1 : -1;
+  const restrictionVars: { variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
+  const addRestrictions = (bounds: Bound[], prefix: 'abs' | 'virtual') => {
+    if (!bounds.length) return;
+    p.setBounds(objVar, null, null);
+    const virtual = prefix === 'virtual';
+    const factor = (dmu: number, c: string) => (virtual ? multiplier / value(dmu, c) : multiplier);
+    for (const bound of bounds) {
+      const [c, row] = categoryRow(bound);
+      if (isSet(bound.lower)) {
+        const v = p.addVariable(pulp(`${prefix}_category_${c}_lb`), null, 0);
+        p.addToConstraint(row, v, 1);
+        p.addToObjective(v, factor(first, c) * bound.lower);
+        restrictionVars.push({ variable: v, category: c, bound: bound.lower, virtual });
+      }
+      if (isSet(bound.upper)) {
+        const v = p.addVariable(pulp(`${prefix}_category_${c}_ub`), 0, null);
+        p.setCoefficient(row, v, 1);
+        p.addToObjective(v, factor(first, c) * bound.upper);
+        restrictionVars.push({ variable: v, category: c, bound: bound.upper, virtual });
+      }
+    }
+  };
+  addRestrictions(spec.absBounds, 'abs');
+  addRestrictions(spec.virtualBounds, 'virtual');
+  for (const bound of spec.priceRatioBounds) {
+    if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
+    const { numerator, denominator } = bound.key;
+    const nominator = rowOf.get(numerator);
+    const denominatorRow = rowOf.get(denominator);
+    if (!nominator) throw new DeaError(pyRepr(numerator));
+    if (!denominatorRow) throw new DeaError(pyRepr(denominator));
+    if (isSet(bound.lower)) {
+      const v = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_lb`), 0, null);
+      p.addToConstraint(nominator, v, -1);
+      p.addToConstraint(denominatorRow, v, bound.lower);
+    }
+    if (isSet(bound.upper)) {
+      const v = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_ub`), 0, null);
+      p.addToConstraint(nominator, v, 1);
+      p.addToConstraint(denominatorRow, v, -bound.upper);
+    }
+  }
+
+  const strongInputs = spec.inputs.filter((c) => !spec.weaklyDisposable.has(c) && !spec.nonDiscretionary.has(c));
+  const strongOutputs = spec.outputs.filter((c) => !spec.weaklyDisposable.has(c) && !spec.nonDiscretionary.has(c));
+
+  return {
+    problem: p,
+    update(dmu) {
+      for (const c of spec.outputs) {
+        const row = rowOf.get(c)!;
+        if (input || isNdOutput(c)) p.setRhs(row, value(dmu, c));
+        else p.setCoefficient(row, objVar, -value(dmu, c));
+      }
+      for (const c of spec.inputs) {
+        const row = rowOf.get(c)!;
+        if (input && !isNdInput(c)) p.setCoefficient(row, objVar, value(dmu, c));
+        else p.setRhs(row, -value(dmu, c));
+      }
+      // absolute restrictions keep their coefficients, virtual ones depend on the DMU
+      for (const r of restrictionVars) {
+        if (r.virtual) p.setObjectiveCoefficient(r.variable, (multiplier / value(dmu, r.category)) * r.bound);
+      }
+    },
+    fill(dmu, solution) {
+      const s = entry(solution, dmu);
+      s.status = p.status;
+      if (p.status !== 'optimal') return;
+      const lambdaValues = new Map<number, number>();
+      for (const [d, v] of lambdas) if (v.value !== undefined && Math.abs(v.value) > ZERO_TOLERANCE) lambdaValues.set(d, v.value);
+      addEfficiencyScore(solution, s, processObjective(spec.orientation, p.objectiveValue()!));
+      s.lambdas = lambdaValues;
+      s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, processDual(spec.orientation, rowOf.get(c)!.pi!)]));
+      s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, processDual(spec.orientation, rowOf.get(c)!.pi!)]));
+      if (vrsRow) s.vrsDual = vrsRow.pi!;
+    },
+    phaseTwo() {
+      // maximize_slacks.py: _create_phase_two_lp
+      const q = p.copy();
+      const inputSlacks = q.addVariables('input_slack', strongInputs, 0, null);
+      const outputSlacks = q.addVariables('output_slack', strongOutputs, 0, null);
+      q.sense = 'maximize';
+      q.setObjective([...inputSlacks.values(), ...outputSlacks.values()].map((v) => [v, 1] as const));
+      for (const [c, slack] of [...inputSlacks, ...outputSlacks]) {
+        const row = q.constraints[rowOf.get(c)!.id]!;
+        q.addToConstraint(row, slack, -1);
+        q.setSense(row, 'EQ');
+      }
+      const objValue = objVar.value!;
+      const band = PHASE_ONE_OBJECTIVE_TOLERANCE * Math.max(1, Math.abs(objValue));
+      const objCopy = q.variables[objVar.id]!;
+      q.addConstraint('phase_one_objective_lower', [[objCopy, 1]], 'GE', objValue - band);
+      q.addConstraint('phase_one_objective_upper', [[objCopy, 1]], 'LE', objValue + band);
+      return { problem: q, lambdas: new Map([...lambdas].map(([d, v]) => [d, q.variables[v.id]!])) };
+    },
+  };
+}
+
+/** maximize_slacks.py: relative tolerance used to fix the phase-1 objective variable in phase 2. */
+export const PHASE_ONE_OBJECTIVE_TOLERANCE = 1e-7;
+
+// --- multiplier -------------------------------------------------------------
+
+/** Maximum deviation from 1 of the score of a DMU whose own lambda is positive. */
+export const EFFICIENCY_CONSISTENCY_TOLERANCE = 1e-6;
+
+function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[]): BuiltLp {
+  const { data } = ctx;
+  const input = spec.orientation === 'input';
+  const value = (dmu: number, category: string) => data.values[dmu]![ctx.columns.get(category)!]!;
+  const first = members[0]!;
+  const p = new LpProblem(ctx.highs, `Multiplier_model_${spec.orientation}_oriented`, input ? 'maximize' : 'minimize');
+  const eta = p.addVariables('eta', inNameOrder(spec.inputs), spec.tolerance, null);
+  const mu = p.addVariables('mu', inNameOrder(spec.outputs), spec.tolerance, null);
+  const objectiveTerms = (dmu: number) =>
+    input
+      ? spec.outputs.map((c) => [mu.get(c)!, value(dmu, c)] as const)
+      : spec.inputs.map((c) => [eta.get(c)!, value(dmu, c)] as const);
+  p.setObjective(objectiveTerms(first));
+  const dmuRows = new Map<number, Constraint>();
+  for (const dmu of members) {
+    const terms = [
+      ...spec.outputs.map((c) => [mu.get(c)!, value(dmu, c)] as const),
+      ...spec.inputs.map((c) => [eta.get(c)!, -value(dmu, c)] as const),
+    ];
+    dmuRows.set(dmu, p.addConstraint(`DMU_constraint_${ctx.codes[dmu]}`, terms, 'LE', 0));
+  }
+  const equality = p.addConstraint(
+    'equality_constraint',
+    input ? spec.inputs.map((c) => [eta.get(c)!, value(first, c)] as const) : spec.outputs.map((c) => [mu.get(c)!, value(first, c)] as const),
+    'EQ',
+    1,
+  );
+  // weakly disposable categories: free weights
+  for (const vars of [eta, mu]) {
+    for (const [c, v] of vars) if (spec.weaklyDisposable.has(c)) p.setBounds(v, null, v.upBound);
+  }
+  // non-discretionary categories (orientation side only)
+  const sideVars = input ? eta : mu;
+  const nd = spec.nonDiscretionary;
+  if (nd.size) {
+    for (const [c, v] of sideVars) if (nd.has(c)) p.addToObjective(v, -value(first, c));
+    for (const [c, v] of sideVars) if (nd.has(c) && !spec.weaklyDisposable.has(c)) p.setBounds(v, 0, v.upBound);
+    for (const [c, v] of sideVars) if (nd.has(c)) p.removeFromConstraint(equality, v);
+  }
+  // VRS, NIRS, NDRS: a free (or sign-restricted) variable
+  let vrsVar: Variable | undefined;
+  if (spec.rts !== 'CRS') {
+    const sign = input ? 1 : -1;
+    let low: number | null = null;
+    let up: number | null = null;
+    if (spec.rts !== 'VRS') {
+      // NIRS: sign * w <= 0; NDRS: sign * w >= 0
+      if ((spec.rts === 'NIRS') === (sign === 1)) up = 0;
+      else low = 0;
+    }
+    vrsVar = p.addVariable('VRS_variable', low, up);
+    p.addToObjective(vrsVar, 1);
+    for (const row of dmuRows.values()) p.addToConstraint(row, vrsVar, sign);
+  }
+  const weightOf = (category: string) => {
+    const v = eta.get(category) ?? mu.get(category);
+    if (!v) throw new DeaError(pyRepr(category));
+    return v;
+  };
+  const addRestrictions = (bounds: Bound[], prefix: 'Absolute' | 'Virtual') => {
+    const rows: { row: Constraint; variable: Variable; category: string }[] = [];
+    for (const bound of bounds) {
+      if (bound.key.kind !== 'category') throw new DeaError(pyRepr(`(${bound.key.numerator}, ${bound.key.denominator})`));
+      const c = bound.key.category;
+      const v = weightOf(c);
+      const factor = prefix === 'Virtual' ? value(first, c) : 1;
+      if (isSet(bound.lower)) {
+        const row = p.addConstraint(`${prefix}_lower_bound_constraint_on_category_${c}`, [[v, factor]], 'GE', bound.lower);
+        rows.push({ row, variable: v, category: c });
+      }
+      if (isSet(bound.upper)) {
+        const row = p.addConstraint(`${prefix}_upper_bound_constraint_on_category_${c}`, [[v, factor]], 'LE', bound.upper);
+        rows.push({ row, variable: v, category: c });
+      }
+    }
+    return rows;
+  };
+  addRestrictions(spec.absBounds, 'Absolute');
+  const virtualRows = addRestrictions(spec.virtualBounds, 'Virtual');
+  for (const bound of spec.priceRatioBounds) {
+    if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
+    const { numerator, denominator } = bound.key;
+    const nom = weightOf(numerator);
+    const den = weightOf(denominator);
+    if (isSet(bound.lower)) {
+      p.addConstraint(`Price_ratio_lower_bound_constraint_on_categories_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.lower]], 'GE', 0);
+    }
+    if (isSet(bound.upper)) {
+      p.addConstraint(`Price_ratio_upper_bound_constraint_on_category_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.upper]], 'LE', 0);
+    }
+  }
+
+  // _get_variable_scales: mean absolute data value of each category over the LP's DMUs
+  const variableScales = new Map<number, number>();
+  for (const [c, v] of [...eta, ...mu]) {
+    const mean = members.reduce((a, d) => a + Math.abs(value(d, c)), 0) / members.length;
+    variableScales.set(v.id, mean > 0 ? mean : 1);
+  }
+  const rawScore = (objValue: number | undefined) => {
+    const obj = objValue ?? p.objectiveValue();
+    return obj === undefined ? 0 : processObjective(spec.orientation, obj);
+  };
+
+  return {
+    problem: p,
+    update(dmu) {
+      for (const [v, c] of objectiveTerms(dmu)) p.setObjectiveCoefficient(v, c);
+      if (input) {
+        for (const [c, v] of eta) if (!nd.has(c)) p.setCoefficient(equality, v, value(dmu, c));
+      } else {
+        for (const [c, v] of mu) if (!nd.has(c)) p.setCoefficient(equality, v, value(dmu, c));
+      }
+      for (const [c, v] of sideVars) if (nd.has(c)) p.setObjectiveCoefficient(v, -value(dmu, c));
+      for (const r of virtualRows) p.setCoefficient(r.row, r.variable, value(dmu, r.category));
+    },
+    fill(dmu, solution) {
+      const s = entry(solution, dmu);
+      if (p.status === 'optimal') resolveIfInaccurate(p);
+      s.status = p.status;
+      if (p.status !== 'optimal') return;
+      // duals are read before ensureValidWeights, which may change the variable values
+      const lambdaValues = new Map<number, number>();
+      for (const [d, row] of dmuRows) {
+        const pi = row.pi ?? 0;
+        if (Math.abs(pi) > ZERO_TOLERANCE) lambdaValues.set(d, processDual(spec.orientation, pi));
+      }
+      const ownLambda = lambdaValues.get(dmu) ?? 0;
+      const objValue = ensureValidWeights(p, s, variableScales);
+      s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, eta.get(c)!.value!]));
+      s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, mu.get(c)!.value!]));
+      const raw = rawScore(objValue);
+      const inRows = dmuRows.has(dmu);
+      if (inRows) {
+        const deviation = Math.abs(raw - 1);
+        if ((ownLambda > ZERO_TOLERANCE && deviation > EFFICIENCY_CONSISTENCY_TOLERANCE) || raw > 1 + EFFICIENCY_CONSISTENCY_TOLERANCE) {
+          addWarning(
+            s,
+            `efficiency score computed from the objective value (${formatFloat(raw)}) is inconsistent with the dual solution and was set to 1`,
+          );
+        }
+      }
+      // super efficiency: the DMU's own row is removed, so scores above 1 are kept
+      addEfficiencyScore(solution, s, inRows && isEfficientScore(raw, ownLambda) ? 1 : raw);
+      s.lambdas = lambdaValues;
+      if (vrsVar) s.vrsDual = vrsVar.value!;
+    },
+  };
+}
+
+/** MultiplierModelBase._resolve_if_inaccurate: solve again with stricter options if the solution is inconsistent. */
+function resolveIfInaccurate(p: LpProblem): void {
+  if (isSolutionConsistent(p)) return;
+  const original = saveSolution(p);
+  for (const options of STRICT_SOLVER_OPTIONS) {
+    if (p.solve(options) === 'optimal' && isSolutionConsistent(p)) return;
+  }
+  restoreSolution(p, original);
+}
+
+/**
+ * MultiplierModelBase._ensure_valid_weights: checks the solution and selects
+ * a bounded optimal one if the weights are unreliable. Returns the certified
+ * objective value when it should be used instead of the weights' value.
+ */
+function ensureValidWeights(p: LpProblem, s: DmuSolution, variableScales: ReadonlyMap<number, number>): number | undefined {
+  const { zStar, scale, ok } = certifiedDualBound(p);
+  if (!ok) {
+    const { ok: primalOk, info } = checkPrimal(p);
+    addWarning(s, 'the dual solution returned by the solver failed verification, so lambda values may be unreliable');
+    if (!primalOk) {
+      addWarning(
+        s,
+        `weights returned by the solver are inconsistent (worst violation ${formatG(info.violation, 3)}, cancellation ratio ${formatG(info.cancellation, 3)})`,
+      );
+    }
+    return undefined;
+  }
+  const { ok: primalOk, info } = checkPrimal(p, zStar);
+  if (primalOk) return undefined;
+  if (!selectBoundedSolution(p, zStar, scale, variableScales)) {
+    addWarning(
+      s,
+      `weights returned by the solver are inconsistent (objective gap ${formatG(info.gap, 3)}, worst violation ${formatG(info.violation, 3)}, cancellation ratio ${formatG(info.cancellation, 3)}) and no consistent optimal solution could be selected`,
+    );
+  }
+  return zStar;
+}
+
+// --- SBM ---------------------------------------------------------------------
+
+/** sbm_model.py: values of t at or below this are taken as t = 0. */
+export const T_ZERO_TOLERANCE = 1e-7;
+
+function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[]): BuiltLp {
+  const { data } = ctx;
+  const value = (dmu: number, category: string) => data.values[dmu]![ctx.columns.get(category)!]!;
+  const hasSlack = (c: string) => !spec.weaklyDisposable.has(c);
+  const p = new LpProblem(ctx.highs, `SBM_model_${spec.orientation}_oriented`, 'minimize');
+  const t = p.addVariable('t', 0, null);
+  const lambdas = new Map<number, Variable>();
+  for (const dmu of members) lambdas.set(dmu, p.addVariable(`lambda_${ctx.codes[dmu]}`, 0, null));
+  const inputSlacks = p.addVariables('input_slack', inNameOrder(spec.inputs.filter(hasSlack)), 0, null);
+  const outputSlacks = p.addVariables('output_slack', inNameOrder(spec.outputs.filter(hasSlack)), 0, null);
+  // objective and normalisation coefficients of the slacks are set in update, they start at 0
+  // the slacks' objective coefficients are set by update, in category order
+  p.setObjective([[t, 1]]);
+  const normalisation = p.addConstraint('normalisation', [[t, 1], ...[...outputSlacks.values()].map((v) => [v, 0] as const)], 'EQ', 1);
+  const rowOf = new Map<string, Constraint>();
+  spec.inputs.forEach((c, k) => {
+    const terms: [Variable, number][] = members.map((d) => [lambdas.get(d)!, -value(d, c)]);
+    terms.push([t, 0]);
+    const slack = inputSlacks.get(c);
+    if (slack) terms.push([slack, -1]);
+    rowOf.set(c, p.addConstraint(`constraint_input_${k}`, terms, 'EQ', 0));
+  });
+  spec.outputs.forEach((c, k) => {
+    const terms: [Variable, number][] = members.map((d) => [lambdas.get(d)!, value(d, c)]);
+    terms.push([t, 0]);
+    const slack = outputSlacks.get(c);
+    if (slack) terms.push([slack, -1]);
+    rowOf.set(c, p.addConstraint(`constraint_output_${k}`, terms, 'EQ', 0));
+  });
+  let vrsRow: Constraint | undefined;
+  if (spec.rts !== 'CRS') {
+    const terms: [Variable, number][] = members.map((d) => [lambdas.get(d)!, 1]);
+    terms.push([t, -1]);
+    vrsRow = p.addConstraint('VRS_constraint', terms, spec.rts === 'NIRS' ? 'LE' : spec.rts === 'NDRS' ? 'GE' : 'EQ', 0);
+  }
+  const zeroCategories = new Map<number, string[]>();
+  const average = (dmu: number, categories: string[]) => {
+    const averaged: string[] = [];
+    const zero: string[] = [];
+    for (const c of categories) {
+      if (!hasSlack(c) || spec.nonDiscretionary.has(c)) continue;
+      if (value(dmu, c) === 0) zero.push(c);
+      else averaged.push(c);
+    }
+    return { averaged, zero };
+  };
+
+  return {
+    problem: p,
+    update(dmu) {
+      for (const c of spec.inputs) p.setCoefficient(rowOf.get(c)!, t, value(dmu, c));
+      for (const c of spec.outputs) p.setCoefficient(rowOf.get(c)!, t, -value(dmu, c));
+      const zero: string[] = [];
+      let { averaged: averagedInputs, zero: zeroInputs } = average(dmu, spec.inputs);
+      if (spec.orientation !== 'output') zero.push(...zeroInputs);
+      else averagedInputs = [];
+      let { averaged: averagedOutputs, zero: zeroOutputs } = average(dmu, spec.outputs);
+      if (spec.orientation !== 'input') zero.push(...zeroOutputs);
+      else averagedOutputs = [];
+      if (zero.length) zeroCategories.set(dmu, zero);
+      else zeroCategories.delete(dmu);
+      for (const c of spec.inputs) {
+        const slack = inputSlacks.get(c);
+        if (!slack) continue;
+        p.setObjectiveCoefficient(slack, averagedInputs.includes(c) ? -1 / (averagedInputs.length * value(dmu, c)) : 0);
+      }
+      for (const c of spec.outputs) {
+        const slack = outputSlacks.get(c);
+        if (!slack) continue;
+        p.setCoefficient(normalisation, slack, averagedOutputs.includes(c) ? 1 / (averagedOutputs.length * value(dmu, c)) : 0);
+      }
+    },
+    fill(dmu, solution) {
+      const s = entry(solution, dmu);
+      let status = p.status;
+      let tValue: number | undefined;
+      if (status === 'optimal') {
+        tValue = t.value;
+        if (tValue === undefined || tValue <= T_ZERO_TOLERANCE) {
+          status = 'unbounded';
+          addWarning(
+            s,
+            'SBM: the lambda variables and slacks of this DMU are unbounded (t = 0); its efficiency score tends to 0. ' +
+              'This happens when a DMU with zero inputs and positive outputs is in the reference set',
+          );
+        }
+      }
+      s.status = status;
+      if (status !== 'optimal') return;
+      const lambdaValues = new Map<number, number>();
+      for (const [d, v] of lambdas) {
+        if (v.value !== undefined && Math.abs(v.value) > ZERO_TOLERANCE) lambdaValues.set(d, v.value / tValue!);
+      }
+      addEfficiencyScore(solution, s, p.objectiveValue()!);
+      s.lambdas = lambdaValues;
+      s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, rowOf.get(c)!.pi!]));
+      s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, rowOf.get(c)!.pi!]));
+      if (vrsRow) s.vrsDual = vrsRow.pi!;
+      for (const c of zeroCategories.get(dmu) ?? []) {
+        addWarning(s, `SBM: ${c} is zero and is left out of the average of slack ratios of this DMU`);
+      }
+    },
+  };
+}
+
+// --- running a model --------------------------------------------------------
+
+function createLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[]): BuiltLp {
+  if (spec.form === 'env') return createEnvelopmentLp(ctx, spec, members);
+  if (spec.form === 'multi') return createMultiplierLp(ctx, spec, members);
+  return createSbmLp(ctx, spec, members);
+}
+
+/** SupperEfficiencyModel._fill_solution_one_dmu: a single DMU is efficient without an LP. */
+function fillOneDmu(spec: ModelSpec, solution: ModelSolution, dmu: number): void {
+  const s = entry(solution, dmu);
+  s.status = 'optimal';
+  addEfficiencyScore(solution, s, 1);
+  s.lambdas = new Map();
+  s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, 0]));
+  s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, 0]));
+  if (solution.vrsLabel) s.vrsDual = 0;
+}
+
+/** Python's int() of a float: truncation toward zero. */
+function pyInt(value: number): number {
+  if (!Number.isFinite(value)) {
+    throw new DeaError(Number.isNaN(value) ? 'cannot convert float NaN to integer' : 'cannot convert float infinity to integer');
+  }
+  return Math.trunc(value) + 0;
+}
+
+/**
+ * Solves a model for the given DMUs (pyDEA's model.run() with the DMU-code
+ * set holding these DMUs): one LP per DMU, in sorted code order, with the
+ * HiGHS model kept between DMUs.
+ */
+export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number[], control: RunControl = {}): ModelRun {
+  const members = [...dmus].sort((a, b) => ctx.position[a]! - ctx.position[b]!);
+  const first = newSolution(spec);
+  const second = spec.twoPhase && spec.form === 'env' ? newSolution(spec) : undefined;
+
+  const solveOne = (lp: BuiltLp, dmu: number) => {
+    lp.update(dmu);
+    lp.problem.solve(undefined, true);
+    lp.fill(dmu, first);
+    if (second) {
+      // phase-1 status, score, lambdas and duals, then phase-2 status and lambdas
+      lp.fill(dmu, second);
+      if (lp.problem.status === 'optimal') {
+        const { problem, lambdas } = lp.phaseTwo!();
+        try {
+          const status = problem.solve();
+          const s = entry(second, dmu);
+          s.status = status;
+          if (status === 'optimal') {
+            const values = new Map<number, number>();
+            for (const [d, v] of lambdas) if (v.value !== undefined && Math.abs(v.value) > ZERO_TOLERANCE) values.set(d, v.value);
+            s.lambdas = values;
+          }
+        } finally {
+          problem.dispose();
+        }
+      }
+    }
+  };
+
+  const solveGroup = (lpMembers: readonly number[], toSolve: readonly number[]) => {
+    if (spec.superEfficiency && spec.form !== 'sbm') {
+      for (const dmu of toSolve) {
+        if (control.shouldStop?.()) throw new DOMException('Run cancelled', 'AbortError');
+        if (lpMembers.length === 1) {
+          fillOneDmu(spec, first, dmu);
+          if (second) fillOneDmu(spec, second, dmu);
+        } else {
+          const lp = createLp(ctx, spec, lpMembers.filter((d) => d !== dmu));
+          try {
+            solveOne(lp, dmu);
+          } finally {
+            disposeQuietly(lp.problem);
+          }
+        }
+        control.onDmuSolved?.();
+      }
+      return;
+    }
+    const lp = createLp(ctx, spec, lpMembers);
+    try {
+      for (const dmu of toSolve) {
+        if (control.shouldStop?.()) throw new DOMException('Run cancelled', 'AbortError');
+        solveOne(lp, dmu);
+        control.onDmuSolved?.();
+      }
+    } finally {
+      disposeQuietly(lp.problem);
+    }
+  };
+
+  if (spec.categorical !== null) {
+    // categorical_dmus.py: levels in increasing order; each level is compared
+    // with itself and all lower levels
+    const column = ctx.columns.get(spec.categorical)!;
+    const level = (d: number) => pyInt(ctx.data.values[d]![column]!);
+    const levels = [...new Set(members.map(level))].sort((a, b) => a - b);
+    const cumulative: number[] = [];
+    for (const l of levels) {
+      const fixed = members.filter((d) => level(d) === l);
+      cumulative.push(...fixed);
+      cumulative.sort((a, b) => ctx.position[a]! - ctx.position[b]!);
+      if (cumulative.length) solveGroup([...cumulative], fixed);
+    }
+  } else if (members.length) {
+    solveGroup(members, members);
+  }
+  return second ? { first, second } : { first };
+}
+
+/** After a Wasm abort, disposing can throw too; the first error is the one to report. */
+function disposeQuietly(problem: LpProblem): void {
+  try {
+    problem.dispose();
+  } catch {
+    // ignore
+  }
+}
+
+/** The variable name PuLP makes from a name. */
+function pulp(name: string): string {
+  return name.replace(/[-+[\] >/]/g, '_');
+}

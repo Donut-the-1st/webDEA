@@ -42,6 +42,8 @@ export interface ModelOutcome {
   returnsToScale: ReturnsToScale;
   phase: 1 | 2;
   solutionType: SolutionType;
+  /** Whether scores above 1 are allowed (pyDEA's SolutionWithSuperEfficiency, also inside a SolutionWithVRS). */
+  superEfficiency: boolean;
   /** The label of the VRS dual column (the returns to scale of a non-CRS model). */
   rtsLabel?: ReturnsToScale;
   /** The model's options, as runDea derived them from the parameters. */
@@ -400,6 +402,7 @@ function outcome(ctx: DeaContext, plan: ModelPlan, solution: ModelSolution, phas
     returnsToScale: spec.rts,
     phase,
     solutionType: solution.vrsLabel ? 'SolutionWithVRS' : solution.superEfficiency ? 'SolutionWithSuperEfficiency' : 'Solution',
+    superEfficiency: solution.superEfficiency,
     ...(solution.vrsLabel ? { rtsLabel: solution.vrsLabel } : {}),
     spec,
     dmus: names.map((name, d) => {

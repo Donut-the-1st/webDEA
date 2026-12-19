@@ -1,0 +1,144 @@
+/**
+ * Writing a solution file: xlsx (pyDEA's XlsxWorkbook) or csv (pyDEA's
+ * TxtWriter, one file per sheet in a folder). The browser cannot write a
+ * folder, so the csv files come in one zip file holding that folder.
+ */
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import type { Row } from 'write-excel-file/universal-single-thread';
+import { strToU8, zipSync } from 'fflate';
+import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
+import type { Parameters } from '../core/params.ts';
+import { formatFixed, roundSignificant } from '../core/pyformat.ts';
+import { baseName } from './params-file.ts';
+import { sheetCells } from './solution-sheets.ts';
+import type { OutputSheet, OutputValue } from './solution-sheets.ts';
+
+/**
+ * pyDEA's dea_utils.format_data: every value Python's float() accepts is
+ * written with '%.6f' (also text such as a DMU named "1", which becomes
+ * "1.000000", or "nan"); any other text as it is.
+ */
+export function formatCsvValue(value: OutputValue): string {
+  if (typeof value === 'number') return formatFixed(value);
+  try {
+    return formatFixed(pyFloat(value));
+  } catch (error) {
+    if (error instanceof DeaError) return value;
+    throw error;
+  }
+}
+
+/**
+ * pyDEA's SolutionTextWriter with ',' as the delimiter: each new row starts
+ * with a newline (so the file starts with an empty line), skipped columns
+ * get no padding, a new row that starts after column 0 gets one leading
+ * delimiter, and nothing is quoted.
+ */
+export function sheetToCsv(sheet: OutputSheet): string {
+  let text = '';
+  let currentRow = -1;
+  let currentColumn = -1;
+  for (const [row, column, value] of sheet.writes) {
+    if (row !== currentRow) {
+      text += '\n';
+      if (currentColumn !== -1 && column !== 0) text += ',';
+    } else text += ',';
+    currentRow = row;
+    currentColumn = column;
+    text += formatCsvValue(value);
+  }
+  return text;
+}
+
+/**
+ * An xlsx workbook with the sheets, numbers as numbers. pyDEA writes it with
+ * openpyxl, which keeps 16 significant digits of each number; so does webDEA,
+ * so the two programs' files hold the same values.
+ */
+export async function sheetsToXlsx(sheets: readonly OutputSheet[]): Promise<Uint8Array> {
+  const workbook = sheets.map((sheet) => {
+    const cells = sheetCells(sheet);
+    const rowCount = cells.size ? Math.max(...cells.keys()) + 1 : 0;
+    const data: Row[] = Array.from({ length: rowCount }, (_, r) => {
+      const row = cells.get(r);
+      if (!row) return [];
+      const width = Math.max(...row.keys()) + 1;
+      return Array.from({ length: width }, (_, c) => {
+        const value = row.get(c);
+        if (value === undefined) return null;
+        if (typeof value === 'number') {
+          // openpyxl writes numbers with '%.16g', and nan and inf as an empty
+          // number cell (Excel has no such numbers)
+          return Number.isFinite(value) ? { value: roundSignificant(value, 16), type: Number } : null;
+        }
+        return { value, type: String };
+      });
+    });
+    return { data, sheet: sheet.name };
+  });
+  return new Uint8Array(await writeXlsxFile(workbook).toArrayBuffer());
+}
+
+/**
+ * The csv files of a solution in a zip file: a folder named after the
+ * output file holding `<sheet>.csv` for each sheet, as pyDEA's TxtWriter
+ * writes them. Text is UTF-8 with '\n' line ends.
+ */
+export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string): Uint8Array {
+  const files: Record<string, Uint8Array> = {};
+  for (const sheet of sheets) {
+    let name = `${folder}/${sheet.name}.csv`;
+    // pyDEA renames a clashing file with _1, _2, ... (change_to_unique_name_if_needed)
+    for (let i = 1; name in files; i++) name = `${folder}/${sheet.name}_${i}.csv`;
+    files[name] = strToU8(sheetToCsv(sheet));
+  }
+  // a fixed time keeps the zip the same for the same results
+  return zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) });
+}
+
+export type OutputFormat = 'xlsx' | 'csv';
+
+export interface OutputFileName {
+  format: OutputFormat;
+  /** The name of the file to save: `<name>.xlsx`, or `<name>.zip` for csv. */
+  fileName: string;
+  /** For csv, the folder inside the zip file. */
+  folder?: string;
+}
+
+/**
+ * pyDEA's auto_name_if_needed and the format choice of its run routine:
+ * when OUTPUT_FILE is empty or "auto" (case ignored), the name is
+ * `<data file name without extension>_result` and the format is the one
+ * asked for; otherwise OUTPUT_FILE's file name decides, and it must end in
+ * .xlsx or .csv. The browser saves to the user's downloads, so the folder
+ * part of OUTPUT_FILE is ignored, and pyDEA's `_1`, `_2` suffixes for an
+ * existing file are left to the browser (docs/differences.md).
+ */
+export function outputFileName(params: Parameters, format: OutputFormat): OutputFileName {
+  const output = params.OUTPUT_FILE;
+  let name: string;
+  if (output.toLowerCase() === 'auto' || pyStrip(output) === '') {
+    const data = baseName(params.DATA_FILE);
+    const dot = data.lastIndexOf('.');
+    const stem = dot > 0 && data.slice(0, dot).replace(/\./g, '') !== '' ? data.slice(0, dot) : data;
+    name = `${stem}_result.${format}`;
+  } else name = baseName(output);
+  if (name.endsWith('.xlsx')) return { format: 'xlsx', fileName: name };
+  if (name.endsWith('.csv')) {
+    const folder = name.slice(0, -'.csv'.length);
+    return { format: 'csv', fileName: `${folder}.zip`, folder };
+  }
+  throw new DeaError(`File ${output} has unsupported output format`);
+}
+
+export interface SolutionFile extends OutputFileName {
+  bytes: Uint8Array;
+}
+
+/** The solution file for the sheets: xlsx, or a zip file of csv files. */
+export async function solutionFile(sheets: readonly OutputSheet[], params: Parameters, format: OutputFormat): Promise<SolutionFile> {
+  const name = outputFileName(params, format);
+  const bytes = name.format === 'xlsx' ? await sheetsToXlsx(sheets) : sheetsToCsvZip(sheets, name.folder!);
+  return { ...name, bytes };
+}

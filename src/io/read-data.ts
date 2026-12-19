@@ -30,6 +30,11 @@ export interface DataRow {
   values: RawValue[];
   /** The row's number in the file or sheet (1 for the first row), for messages. */
   line: number;
+  /**
+   * The DMU name's identity as a Python dict key, from the cell as read:
+   * TRUE equals 1, a date equals the same date, text never equals a number.
+   */
+  key: string;
 }
 
 /** The data of a file as pyDEA reads it, before the values are checked. */
@@ -118,15 +123,18 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
     // extract_coefficients
     const first = row.findIndex((cell) => reader.isPresent(cell));
     let dmu: Name = '';
+    let key = 'string:';
     let column = -1;
     const values: RawValue[] = [];
     row.forEach((cell, c) => {
       if (c === first) {
         if (!reader.isText(cell)) {
           dmu = typeof cell === 'number' ? cell : nameText(cell as boolean | Date);
+          key = cellKey(cell);
           column = c;
         } else if (reader.isValidText(cell)) {
           dmu = pyStrip(cell as string);
+          key = `string:${dmu}`;
           column = c;
         }
       } else if (first >= 0 && c > first && columns.includes(c)) {
@@ -137,7 +145,7 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
       }
     });
     if (dmuColumn === -1) dmuColumn = column;
-    rows.push({ dmu, values, line: index + 1 });
+    rows.push({ dmu, values, line: index + 1, key });
   });
   let dmuColumnName: Name | null = null;
   if (header) {
@@ -243,13 +251,15 @@ export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBu
 export function nameText(name: Name | boolean | Date): string {
   if (typeof name === 'string') return name;
   if (typeof name === 'boolean') return name ? 'True' : 'False';
-  if (name instanceof Date) return name.toISOString().slice(0, 19).replace('T', ' ');
+  if (name instanceof Date) return Number.isNaN(name.getTime()) ? String(name) : name.toISOString().slice(0, 19).replace('T', ' ');
   return String(name);
 }
 
-/** Python's dict key equality for DMU names: 1 and 1.0 are the same key, 1 and '1' are not. */
-function nameKey(name: Name): string {
-  return `${typeof name}:${String(name)}`;
+/** Python's dict key equality for a cell: 1, 1.0 and True are the same key, 1 and '1' are not. */
+function cellKey(cell: Cell): string {
+  if (typeof cell === 'boolean') return `number:${cell ? 1 : 0}`;
+  if (cell instanceof Date) return `date:${cell.getTime()}`;
+  return `${typeof cell}:${String(cell)}`;
 }
 
 /** The data of a run, with the DMU names as the file has them (for the output files). */
@@ -291,9 +301,8 @@ export function tableToData(table: DataTable): InputData {
   });
   const seen = new Set<string>();
   for (const row of table.rows) {
-    const key = nameKey(row.dmu);
-    if (seen.has(key)) throw new DeaError('Some DMUs have the same name');
-    seen.add(key);
+    if (seen.has(row.key)) throw new DeaError('Some DMUs have the same name');
+    seen.add(row.key);
   }
   const seenCategories = new Set<string>();
   for (const c of categories) {

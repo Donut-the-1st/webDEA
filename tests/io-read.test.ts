@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { decodeText, fileExtension, readCsvData, readDataFile, readPythonCsv, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { decodeText, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 
@@ -81,6 +81,17 @@ describe('reading errors', () => {
     expect(() => tableToData(readCsvData('x,a\nA,1\nA,2\n'))).toThrow(new DeaError('Some DMUs have the same name'));
     // names are stripped before they are compared
     expect(() => tableToData(readCsvData('x,a\n1,1\n 1,2\n'))).toThrow(new DeaError('Some DMUs have the same name'));
+  });
+
+  test('as in Python, TRUE and 1 are the same DMU name', async () => {
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      [true, 1, 4],
+      [1, 3, 5],
+    ]).toArrayBuffer();
+    const table = await readXlsxData(bytes);
+    expect(() => tableToData(table)).toThrow(new DeaError('Some DMUs have the same name'));
+    expect(nameText(new Date(Number.NaN))).toBe('Invalid Date');
   });
 
   test('a category that appears twice', () => {

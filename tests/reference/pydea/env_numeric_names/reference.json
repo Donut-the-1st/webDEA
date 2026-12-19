@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "env_numeric_names",
  "parameters": {
-  "DATA_FILE": "numeric_names.csv",
+  "DATA_FILE": "../data/numeric_names.csv",
   "INPUT_CATEGORIES": "I1",
   "OUTPUT_CATEGORIES": "O1",
   "DEA_FORM": "env",
@@ -18,10 +18,17 @@
   "PRICE_RATIO_RESTRICTIONS": "",
   "MAXIMIZE_SLACKS": "",
   "MULTIPLIER_MODEL_TOLERANCE": "",
-  "OUTPUT_FILE": "result.csv",
+  "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "numeric_names.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [],
  "crash": null,

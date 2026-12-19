@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "error_duplicate_names",
  "parameters": {
-  "DATA_FILE": "duplicate_names.csv",
+  "DATA_FILE": "../data/duplicate_names.csv",
   "INPUT_CATEGORIES": "I1",
   "OUTPUT_CATEGORIES": "O1",
   "DEA_FORM": "env",
@@ -22,6 +22,13 @@
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "duplicate_names.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [
   "Some DMUs have the same name"

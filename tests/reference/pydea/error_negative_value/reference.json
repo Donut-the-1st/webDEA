@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "error_negative_value",
  "parameters": {
-  "DATA_FILE": "negative_value.csv",
+  "DATA_FILE": "../data/negative_value.csv",
   "INPUT_CATEGORIES": "I1",
   "OUTPUT_CATEGORIES": "O1",
   "DEA_FORM": "env",
@@ -22,6 +22,13 @@
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "negative_value.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [
   "Some of the input data is not correct"

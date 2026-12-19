@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "env_abs_harish",
  "parameters": {
-  "DATA_FILE": "DEA data Harish.xlsx",
+  "DATA_FILE": "<pyDEA>/tests/DEA data Harish.xlsx",
   "INPUT_CATEGORIES": "Expenditure/sealed km (NZD)",
   "OUTPUT_CATEGORIES": "PII; SCI; STE; Urban Roads (%); VkT (km)",
   "DEA_FORM": "env",
@@ -18,10 +18,17 @@
   "PRICE_RATIO_RESTRICTIONS": "",
   "MAXIMIZE_SLACKS": "",
   "MULTIPLIER_MODEL_TOLERANCE": "",
-  "OUTPUT_FILE": "result.csv",
+  "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "DEA data Harish.xlsx",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [],
  "crash": null,

@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "sbm_peel_page181",
  "parameters": {
-  "DATA_FILE": "dataFromDEAbook_page181.xlsx",
+  "DATA_FILE": "<pyDEA>/tests/dataFromDEAbook_page181.xlsx",
   "INPUT_CATEGORIES": "Doctors; Nurses",
   "OUTPUT_CATEGORIES": "Outpatients; Inpatients",
   "DEA_FORM": "env",
@@ -18,10 +18,17 @@
   "PRICE_RATIO_RESTRICTIONS": "",
   "MAXIMIZE_SLACKS": "",
   "MULTIPLIER_MODEL_TOLERANCE": "",
-  "OUTPUT_FILE": "result.csv",
+  "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "yes",
   "MODEL_TYPE": "SBM"
+ },
+ "overrides": {
+  "DATA_FILE": "dataFromDEAbook_page181.xlsx",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [],
  "crash": null,

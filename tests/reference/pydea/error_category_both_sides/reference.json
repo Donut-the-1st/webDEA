@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "error_category_both_sides",
  "parameters": {
-  "DATA_FILE": "dataFromDEAbook_page181.xlsx",
+  "DATA_FILE": "<pyDEA>/tests/dataFromDEAbook_page181.xlsx",
   "INPUT_CATEGORIES": "Doctors; Nurses",
   "OUTPUT_CATEGORIES": "Outpatients; Nurses",
   "DEA_FORM": "env",
@@ -22,6 +22,13 @@
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "dataFromDEAbook_page181.xlsx",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [
   "Category: Nurses was previously added to input categories"

@@ -51,10 +51,24 @@ def num(value):
 
 
 def plain(value):
-    ''' A DMU name or category as it is in pyDEA, kept as JSON number or
+    ''' A DMU name or category as pyDEA holds it: an int, a float or a
         string. '''
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
         return num(value)
+    return str(value)
+
+
+def key(value):
+    ''' A DMU name or category as a JSON object key, spelled the way
+        JavaScript's String() spells the value plain() writes (1.0 -> "1"),
+        so that webDEA can look names up by String(name). '''
+    value = plain(value)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
     return str(value)
 
 
@@ -85,11 +99,11 @@ def dump_solution(solution, model_str, ranks):
                  'status': int(solution.lp_status.get(code, -99))}
         if code in solution.efficiency_scores:
             entry['efficiency'] = num(solution.efficiency_scores[code])
-            entry['lambdas'] = {str(names[c]): num(v) for c, v in
+            entry['lambdas'] = {key(names[c]): num(v) for c, v in
                                 solution.get_lambda_variables(code).items()}
-            entry['inputDuals'] = {str(k): num(v) for k, v in
+            entry['inputDuals'] = {key(k): num(v) for k, v in
                                    solution.input_duals.get(code, {}).items()}
-            entry['outputDuals'] = {str(k): num(v) for k, v in
+            entry['outputDuals'] = {key(k): num(v) for k, v in
                                     solution.output_duals.get(code, {}).items()}
             vrs_duals = getattr(solution, 'vrs_duals', None)
             if vrs_duals is not None and code in vrs_duals:
@@ -172,6 +186,9 @@ def main(pydea_dir, case_file, out_dir):
     case_file = os.path.abspath(case_file)
     out_dir = os.path.abspath(out_dir)
     params = parse_parameters_from_file(case_file)
+    # as parsed from the case file, before the overrides below
+    case_parameters = {name: params.get_parameter_value(name)
+                       for name in VALID_PARAM_NAMES}
     data_path = params.get_parameter_value('DATA_FILE')
     if data_path.startswith('<pyDEA>'):
         data_path = pydea_dir + data_path[len('<pyDEA>'):]
@@ -208,8 +225,10 @@ def main(pydea_dir, case_file, out_dir):
             'source': 'pyDEA ' + pydea_commit(pydea_dir),
             'pythonHashSeed': hash_seed,
             'case': os.path.splitext(os.path.basename(case_file))[0],
-            'parameters': {name: params.get_parameter_value(name)
-                           for name in VALID_PARAM_NAMES},
+            'parameters': case_parameters,
+            # what the run used instead (see the module docstring)
+            'overrides': {'DATA_FILE': os.path.basename(data_path),
+                          'OUTPUT_FILE': ['result.xlsx', 'result.csv']},
             'errors': run.errors,
             'crash': crash,
         }

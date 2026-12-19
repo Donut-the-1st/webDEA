@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "env_nd_weak_example2",
  "parameters": {
-  "DATA_FILE": "DEA_example2_data.csv",
+  "DATA_FILE": "<pyDEA>/tests/DEA_example2_data.csv",
   "INPUT_CATEGORIES": "I1; I2; I3",
   "OUTPUT_CATEGORIES": "O1; O2",
   "DEA_FORM": "env",
@@ -18,10 +18,17 @@
   "PRICE_RATIO_RESTRICTIONS": "",
   "MAXIMIZE_SLACKS": "",
   "MULTIPLIER_MODEL_TOLERANCE": "",
-  "OUTPUT_FILE": "result.csv",
+  "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "DEA_example2_data.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [],
  "crash": null,

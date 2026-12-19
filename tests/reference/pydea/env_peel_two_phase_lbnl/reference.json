@@ -4,7 +4,7 @@
  "pythonHashSeed": "0",
  "case": "env_peel_two_phase_lbnl",
  "parameters": {
-  "DATA_FILE": "LBNL_dishwashers.csv",
+  "DATA_FILE": "<pyDEA>/tests/LBNL_dishwashers.csv",
   "INPUT_CATEGORIES": "Price; Energy",
   "OUTPUT_CATEGORIES": "Capacity",
   "DEA_FORM": "env",
@@ -18,10 +18,17 @@
   "PRICE_RATIO_RESTRICTIONS": "",
   "MAXIMIZE_SLACKS": "yes",
   "MULTIPLIER_MODEL_TOLERANCE": "",
-  "OUTPUT_FILE": "result.csv",
+  "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "yes",
   "MODEL_TYPE": ""
+ },
+ "overrides": {
+  "DATA_FILE": "LBNL_dishwashers.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
  },
  "errors": [],
  "crash": null,

@@ -9,13 +9,19 @@ highspy 1.16.1, openpyxl 3.1.5.
   to the case file (`data/`).
 - `data/`: small data files for cases pyDEA's test data doesn't cover.
 - `pydea/<case>/reference.json`: every solution at full precision, with the
-  parameters, the data, pyDEA's category order, peel-the-onion ranks,
+  parameters as parsed from the case file, the two the run replaced
+  (`overrides`: DATA_FILE becomes the bare file name, and OUTPUT_FILE
+  `result.xlsx` then `result.csv`, so the files written don't depend on
+  paths), the data, pyDEA's category order, peel-the-onion ranks,
   returns-to-scale classification, numerical warnings, the error pyDEA
   reported (`errors`) and any Python exception that escaped its CLI
   (`crash`).
 - `pydea/<case>/result.xlsx` and `pydea/<case>/result/`: the xlsx file and
   the folder of csv files pyDEA's CLI writes. The run date and calculation
   time on the Parameters sheet differ on every run.
+- DMU names and categories keep pyDEA's type (int, float or string). As
+  object keys (lambdas, duals) they are spelled the way JavaScript's
+  `String()` spells the value, so a float name `1.0` is the key `"1"`.
 - `*.json` in this folder: the phase 1 fixtures, written by
   `scripts/make_fixtures.py` in the older format.
 

@@ -111,7 +111,7 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
       row.forEach((cell, column) => {
         if (!reader.isPresent(cell)) return;
         columns.push(column);
-        categories.push(reader.isValidText(cell) ? pyStrip(cell as string) : (cell as Name));
+        categories.push(reader.isValidText(cell) ? pyStrip(cell as string) : typeof cell === 'number' || typeof cell === 'string' ? cell : nameText(cell as boolean | Date));
       });
       return;
     }
@@ -123,7 +123,7 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
     row.forEach((cell, c) => {
       if (c === first) {
         if (!reader.isText(cell)) {
-          dmu = cell as Name;
+          dmu = typeof cell === 'number' ? cell : nameText(cell as boolean | Date);
           column = c;
         } else if (reader.isValidText(cell)) {
           dmu = pyStrip(cell as string);
@@ -143,7 +143,7 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
   if (header) {
     const cell = headerCell(header, dmuColumn);
     if (truthy(cell)) {
-      dmuColumnName = typeof cell === 'string' ? cell : (cell as Name);
+      dmuColumnName = typeof cell === 'string' || typeof cell === 'number' ? cell : nameText(cell as boolean | Date);
       categories.shift();
     }
   }
@@ -235,9 +235,16 @@ export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBu
   }
 }
 
-/** A name as text: numbers as JavaScript spells them, as the rest of webDEA keys DMUs and categories. */
-export function nameText(name: Name): string {
-  return typeof name === 'number' ? String(name) : name;
+/**
+ * A name as text: numbers as JavaScript spells them, as the rest of webDEA
+ * keys DMUs and categories. An xlsx date or TRUE/FALSE cell used as a name
+ * becomes text too, as Python prints it ("2026-01-02 00:00:00", "True").
+ */
+export function nameText(name: Name | boolean | Date): string {
+  if (typeof name === 'string') return name;
+  if (typeof name === 'boolean') return name ? 'True' : 'False';
+  if (name instanceof Date) return name.toISOString().slice(0, 19).replace('T', ' ');
+  return String(name);
 }
 
 /** Python's dict key equality for DMU names: 1 and 1.0 are the same key, 1 and '1' are not. */

@@ -58,11 +58,14 @@ export function sheetToCsv(sheet: OutputSheet): string {
 export async function sheetsToXlsx(sheets: readonly OutputSheet[]): Promise<Uint8Array> {
   const workbook = sheets.map((sheet) => {
     const cells = sheetCells(sheet);
-    const rowCount = cells.size ? Math.max(...cells.keys()) + 1 : 0;
+    // loops, not Math.max(...keys): a sheet can have more rows than a call can take arguments
+    let rowCount = 0;
+    for (const r of cells.keys()) rowCount = Math.max(rowCount, r + 1);
     const data: Row[] = Array.from({ length: rowCount }, (_, r) => {
       const row = cells.get(r);
       if (!row) return [];
-      const width = Math.max(...row.keys()) + 1;
+      let width = 0;
+      for (const c of row.keys()) width = Math.max(width, c + 1);
       return Array.from({ length: width }, (_, c) => {
         const value = row.get(c);
         if (value === undefined) return null;

@@ -7,7 +7,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 import { DeaError, makeParameters } from '../src/core/index.ts';
 import { formatFixed, roundSignificant } from '../src/core/pyformat.ts';
-import { formatCalculationTime, formatCsvValue, formatRunDate, outputFileName, sheetsToCsvZip, sheetToCsv } from '../src/io/index.ts';
+import { formatCalculationTime, formatCsvValue, formatRunDate, outputFileName, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
 
 describe('Python number formatting', () => {
   test.each([
@@ -82,6 +82,13 @@ describe('csv files', () => {
     expect(strFromU8(zip['data_result/A.csv']!)).toBe('\nx');
   });
 });
+
+test('an xlsx sheet with more rows than a function call can take arguments', async () => {
+  const writes: [number, number, number][] = [];
+  for (let r = 0; r < 250_000; r++) writes.push([r, 0, r]);
+  const bytes = await sheetsToXlsx([{ name: 'S', writes }]);
+  expect(bytes.length).toBeGreaterThan(0);
+}, 60_000);
 
 describe('output file name', () => {
   test.each([

@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { decodeText, fileExtension, readCsvData, readDataFile, readPythonCsv, readXlsxData, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { decodeText, fileExtension, readCsvData, readDataFile, readPythonCsv, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 
@@ -105,6 +105,21 @@ describe('reading errors', () => {
       ['A', true, false],
     ]).toArrayBuffer();
     expect(tableToData(await readXlsxData(bytes)).data.values).toEqual([[1, 0]]);
+  });
+
+  test('a date or TRUE/FALSE cell as a DMU name is text, and the solution can be written', async () => {
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      [{ value: new Date(Date.UTC(2020, 0, 1)), type: Date, format: 'yyyy-mm-dd' }, 2, 3],
+      [true, 1, 4],
+      ['B', 3, 5],
+    ]).toArrayBuffer();
+    const input = tableToData(await readXlsxData(bytes));
+    expect(input.dmuNames).toEqual(['2020-01-01 00:00:00', 'True', 'B']);
+    const params = makeParameters({ INPUT_CATEGORIES: 'I', OUTPUT_CATEGORIES: 'O', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' });
+    const outcome = runDea(highs, input.data, params);
+    const sheets = solutionSheets({ outcome, input, params, runDate: new Date(), seconds: 0 });
+    expect(sheets.find((s) => s.name === 'Targets')!.writes.length).toBeGreaterThan(0);
   });
 
   test('a row with too few values is left for the run to reject', async () => {

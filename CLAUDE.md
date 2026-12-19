@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist and reference set) is in progress: the checklist is drafted in `docs/parity.md`; the reference set waits on open questions in the project plan. Phase 1's decision record is `docs/decisions/0001-highs-js-and-toolchain.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is in review on branch `core-models`: every model option is ported and matches the reference set. Phase 1's decision record is `docs/decisions/0001-highs-js-and-toolchain.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).
@@ -35,7 +35,7 @@ pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `3fee3af
 npm ci              # install exact locked versions (Node >= 22)
 npm run dev         # Vite dev server
 npm run build       # typecheck + production build into dist/
-npm test            # Vitest (core library, in Node); ~25 s, mostly the 1000-DMU Book1 data
+npm test            # Vitest (core library, in Node); ~35 s, mostly the 1000-DMU Book1 data
 npx vitest run tests/lp.test.ts -t "statuses"   # one file / one test
 npm run typecheck   # tsc --noEmit
 node scripts/bench.ts env_book1 3               # timing on Book1
@@ -49,11 +49,14 @@ node scripts/bench.ts env_book1 3               # timing on Book1
 ## Architecture
 
 - `src/core/`: DEA models, validation checks and results. Pure TypeScript with **no DOM or browser APIs**, so it runs and is tested in Node.
-  - `envelopment.ts`, `multiplier.ts`: radial models (CRS/VRS, input/output). They build each LP with the same columns, rows and edit order as pyDEA (see "Numerical results").
-  - `checks.ts`: `checkRadialResult`, solver-independent validity checks of weights and lambdas.
+  - `run.ts`: `runDea(highs, data, parameters)`, pyDEA's run routine: validation with pyDEA's messages, the models for each returns to scale and orientation, peel the onion, returns-to-scale labels. Returns one `ModelOutcome` per model (and second phase).
+  - `models.ts`: the envelopment, multiplier and SBM LPs with every option (ND, weak disposability, RTS, weight restrictions, super efficiency, two phase, categorical). Each LP has the same columns, rows and edit sequence as pyDEA's (see "Numerical results").
+  - `multiplier-check.ts`: pyDEA's multiplier solution check and strict re-solve. `params.ts`, `restrictions.ts`, `pyformat.ts`: parameters, weight restriction parsing, Python number formatting for messages.
+  - `radial.ts`: `solveEnvelopment`/`solveMultiplier`, the option-free radial models the worker uses (wrappers over `models.ts`).
+  - `checks.ts`: `checkRadialResult` and `checkMultiplierWeights`, solver-independent validity checks of weights and lambdas.
   - `data.ts`: data and result types, pyDEA's DMU-code order and name order, score normalisation.
-  - Planned: parameters, validation, the remaining model options.
-- `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, and `browser.ts` loads it in a browser with the right `.wasm` URL.
+  - Planned: reading the parameters file, output sheets (phase 4).
+- `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, `problem.ts` has `LpProblem` (a PuLP-like LP with named variables and constraints, on which the models are written), and `browser.ts` loads it in a browser with the right `.wasm` URL.
 - `src/io/` (planned): xlsx/csv reading and writing, and the pyDEA parameters text format.
 - `src/worker/`: the Web Worker that runs the core. It reports progress. Cancel terminates the worker (see "Browser and deployment").
 - `src/ui/`: the page. It talks to the worker by messages only (`src/ui/solver-client.ts`) and never calls the core or solver directly. It only imports their types.
@@ -71,7 +74,8 @@ Keep the core free of UI concerns. Long-running work must never run on the main 
   - mapping HiGHS statuses to the project's status codes, including infeasible-or-unbounded and unknown
   - fixed options: `solver=simplex` (dual simplex) and `random_seed=0`, so results are repeatable
   - keeping the HiGHS model between DMUs and editing it in place (hot start, pyDEA's `LP_REUSE='hot'`), and checking every hot-started solution with `certificateMeasures` (primal and dual feasibility and the duality gap, recomputed from the model), rebuilding and solving from scratch if it fails
-  - retrying with primal simplex when HiGHS returns status "unknown" (done), and with stricter options (feasibility tolerances, presolve off, scaling off) when a multiplier result fails the consistency checks (planned, as pyDEA does)
+  - retrying with primal simplex when HiGHS returns status "unknown" (done), and with stricter options (feasibility tolerances, presolve off, scaling off) when a multiplier result fails the consistency checks (in `models.ts` through `LpProblem.solve(options)`, as pyDEA does)
+  - passing edits on as PuLP 4's `applyChanges` does: every edit even when it changes nothing, coefficients in (row, column) order, then row bounds, then the objective offset and the cost of every column when the objective was replaced (always on a maximisation resolve, because `_DEASolver` flips the objective). Skipping a no-op edit changes the last bits of the results
   - building the model through the persistent API with typed arrays (`addCols` without entries, then one CSR `addRows`, as PuLP does). **Don't build LP-format text.** Names with a space, `[` or `:` abort the Wasm module, and `1x` or `x-1` are silently mis-parsed. The API needs no names.
 - Every `highs.createModel()` must be disposed. Models are not garbage-collected (about 150 KB each leaks otherwise). `ReusableLp` disposes in `finally` and supports `using`.
 - Don't set the `threads` option: the build is single-threaded and highs-js throws.
@@ -95,8 +99,9 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 - Efficiency scores must match the reference test set to a tolerance. A score difference is a bug until shown otherwise.
 - Weights, lambdas and duals can legitimately differ where the LP has several optimal solutions. Judge them by validity checks (feasibility, objective value, complementary slackness, normalisation), not by exact match. Never loosen a tolerance to make a mismatch pass.
 - When the reference set is regenerated, record the pyDEA commit and `PYTHONHASHSEED` used next to it.
-- Which optimal vertex HiGHS returns depends on column order, row order, the edit sequence (coefficients, then row bounds, then costs) and the starting basis. With pyDEA's layout, webDEA's envelopment lambdas and duals are bit-identical to pyDEA's (`tests/pydea-match.test.ts`). Keep that layout when porting more models.
-- pyDEA keeps categories and multiplier DMU rows in Python sets, so some of its orders follow `PYTHONHASHSEED`. Don't try to reproduce hash order (see `docs/differences.md`). Fixtures store pyDEA's seed-0 category order (`pyDEACategoryOrder`) for the exact tests.
+- Which optimal vertex HiGHS returns depends on column order, row order, the edit sequence (see "Solver") and the starting basis. With pyDEA's layout, webDEA's envelopment and SBM lambdas and duals are bit-identical to pyDEA's on every reference case (`tests/reference-models.test.ts`, `tests/pydea-match.test.ts`). Keep that layout when changing the models.
+- PuLP 4 details that change results in the last bit, reproduced by `LpProblem`: setting an expression coefficient stores `old + (value - old)`; `0 * x` terms are dropped from a new expression, so a coefficient set later goes to the end and `pulp.value(objective)` sums in that order.
+- pyDEA keeps categories and multiplier DMU rows in Python sets, so some of its orders follow `PYTHONHASHSEED`. Don't try to reproduce hash order (see `docs/differences.md`). Fixtures store pyDEA's seed-0 category order (`pyDEACategoryOrder`) for the exact tests. Multiplier weights are judged by `checkMultiplierWeights` (`tests/validity.test.ts`).
 - pyDEA normalises scores within 1e-7 of 1 to 1 (`SCORE_ROUNDOFF_TOLERANCE`), see `normalizeScore`.
 
 ## Browser and deployment

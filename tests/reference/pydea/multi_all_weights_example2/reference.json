@@ -1,0 +1,370 @@
+{
+ "format": 2,
+ "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "pythonHashSeed": "0",
+ "case": "multi_all_weights_example2",
+ "parameters": {
+  "DATA_FILE": "DEA_example2_data.csv",
+  "INPUT_CATEGORIES": "I1; I2; I3",
+  "OUTPUT_CATEGORIES": "O1; O2",
+  "DEA_FORM": "multi",
+  "RETURN_TO_SCALE": "VRS",
+  "ORIENTATION": "input",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "I1 <= 0.6; I1 >= 0.01",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "I1 <= 0.6; I1 >= 0.01",
+  "PRICE_RATIO_RESTRICTIONS": "I1/I2 <= 0.5; I1/I2 >= 0.02",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "0",
+  "OUTPUT_FILE": "result.csv",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": ""
+ },
+ "errors": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "E",
+   "F",
+   "G",
+   "H",
+   "I",
+   "J",
+   "K"
+  ],
+  "categories": [
+   "I1",
+   "I2",
+   "I3",
+   "O1",
+   "O2"
+  ],
+  "values": [
+   [
+    5.0,
+    13.0,
+    1.0,
+    12.0,
+    34.0
+   ],
+   [
+    16.0,
+    12.0,
+    2.0,
+    14.0,
+    13.0
+   ],
+   [
+    16.0,
+    26.0,
+    2.0,
+    25.0,
+    56.0
+   ],
+   [
+    17.0,
+    15.0,
+    3.0,
+    26.0,
+    23.0
+   ],
+   [
+    18.0,
+    14.0,
+    1.0,
+    8.0,
+    18.0
+   ],
+   [
+    23.0,
+    6.0,
+    2.0,
+    9.0,
+    39.0
+   ],
+   [
+    25.0,
+    10.0,
+    2.0,
+    27.0,
+    21.0
+   ],
+   [
+    27.0,
+    22.0,
+    3.0,
+    30.0,
+    10.0
+   ],
+   [
+    37.0,
+    14.0,
+    1.0,
+    31.0,
+    25.0
+   ],
+   [
+    42.0,
+    25.0,
+    2.0,
+    26.5,
+    17.0
+   ],
+   [
+    5.0,
+    17.0,
+    3.0,
+    12.0,
+    37.0
+   ]
+  ]
+ },
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1",
+   "I2",
+   "I3"
+  ],
+  "outputs": [
+   "O1",
+   "O2"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, VRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.01,
+      "I2": 0.056499999999999995,
+      "I3": 0.21550000000000002
+     },
+     "outputDuals": {
+      "O1": 0.0,
+      "O2": 0.0
+     },
+     "vrsDual": 1.0,
+     "efficient": true
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 0.8699861687413555,
+     "lambdas": {
+      "A": 0.5255878284923932,
+      "F": 0.28423236514522776,
+      "G": 0.19017980636237905
+     },
+     "inputDuals": {
+      "I1": 0.01970954356846473,
+      "I2": 0.05705394190871369,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 0.014868603042876911,
+      "O2": 0.0
+     },
+     "vrsDual": 0.6618257261410787,
+     "efficient": false
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.01,
+      "I2": 0.0299387214309374,
+      "I3": 0.030796621397813806
+     },
+     "outputDuals": {
+      "O1": 0.02002318648559126,
+      "O2": 0.012259026167605167
+     },
+     "vrsDual": -0.1870851275256708,
+     "efficient": true
+    },
+    {
+     "name": "D",
+     "status": 1,
+     "efficiency": 0.9556133543683109,
+     "lambdas": {
+      "C": 0.034068136272545034,
+      "A": 0.06212424849699412,
+      "G": 0.9038076152304608
+     },
+     "inputDuals": {
+      "I1": 0.021276595744680844,
+      "I2": 0.042553191489361715,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 0.03364175158828294,
+      "O2": 0.01590414872297787
+     },
+     "vrsDual": -0.28486760755553664,
+     "efficient": false
+    },
+    {
+     "name": "E",
+     "status": 1,
+     "efficiency": 0.8499999999999998,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.01,
+      "I2": 0.019999999999999997,
+      "I3": 0.5399999999999999
+     },
+     "outputDuals": {
+      "O1": 0.0,
+      "O2": 0.0
+     },
+     "vrsDual": 0.8499999999999998,
+     "efficient": false
+    },
+    {
+     "name": "F",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "F": 0.9999999999999999
+     },
+     "inputDuals": {
+      "I1": 0.02602230483271375,
+      "I2": 0.06691449814126395,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 0.0,
+      "O2": 0.0
+     },
+     "vrsDual": 1.0,
+     "efficient": true
+    },
+    {
+     "name": "G",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "G": 1.0000000000000004
+     },
+     "inputDuals": {
+      "I1": 0.01,
+      "I2": 0.04926470588235295,
+      "I3": 0.1286764705882353
+     },
+     "outputDuals": {
+      "O1": 0.012058823529411757,
+      "O2": 0.0
+     },
+     "vrsDual": 0.6744117647058825,
+     "efficient": true
+    },
+    {
+     "name": "H",
+     "status": 1,
+     "efficiency": 0.8450704225352113,
+     "lambdas": {
+      "G": 0.24999999999999722,
+      "I": 0.7500000000000022
+     },
+     "inputDuals": {
+      "I1": 0.014084507042253521,
+      "I2": 0.028169014084507046,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 0.07042253521126772,
+      "O2": 0.0
+     },
+     "vrsDual": -1.2676056338028203,
+     "efficient": false
+    },
+    {
+     "name": "I",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "I": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.015384615384615385,
+      "I2": 0.03076923076923077,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 0.07692307692307693,
+      "O2": 0.0
+     },
+     "vrsDual": -1.3846153846153848,
+     "efficient": true
+    },
+    {
+     "name": "J",
+     "status": 1,
+     "efficiency": 0.524,
+     "lambdas": {
+      "A": 0.0333333333333333,
+      "G": 0.9666666666666667
+     },
+     "inputDuals": {
+      "I1": 0.01,
+      "I2": 0.02,
+      "I3": 0.03999999999999997
+     },
+     "outputDuals": {
+      "O1": 0.011999999999999995,
+      "O2": 0.0
+     },
+     "vrsDual": 0.20600000000000013,
+     "efficient": false
+    },
+    {
+     "name": "K",
+     "status": 1,
+     "efficiency": 0.89058524173028,
+     "lambdas": {
+      "C": 0.06870229007633587,
+      "A": 0.633587786259542,
+      "F": 0.29770992366412213
+     },
+     "inputDuals": {
+      "I1": 0.02564102564102564,
+      "I2": 0.05128205128205128,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 0.018986102955568608,
+      "O2": 0.03190448228616168
+     },
+     "vrsDual": -0.5177138383245257,
+     "efficient": false
+    }
+   ]
+  }
+ ]
+}

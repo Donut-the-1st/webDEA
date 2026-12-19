@@ -1,0 +1,2324 @@
+{
+ "format": 2,
+ "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "pythonHashSeed": "0",
+ "case": "multi_weak_page181",
+ "parameters": {
+  "DATA_FILE": "dataFromDEAbook_page181.xlsx",
+  "INPUT_CATEGORIES": "Doctors; Nurses",
+  "OUTPUT_CATEGORIES": "Outpatients; Inpatients",
+  "DEA_FORM": "multi",
+  "RETURN_TO_SCALE": "CRS;VRS;NIRS;NDRS",
+  "ORIENTATION": "both",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "Nurses; Inpatients",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "0",
+  "OUTPUT_FILE": "result.csv",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": ""
+ },
+ "errors": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "H1",
+   "H2",
+   "H3",
+   "H4",
+   "H5",
+   "H6",
+   "H7",
+   "H8",
+   "H9",
+   "H10",
+   "H11",
+   "H12",
+   "H13",
+   "H14"
+  ],
+  "categories": [
+   "Doctors",
+   "Nurses",
+   "Outpatients",
+   "Inpatients"
+  ],
+  "values": [
+   [
+    3008.0,
+    20980.0,
+    97775.0,
+    101225.0
+   ],
+   [
+    3985.0,
+    25643.0,
+    135871.0,
+    130580.0
+   ],
+   [
+    4324.0,
+    26978.0,
+    133655.0,
+    168473.0
+   ],
+   [
+    3534.0,
+    25361.0,
+    46243.0,
+    100407.0
+   ],
+   [
+    8836.0,
+    40796.0,
+    176661.0,
+    215616.0
+   ],
+   [
+    5376.0,
+    37562.0,
+    182576.0,
+    217615.0
+   ],
+   [
+    4982.0,
+    33088.0,
+    98880.0,
+    167278.0
+   ],
+   [
+    4775.0,
+    39122.0,
+    136701.0,
+    193393.0
+   ],
+   [
+    8046.0,
+    42958.0,
+    225138.0,
+    256575.0
+   ],
+   [
+    8554.0,
+    48955.0,
+    257370.0,
+    312877.0
+   ],
+   [
+    6147.0,
+    45514.0,
+    165274.0,
+    227099.0
+   ],
+   [
+    8366.0,
+    55140.0,
+    203989.0,
+    321623.0
+   ],
+   [
+    13479.0,
+    68037.0,
+    174270.0,
+    341743.0
+   ],
+   [
+    21808.0,
+    78302.0,
+    322990.0,
+    487539.0
+   ]
+  ]
+ },
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "Doctors",
+   "Nurses"
+  ],
+  "outputs": [
+   "Outpatients",
+   "Inpatients"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0006374731184646667,
+      "Nurses": -4.373303814784164e-05
+     },
+     "outputDuals": {
+      "Outpatients": 1.3230679293315412e-05,
+      "Inpatients": -2.9007623403696155e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 0.9999999999999991
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.89969972312132e-05
+     },
+     "outputDuals": {
+      "Outpatients": 7.141767195015478e-06,
+      "Inpatients": 2.269945584779598e-07
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 0.9999999999999983
+     },
+     "inputDuals": {
+      "Doctors": 6.00768906730529e-05,
+      "Nurses": 2.7438191294006938e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.935669217025874e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 0.7018277632869054,
+     "lambdas": {
+      "H8": 0.08152795880663816,
+      "H6": 0.38894406848106877
+     },
+     "inputDuals": {
+      "Doctors": 0.00028204339888615273,
+      "Nurses": 1.2848974158486984e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 6.989829028722155e-06
+     },
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8269644075952906,
+     "lambdas": {
+      "H10": 0.6891398217190781
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.4512207079125405e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.835357337095997e-06
+     },
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 0.9999999999999843
+     },
+     "inputDuals": {
+      "Doctors": 0.00012089705745906777,
+      "Nurses": 9.319456341516738e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.595271465661834e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.8440892014124844,
+     "lambdas": {
+      "H3": 0.44926503975255083,
+      "H6": 0.420876184811564
+     },
+     "inputDuals": {
+      "Doctors": 0.00013275597452918098,
+      "Nurses": 1.0233611426971116e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.046026383699497e-06
+     },
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 0.9999999999999999
+     },
+     "inputDuals": {
+      "Doctors": 0.00020864531446559254,
+      "Nurses": 9.505197655527915e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.170817971694942e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 0.9945627292279937,
+     "lambdas": {
+      "H2": 0.49483644968456014,
+      "H10": 0.6135294585418234
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.327855114297686e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.263148567945015e-06,
+      "Inpatients": 1.355002901217537e-07
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.042692268409764e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.7409117798341742e-06,
+      "Inpatients": 1.18901469983663e-07
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 0.9125152925013797,
+     "lambdas": {
+      "H8": 0.40641890237250317,
+      "H6": 0.682399785003215
+     },
+     "inputDuals": {
+      "Doctors": 0.00016213408171059576,
+      "Nurses": 7.386298116992271e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.018138752268305e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 0.9689538956108026,
+     "lambdas": {
+      "H3": 0.992736472342182,
+      "H6": 0.7093890967768564
+     },
+     "inputDuals": {
+      "Doctors": 7.926118713538756e-05,
+      "Nurses": 6.10991854235306e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.0127008815003984e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 0.7859191805917228,
+     "lambdas": {
+      "H10": 1.0922598976594635
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.469788497435219e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.2997374652640223e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 0.9742264656114925,
+     "lambdas": {
+      "H10": 1.5582449333124515
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.2771065873157774e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 1.9982534025206035e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    }
+   ]
+  },
+  {
+   "model": "output orientation, CRS",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0006374731184646665,
+      "Nurses": -4.3733038147841605e-05
+     },
+     "outputDuals": {
+      "Outpatients": 1.3230679293315407e-05,
+      "Inpatients": -2.900762340369611e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 1.0000000000000009
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.8996997231213186e-05
+     },
+     "outputDuals": {
+      "Outpatients": 7.1417671950154885e-06,
+      "Inpatients": 2.2699455847794884e-07
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 0.9999999999999997
+     },
+     "inputDuals": {
+      "Doctors": 6.007689067305307e-05,
+      "Nurses": 2.743819129400691e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.935669217025874e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 0.7018277632869059,
+     "lambdas": {
+      "H8": 0.11616519475492712,
+      "H6": 0.554187350268827
+     },
+     "inputDuals": {
+      "Doctors": 0.0004018698228255411,
+      "Nurses": 1.8307873855392572e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 9.959464977541407e-06
+     },
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8269644075952904,
+     "lambdas": {
+      "H10": 0.8333367378204474
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.9641187521484573e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.637874740279015e-06
+     },
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 0.9999999999999694
+     },
+     "inputDuals": {
+      "Doctors": 7.84082117212319e-05,
+      "Nurses": 1.5400603103845763e-05
+     },
+     "outputDuals": {
+      "Outpatients": 2.5566533685963475e-06,
+      "Inpatients": 2.450274358730571e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.8440892014124846,
+     "lambdas": {
+      "H3": 0.5322482967448904,
+      "H6": 0.4986157672758731
+     },
+     "inputDuals": {
+      "Doctors": 0.00015727718623461783,
+      "Nurses": 1.2123850666311496e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.978072430325566e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 0.999999999999999
+     },
+     "inputDuals": {
+      "Doctors": 0.00020864531446559246,
+      "Nurses": 9.50519765552918e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.170817971694942e-06
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 0.9945627292279933,
+     "lambdas": {
+      "H2": 0.49754171872966246,
+      "H10": 0.6168836218285223
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.3405814896207005e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.286455185440329e-06,
+      "Inpatients": 1.3624106970801977e-07
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.042692268409764e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.7409117798341734e-06,
+      "Inpatients": 1.1890146998366375e-07
+     },
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 0.9125152925013799,
+     "lambdas": {
+      "H8": 0.4453831138089007,
+      "H6": 0.7478228481329054
+     },
+     "inputDuals": {
+      "Doctors": 0.00017767820774395476,
+      "Nurses": 8.094437624978254e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.403365932919124e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 0.9689538956108027,
+     "lambdas": {
+      "H3": 1.024544590655051,
+      "H6": 0.7321185249270015
+     },
+     "inputDuals": {
+      "Doctors": 8.180078277658747e-05,
+      "Nurses": 6.305685513036246e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.109230372205968e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 0.7859191805917227,
+     "lambdas": {
+      "H10": 1.389786538657951
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.870152216324085e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.926175517859912e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 0.9742264656114924,
+     "lambdas": {
+      "H10": 1.5994689000102136
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.3108929313618845e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.051117961845104e-06
+     },
+     "efficient": false,
+     "rtsClassification": "DRS"
+    }
+   ]
+  },
+  {
+   "model": "input orientation, VRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.00032409236092000243,
+      "Nurses": 1.1978159367317755e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 6.449114426588751e-06
+     },
+     "vrsDual": 0.34718839216855374,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 1.0000000000000004
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.899699723121321e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.5544522595165115e-06,
+      "Inpatients": 1.5817606816762493e-06
+     },
+     "vrsDual": 0.310506707233948,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 1.000000000000001
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.706723997331159e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.3061102985950884e-06
+     },
+     "vrsDual": 0.44300967966478955,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H4": 0.9999999999999373
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.9430621820906906e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": -0.00021118038410437688
+     },
+     "vrsDual": 22.203988826768157,
+     "efficient": true,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8453578639752424,
+     "lambdas": {
+      "H3": 0.5782615405642606,
+      "H2": 0.07546871586672585,
+      "H10": 0.3462697435689935
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.4512207079125405e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.1325692302793738e-06,
+      "Inpatients": 1.0467782932185817e-06
+     },
+     "vrsDual": 0.0662529027142401,
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 1.0000000000000007
+     },
+     "inputDuals": {
+      "Doctors": 9.936661741752951e-05,
+      "Nurses": 1.2400965464122287e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.798044442544287e-06
+     },
+     "vrsDual": -0.044126441364275015,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.862006022665986,
+     "lambdas": {
+      "H3": 0.7542045189878255,
+      "H8": 0.16637286810071417,
+      "H1": 0.07942261291145908
+     },
+     "inputDuals": {
+      "Doctors": 0.00019591362409001202,
+      "Nurses": 7.240789646868966e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.898485530166668e-06
+     },
+     "vrsDual": 0.20987516015076615,
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.00020326891542811444,
+      "Nurses": 7.512634535748059e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.044848484682672e-06
+     },
+     "vrsDual": 0.2177546170017641,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H9": 0.9999999999998842
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.327855114297684e-05
+     },
+     "outputDuals": {
+      "Outpatients": 5.290467461805222e-06,
+      "Inpatients": -5.491967607629172e-07
+     },
+     "vrsDual": -0.0501751045231602,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.042692268409764e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.642383846884524e-06,
+      "Inpatients": -4.819200173394989e-07
+     },
+     "vrsDual": -0.04402864140753959,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H11": 1.0000000000000158
+     },
+     "inputDuals": {
+      "Doctors": 0.0018217994645978112,
+      "Nurses": -0.00022407613720795238
+     },
+     "outputDuals": {
+      "Outpatients": 2.673587302429252e-05,
+      "Inpatients": 8.99810409042474e-06
+     },
+     "vrsDual": -5.462205119048289,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H12": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0006313381239503216,
+      "Nurses": -7.765278826565815e-05
+     },
+     "outputDuals": {
+      "Outpatients": 9.265221691706449e-06,
+      "Inpatients": 3.118260964475929e-06
+     },
+     "vrsDual": -1.8929077538471486,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 0.794119251948646,
+     "lambdas": {
+      "H10": 0.7895316146655297,
+      "H12": 0.04758328985325577,
+      "H14": 0.16288509548122862
+     },
+     "inputDuals": {
+      "Doctors": 3.8808745863111736e-05,
+      "Nurses": 7.009375994107746e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.1226785160411e-06
+     },
+     "vrsDual": -0.6147772721587876,
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H14": 0.9999999999999996
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.2771065873157774e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.1458157480136544e-06
+     },
+     "vrsDual": -0.04616886397082931,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    }
+   ]
+  },
+  {
+   "model": "output orientation, VRS",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 7.681862423823258e-05
+     },
+     "outputDuals": {
+      "Outpatients": 7.00177326160865e-06,
+      "Inpatients": 3.115847066892707e-06
+     },
+     "vrsDual": -0.6116547365181195,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 0.9999999999999858
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 5.655892180585043e-05
+     },
+     "outputDuals": {
+      "Outpatients": 5.155165825119225e-06,
+      "Inpatients": 2.2940914701732716e-06
+     },
+     "vrsDual": -0.45034043186742245,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 1.0000000000000004
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 6.654916363897229e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.935669217025874e-06
+     },
+     "vrsDual": -0.7953633366521946,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 0.7815466051974059,
+     "lambdas": {
+      "H3": 0.13568920685312058,
+      "H8": 0.19662309212297494,
+      "H1": 0.6676877010239046
+     },
+     "inputDuals": {
+      "Doctors": 0.0005005007361574765,
+      "Nurses": 1.849805272835167e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 9.959464977541407e-06
+     },
+     "vrsDual": -0.5361682866341442,
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8343854171281714,
+     "lambdas": {
+      "H3": 0.3401516104121599,
+      "H2": 0.02931915142295704,
+      "H10": 0.630529238164883
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.1462008712474614e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.020728125269815e-06,
+      "Inpatients": 1.3435651744847746e-06
+     },
+     "vrsDual": -0.08503719782122954,
+     "efficient": false,
+     "rtsClassification": "IRS"
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 0.9999999999999993
+     },
+     "inputDuals": {
+      "Doctors": 9.516722638275014e-05,
+      "Nurses": 1.187688097230734e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.595271465661834e-06
+     },
+     "vrsDual": 0.04226158788452702,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.8452999336358391,
+     "lambdas": {
+      "H3": 0.4493902131478068,
+      "H6": 0.5258273751997411,
+      "H10": 0.024782411652452097
+     },
+     "inputDuals": {
+      "Doctors": 0.00012380477988308206,
+      "Nurses": 1.545085099528124e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.978072430325566e-06
+     },
+     "vrsDual": 0.05497887018909503,
+     "efficient": false,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 1.0000000000000007
+     },
+     "inputDuals": {
+      "Doctors": 0.0001996601122292936,
+      "Nurses": -3.3665547824291837e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.170817971694942e-06
+     },
+     "vrsDual": 0.17832932030331755,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H9": 0.9999999999999988
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.216635210901007e-05
+     },
+     "outputDuals": {
+      "Outpatients": 5.037700321611993e-06,
+      "Inpatients": -5.229573224479429e-07
+     },
+     "vrsDual": 0.04777784610114544,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.9565481131397377e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.446605833174978e-06,
+      "Inpatients": -4.615965484335509e-07
+     },
+     "vrsDual": 0.04217187121244137,
+     "efficient": true,
+     "rtsClassification": "CRS"
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H11": 1.0000000000000124
+     },
+     "inputDuals": {
+      "Doctors": 0.0002819160690563349,
+      "Nurses": -3.4674872288943225e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.1372677796136486e-06,
+      "Inpatients": 1.392420067865265e-06
+     },
+     "vrsDual": 0.8452540608696705,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H12": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.00021823652106111335,
+      "Nurses": -2.6842469540340922e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.202736651172174e-06,
+      "Inpatients": 1.07789851243238e-06
+     },
+     "vrsDual": 0.6543270352571241,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H13": 0.9999999999999967
+     },
+     "inputDuals": {
+      "Doctors": 8.91581770377882e-05,
+      "Nurses": -3.078166300495226e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.926175517859912e-06
+     },
+     "vrsDual": 1.8925289375755898,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H14": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.2207461255044456e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.051117961845104e-06
+     },
+     "vrsDual": 0.044131368807509126,
+     "efficient": true,
+     "rtsClassification": "DRS"
+    }
+   ]
+  },
+  {
+   "model": "input orientation, NIRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "NIRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "NIRS",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0006374731184646667,
+      "Nurses": -4.373303814784164e-05
+     },
+     "outputDuals": {
+      "Outpatients": 1.3230679293315412e-05,
+      "Inpatients": -2.9007623403696155e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 0.9999999999999998
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.8996997231213206e-05
+     },
+     "outputDuals": {
+      "Outpatients": 7.141767195015488e-06,
+      "Inpatients": 2.269945584779506e-07
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 0.9999999999999969
+     },
+     "inputDuals": {
+      "Doctors": 6.00768906730527e-05,
+      "Nurses": 2.7438191294006972e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.9356692170258745e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 0.7018277632869054,
+     "lambdas": {
+      "H8": 0.08152795880663816,
+      "H6": 0.38894406848106877
+     },
+     "inputDuals": {
+      "Doctors": 0.00028204339888615273,
+      "Nurses": 1.2848974158486984e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 6.989829028722155e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8269644075952906,
+     "lambdas": {
+      "H10": 0.6891398217190781
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.4512207079125405e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.835357337095997e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 0.9999999999999984
+     },
+     "inputDuals": {
+      "Doctors": 9.936661741752939e-05,
+      "Nurses": 1.2400965464122306e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.798044442544287e-06
+     },
+     "vrsDual": -0.044126441364275,
+     "efficient": true
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.8440892014124843,
+     "lambdas": {
+      "H3": 0.4492650397525487,
+      "H6": 0.42087618481156575
+     },
+     "inputDuals": {
+      "Doctors": 0.00013275597452918014,
+      "Nurses": 1.0233611426971245e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.046026383699496e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 0.9999999999999999
+     },
+     "inputDuals": {
+      "Doctors": 0.00020864531446559254,
+      "Nurses": 9.505197655527915e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.170817971694943e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H9": 0.9999999999999998
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.327855114297686e-05
+     },
+     "outputDuals": {
+      "Outpatients": 5.290467461805253e-06,
+      "Inpatients": -5.4919676076293e-07
+     },
+     "vrsDual": -0.05017510452316266,
+     "efficient": true
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.042692268409764e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.642383846884524e-06,
+      "Inpatients": -4.819200173394989e-07
+     },
+     "vrsDual": -0.04402864140753959,
+     "efficient": true
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H11": 0.9999999999999959
+     },
+     "inputDuals": {
+      "Doctors": 0.0018217994645979407,
+      "Nurses": -0.00022407613720796987
+     },
+     "outputDuals": {
+      "Outpatients": 2.6735873024294737e-05,
+      "Inpatients": 8.998104090425076e-06
+     },
+     "vrsDual": -5.462205119048728,
+     "efficient": true
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H12": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0006313381239503216,
+      "Nurses": -7.765278826565815e-05
+     },
+     "outputDuals": {
+      "Outpatients": 9.265221691706449e-06,
+      "Inpatients": 3.118260964475929e-06
+     },
+     "vrsDual": -1.8929077538471486,
+     "efficient": true
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 0.794119251948646,
+     "lambdas": {
+      "H10": 0.7895316146655297,
+      "H12": 0.04758328985325577,
+      "H14": 0.16288509548122862
+     },
+     "inputDuals": {
+      "Doctors": 3.8808745863111736e-05,
+      "Nurses": 7.009375994107746e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.1226785160411e-06
+     },
+     "vrsDual": -0.6147772721587876,
+     "efficient": false
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H14": 1.0000000000000009
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.2771065873157774e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.145815748013657e-06
+     },
+     "vrsDual": -0.04616886397082999,
+     "efficient": true
+    }
+   ]
+  },
+  {
+   "model": "output orientation, NIRS",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "NIRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "NIRS",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0006374731184646665,
+      "Nurses": -4.3733038147841605e-05
+     },
+     "outputDuals": {
+      "Outpatients": 1.3230679293315407e-05,
+      "Inpatients": -2.900762340369611e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 1.0000000000000036
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.899699723121317e-05
+     },
+     "outputDuals": {
+      "Outpatients": 7.1417671950155275e-06,
+      "Inpatients": 2.2699455847790802e-07
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 1.0000000000000024
+     },
+     "inputDuals": {
+      "Doctors": 6.007689067305277e-05,
+      "Nurses": 2.7438191294006962e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.935669217025874e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 0.7018277632869059,
+     "lambdas": {
+      "H8": 0.11616519475492712,
+      "H6": 0.554187350268827
+     },
+     "inputDuals": {
+      "Doctors": 0.0004018698228255411,
+      "Nurses": 1.8307873855392572e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 9.959464977541407e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8269644075952904,
+     "lambdas": {
+      "H10": 0.8333367378204467
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.9641187521484573e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.637874740279015e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 1.0000000000000002
+     },
+     "inputDuals": {
+      "Doctors": 9.51672263827503e-05,
+      "Nurses": 1.1876880972307314e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.595271465661834e-06
+     },
+     "vrsDual": 0.042261587884527024,
+     "efficient": true
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.8452999336358391,
+     "lambdas": {
+      "H3": 0.4493902131478068,
+      "H6": 0.5258273751997411,
+      "H10": 0.024782411652452097
+     },
+     "inputDuals": {
+      "Doctors": 0.00012380477988308206,
+      "Nurses": 1.545085099528124e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.978072430325566e-06
+     },
+     "vrsDual": 0.05497887018909503,
+     "efficient": false
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 0.9999999999999929
+     },
+     "inputDuals": {
+      "Doctors": 0.00020864531446559251,
+      "Nurses": 9.505197655533438e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.170817971694942e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H9": 1.0000000000000009
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.2166352109009946e-05
+     },
+     "outputDuals": {
+      "Outpatients": 5.0377003216120786e-06,
+      "Inpatients": -5.229573224480173e-07
+     },
+     "vrsDual": 0.04777784610115059,
+     "efficient": true
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.9565481131397377e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.446605833174978e-06,
+      "Inpatients": -4.615965484335509e-07
+     },
+     "vrsDual": 0.04217187121244137,
+     "efficient": true
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H11": 0.999999999999996
+     },
+     "inputDuals": {
+      "Doctors": 0.00028191606905633205,
+      "Nurses": -3.46748722889424e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.137267779613552e-06,
+      "Inpatients": 1.3924200678653353e-06
+     },
+     "vrsDual": 0.8452540608696524,
+     "efficient": true
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H12": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.00021823652106111335,
+      "Nurses": -2.6842469540340922e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.202736651172174e-06,
+      "Inpatients": 1.07789851243238e-06
+     },
+     "vrsDual": 0.6543270352571241,
+     "efficient": true
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H13": 0.9999999999999967
+     },
+     "inputDuals": {
+      "Doctors": 8.91581770377882e-05,
+      "Nurses": -3.078166300495226e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.926175517859912e-06
+     },
+     "vrsDual": 1.8925289375755898,
+     "efficient": true
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H14": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.2207461255044447e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.051117961845104e-06
+     },
+     "vrsDual": 0.04413136880750964,
+     "efficient": true
+    }
+   ]
+  },
+  {
+   "model": "input orientation, NDRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "NDRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "NDRS",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.00032409236092000243,
+      "Nurses": 1.1978159367317755e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 6.449114426588751e-06
+     },
+     "vrsDual": 0.34718839216855374,
+     "efficient": true
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 1.0000000000000016
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.89969972312132e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.5544522595165065e-06,
+      "Inpatients": 1.581760681676251e-06
+     },
+     "vrsDual": 0.3105067072339479,
+     "efficient": true
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.706723997331159e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.641303100284403e-06
+     },
+     "vrsDual": 0.04959274278578588,
+     "efficient": true
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H4": 0.999999999999873
+     },
+     "inputDuals": {
+      "Doctors": 0.0019629540084040776,
+      "Nurses": -0.00023410273513268438
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": -8.447097560185266e-06
+     },
+     "vrsDual": 1.8481477247254998,
+     "efficient": true
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8453578639752403,
+     "lambdas": {
+      "H3": 0.5782615405642597,
+      "H2": 0.0754687158667389,
+      "H10": 0.3462697435690021
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.4512207079125418e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.132569230279306e-06,
+      "Inpatients": 1.0467782932185705e-06
+     },
+     "vrsDual": 0.06625290271425248,
+     "efficient": false
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 0.9999999999999964
+     },
+     "inputDuals": {
+      "Doctors": 0.00012089705745906438,
+      "Nurses": 9.319456341517222e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.595271465661834e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.862006022665986,
+     "lambdas": {
+      "H3": 0.7542045189878274,
+      "H8": 0.1663728681007138,
+      "H1": 0.07942261291145891
+     },
+     "inputDuals": {
+      "Doctors": 0.00019591362409001196,
+      "Nurses": 7.24078964686908e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.898485530166664e-06
+     },
+     "vrsDual": 0.20987516015076685,
+     "efficient": false
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.00020326891542811444,
+      "Nurses": 7.512634535748059e-07
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.044848484682672e-06
+     },
+     "vrsDual": 0.2177546170017641,
+     "efficient": true
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 0.9945627292279897,
+     "lambdas": {
+      "H2": 0.49483644968453244,
+      "H10": 0.6135294585418352
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.3278551142976746e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.263148567945025e-06,
+      "Inpatients": 1.3550029012172944e-07
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.042692268409764e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.7409117798341742e-06,
+      "Inpatients": 1.18901469983663e-07
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 0.9125152925013802,
+     "lambdas": {
+      "H8": 0.40641890237250444,
+      "H6": 0.6823997850032129
+     },
+     "inputDuals": {
+      "Doctors": 0.00016213408171059592,
+      "Nurses": 7.386298116990076e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.018138752268307e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 0.9689538956108026,
+     "lambdas": {
+      "H3": 0.992736472342182,
+      "H6": 0.7093890967768564
+     },
+     "inputDuals": {
+      "Doctors": 7.926118713538756e-05,
+      "Nurses": 6.10991854235306e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.0127008815003984e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 0.7859191805917228,
+     "lambdas": {
+      "H10": 1.0922598976594635
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.469788497435219e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.2997374652640223e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 0.9742264656114927,
+     "lambdas": {
+      "H10": 1.5582449333124497
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.2771065873157774e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 1.998253402520604e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    }
+   ]
+  },
+  {
+   "model": "output orientation, NDRS",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "NDRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "NDRS",
+   "dmus": [
+    {
+     "name": "H1",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H1": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 7.681862423823258e-05
+     },
+     "outputDuals": {
+      "Outpatients": 7.00177326160865e-06,
+      "Inpatients": 3.115847066892707e-06
+     },
+     "vrsDual": -0.6116547365181195,
+     "efficient": true
+    },
+    {
+     "name": "H2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H2": 1.0000000000000004
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 4.359170053577323e-05
+     },
+     "outputDuals": {
+      "Outpatients": 5.570857791512484e-06,
+      "Inpatients": 1.861555988737994e-06
+     },
+     "vrsDual": -0.1178219768388333,
+     "efficient": true
+    },
+    {
+     "name": "H3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H3": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.900142774789118e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.935669217025874e-06
+     },
+     "vrsDual": -0.05218051778260824,
+     "efficient": true
+    },
+    {
+     "name": "H4",
+     "status": 1,
+     "efficiency": 0.7815466051974059,
+     "lambdas": {
+      "H3": 0.13568920685312058,
+      "H8": 0.19662309212297494,
+      "H1": 0.6676877010239046
+     },
+     "inputDuals": {
+      "Doctors": 0.0005005007361574765,
+      "Nurses": 1.849805272835167e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 9.959464977541407e-06
+     },
+     "vrsDual": -0.5361682866341442,
+     "efficient": false
+    },
+    {
+     "name": "H5",
+     "status": 1,
+     "efficiency": 0.8343854171281716,
+     "lambdas": {
+      "H3": 0.34015161041216074,
+      "H2": 0.029319151422956508,
+      "H10": 0.6305292381648827
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 3.146200871247461e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.0207281252698085e-06,
+      "Inpatients": 1.3435651744847803e-06
+     },
+     "vrsDual": -0.08503719782122968,
+     "efficient": false
+    },
+    {
+     "name": "H6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H6": 1.0000000000000027
+     },
+     "inputDuals": {
+      "Doctors": 7.840821172122855e-05,
+      "Nurses": 1.540060310384632e-05
+     },
+     "outputDuals": {
+      "Outpatients": 2.556653368596653e-06,
+      "Inpatients": 2.4502743587303148e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H7",
+     "status": 1,
+     "efficiency": 0.8440892014124846,
+     "lambdas": {
+      "H3": 0.5322482967448904,
+      "H6": 0.4986157672758731
+     },
+     "inputDuals": {
+      "Doctors": 0.00015727718623461783,
+      "Nurses": 1.2123850666311496e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.978072430325566e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H8",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H8": 0.999999999999999
+     },
+     "inputDuals": {
+      "Doctors": 0.00020864531446559243,
+      "Nurses": 9.50519765552954e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 5.170817971694942e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H9",
+     "status": 1,
+     "efficiency": 0.9945627292279933,
+     "lambdas": {
+      "H2": 0.49754171872966246,
+      "H10": 0.6168836218285223
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.3405814896207005e-05
+     },
+     "outputDuals": {
+      "Outpatients": 4.286455185440329e-06,
+      "Inpatients": 1.3624106970801977e-07
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H10",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "H10": 1.0
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 2.042692268409764e-05
+     },
+     "outputDuals": {
+      "Outpatients": 3.7409117798341734e-06,
+      "Inpatients": 1.1890146998366375e-07
+     },
+     "vrsDual": 0.0,
+     "efficient": true
+    },
+    {
+     "name": "H11",
+     "status": 1,
+     "efficiency": 0.9125152925013799,
+     "lambdas": {
+      "H8": 0.4453831138089007,
+      "H6": 0.7478228481329054
+     },
+     "inputDuals": {
+      "Doctors": 0.00017767820774395476,
+      "Nurses": 8.094437624978254e-08
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 4.403365932919124e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H12",
+     "status": 1,
+     "efficiency": 0.9689538956108027,
+     "lambdas": {
+      "H3": 1.024544590655051,
+      "H6": 0.7321185249270015
+     },
+     "inputDuals": {
+      "Doctors": 8.180078277658747e-05,
+      "Nurses": 6.305685513036246e-06
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 3.109230372205968e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H13",
+     "status": 1,
+     "efficiency": 0.7859191805917227,
+     "lambdas": {
+      "H10": 1.389786538657951
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.870152216324085e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.926175517859912e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    },
+    {
+     "name": "H14",
+     "status": 1,
+     "efficiency": 0.9742264656114924,
+     "lambdas": {
+      "H10": 1.5994689000102127
+     },
+     "inputDuals": {
+      "Doctors": 0.0,
+      "Nurses": 1.3108929313618845e-05
+     },
+     "outputDuals": {
+      "Outpatients": 0.0,
+      "Inpatients": 2.051117961845104e-06
+     },
+     "vrsDual": 0.0,
+     "efficient": false
+    }
+   ]
+  }
+ ]
+}

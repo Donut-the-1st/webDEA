@@ -11,7 +11,7 @@ import type { XlsxCell } from './io-reference.ts';
 
 const ENV = 'env_rts_lbnl';
 const MULTI = 'multi_rts_lbnl';
-const options = { multiplier: false, outputFile: '', dmus: 92 };
+const options = { otherSolution: false, outputFile: '', dmus: 92 };
 
 const copy = (sheets: Sheet[]): Sheet[] => sheets.map((s) => ({ sheet: s.sheet, data: s.data.map((r) => [...r]) }));
 const sheetOf = (sheets: Sheet[], name: string) => sheets.find((s) => s.sheet === name)!.data;
@@ -23,7 +23,7 @@ describe('xlsx', () => {
     const want = (await pydeaXlsx(ENV)) as Sheet[];
     expect(compareXlsx(copy(want), want, options)).toEqual([]);
     const multi = (await pydeaXlsx(MULTI)) as Sheet[];
-    expect(compareXlsx(copy(multi), multi, { ...options, multiplier: true })).toEqual([]);
+    expect(compareXlsx(copy(multi), multi, { ...options, otherSolution: true })).toEqual([]);
   });
 
   test('categories in another order are the same file', async () => {
@@ -58,7 +58,7 @@ describe('xlsx', () => {
     const gotMulti = copy(multi);
     const multiRow = sheetOf(gotMulti, 'EfficiencyScores').find((r) => typeof r[1] === 'number' && (r[1] as number) < 1)!;
     multiRow[1] = (multiRow[1] as number) + 2e-9;
-    expect(compareXlsx(gotMulti, multi, { ...options, multiplier: true })).toHaveLength(1);
+    expect(compareXlsx(gotMulti, multi, { ...options, otherSolution: true })).toHaveLength(1);
   });
 
   test('changed text, a missing row and a changed peer are reported', async () => {
@@ -86,7 +86,7 @@ describe('xlsx', () => {
     const weights = sheetOf(got, 'InputOutputWeights');
     const row = weights.find((r) => typeof r[2] === 'number')!;
     row[2] = (row[2] as number) + 0.1;
-    const multiplier = { ...options, multiplier: true };
+    const multiplier = { ...options, otherSolution: true };
     expect(compareXlsx(got, want, multiplier)).toEqual([]);
     row[2] = 'text';
     expect(compareXlsx(got, want, multiplier)).toHaveLength(1);
@@ -109,7 +109,15 @@ describe('xlsx', () => {
 describe('csv', () => {
   test("pyDEA's files match themselves", () => {
     expect(compareCsv(pydeaCsvFiles(ENV), pydeaCsvFiles(ENV), options)).toEqual([]);
-    expect(compareCsv(pydeaCsvFiles(MULTI), pydeaCsvFiles(MULTI), { ...options, multiplier: true })).toEqual([]);
+    expect(compareCsv(pydeaCsvFiles(MULTI), pydeaCsvFiles(MULTI), { ...options, otherSolution: true })).toEqual([]);
+  });
+
+  test("pyDEA's Windows line ends are accepted, a changed line still reported", () => {
+    const want = new Map([...pydeaCsvFiles(ENV)].map(([name, text]) => [name, text.replace(/\r?\n/g, '\r\n')]));
+    expect(compareCsv(pydeaCsvFiles(ENV), want, options)).toEqual([]);
+    const got = new Map(pydeaCsvFiles(ENV));
+    got.set('EfficiencyScores', got.get('EfficiencyScores')!.replace('59.000000,0.897367', '59.000000,0.8'));
+    expect(compareCsv(got, want, options)).toHaveLength(1);
   });
 
   test('one unit in the sixth decimal is accepted, more is reported', () => {

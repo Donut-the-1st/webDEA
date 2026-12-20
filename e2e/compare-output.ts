@@ -16,11 +16,15 @@
  *   of some results). Each DMU's peers on the Peers sheet are compared as a
  *   set, because pyDEA lists them in hash order. In csv files a number may
  *   differ by one unit in the sixth decimal for the same reason.
- * - Radial multiplier: weights and lambdas can be another optimal solution,
- *   judged by the validity checks (tests/validity.test.ts). Scores and onion
- *   ranks are compared within SCORE_TOLERANCE; the other sheets must have
- *   pyDEA's layout, with numbers where pyDEA has numbers, and the Peers and
- *   PeerCount sheets the same DMUs and efficient DMUs.
+ * - Radial multiplier (and envelopment where options.otherSolution says so):
+ *   weights and lambdas can be another optimal solution, judged by the
+ *   validity checks (tests/validity.test.ts). Scores and onion ranks are
+ *   compared within SCORE_TOLERANCE; the other sheets must have pyDEA's
+ *   layout, with numbers where pyDEA has numbers, the data values on the
+ *   Targets sheet, and the Peers and PeerCount sheets the same DMUs and
+ *   efficient DMUs.
+ * - csv files: pyDEA writes the platform's line ends (\r\n on Windows),
+ *   webDEA writes \n (docs/differences.md); lines are compared without them.
  */
 import type { XlsxCell } from '../tests/io-reference.ts';
 
@@ -216,8 +220,14 @@ function parameterRows(rows: XlsxCell[][], outputFile: string): XlsxCell[][] {
 }
 
 export interface CompareOptions {
-  /** A radial multiplier case: weights and lambdas are judged by validity checks, not compared. */
-  multiplier: boolean;
+  /**
+   * Weights and lambdas may be another optimal solution, judged by validity
+   * checks rather than compared: always for the radial multiplier form
+   * (pyDEA's DMU rows follow hash order), and for envelopment when the
+   * categories are in another order than pyDEA's and the LPs are degenerate.
+   * Then the sheets that depend on them are compared by layout.
+   */
+  otherSolution: boolean;
   /** The case's OUTPUT_FILE, which the page writes where pyDEA's run wrote the reference set's file name. */
   outputFile: string;
   /** The number of DMUs, for the rounding bound of the targets. */
@@ -240,8 +250,8 @@ export function compareXlsx(got: Sheet[], want: Sheet[], options: CompareOptions
     }
     gotRows = inCategoryNameOrder(label, gotRows);
     wantRows = inCategoryNameOrder(label, wantRows);
-    if (label === 'Peers' || (options.multiplier && label === 'PeerCount')) {
-      if (options.multiplier) {
+    if (label === 'Peers' || (options.otherSolution && label === 'PeerCount')) {
+      if (options.otherSolution) {
         const firsts = (rows: XlsxCell[][]) => rows.filter((r) => r.length && r[0] !== null).map((r) => r[0]);
         if (JSON.stringify(firsts(gotRows)) !== JSON.stringify(firsts(wantRows))) out.push(`${label}: the DMUs in column A differ from pyDEA's`);
         const efficient = (rows: XlsxCell[][]) => JSON.stringify(rows.filter((r) => r[0] === 'Efficient Peers'));
@@ -251,7 +261,7 @@ export function compareXlsx(got: Sheet[], want: Sheet[], options: CompareOptions
       }
       return;
     }
-    const layoutOnly = options.multiplier && !SCORE_SHEETS.has(label) && label !== 'Parameters';
+    const layoutOnly = options.otherSolution && !SCORE_SHEETS.has(label) && label !== 'Parameters';
     if (gotRows.length !== wantRows.length) {
       out.push(`${label}: ${gotRows.length} rows, pyDEA has ${wantRows.length}`);
       return;
@@ -309,8 +319,8 @@ export function compareCsv(got: Map<string, string>, want: Map<string, string>, 
   if (names(got) !== names(want)) return [`csv files ${names(got)} vs ${names(want)}`];
   for (const [name, wantText] of want) {
     const label = `${name}.csv`;
-    let g = got.get(name)!.split('\n');
-    let w = wantText.split('\n');
+    let g = got.get(name)!.split(/\r?\n/);
+    let w = wantText.split(/\r?\n/);
     if (name === 'Parameters') {
       // the first three lines hold an empty line, the run date and the calculation time
       const fix = (lines: string[]) =>
@@ -323,8 +333,8 @@ export function compareCsv(got: Map<string, string>, want: Map<string, string>, 
       g = fix(g);
       w = fix(w);
     }
-    if (name === 'Peers' || (options.multiplier && name === 'PeerCount')) {
-      if (options.multiplier) {
+    if (name === 'Peers' || (options.otherSolution && name === 'PeerCount')) {
+      if (options.otherSolution) {
         const firsts = (lines: string[]) => lines.filter((l) => l !== '' && !l.startsWith(',')).map((l) => l.split(',')[0]).join('\n');
         if (firsts(g) !== firsts(w)) out.push(`${label}: the DMUs in the first column differ from pyDEA's`);
         const efficient = (lines: string[]) => lines.filter((l) => l === 'Efficient Peers' || l.startsWith('Efficient Peers,')).join('\n');
@@ -353,7 +363,7 @@ export function compareCsv(got: Map<string, string>, want: Map<string, string>, 
       g = order(g);
       w = order(w);
     }
-    const layoutOnly = options.multiplier && !SCORE_SHEETS.has(name) && name !== 'Parameters';
+    const layoutOnly = options.otherSolution && !SCORE_SHEETS.has(name) && name !== 'Parameters';
     if (g.length !== w.length) {
       out.push(`${label}: ${g.length} lines, pyDEA has ${w.length}`);
       continue;

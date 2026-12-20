@@ -85,7 +85,7 @@ for (const name of solvedCases) {
     const gotCsv = csvFiles(csv.bytes);
 
     // against pyDEA's files
-    const options = { multiplier, outputFile: reference.parameters.OUTPUT_FILE, dmus: referenceData(reference).dmus.length };
+    const options = { otherSolution: multiplier, outputFile: reference.parameters.OUTPUT_FILE, dmus: referenceData(reference).dmus.length };
     const differences = [
       ...compareXlsx(gotXlsx, (await pydeaXlsx(name)) as Sheet[], options),
       ...compareCsv(gotCsv, pydeaCsvFiles(name), options),

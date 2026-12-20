@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is in review: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is done: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. Phase 5 (the page) is in review: every function of pyDEA's GUI, the worker, a safe csv style, and browser tests in Chromium, Firefox and WebKit. The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).
@@ -36,12 +36,16 @@ pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `3fee3af
 npm ci              # install exact locked versions (Node >= 22)
 npm run dev         # Vite dev server
 npm run build       # typecheck + production build into dist/
-npm test            # Vitest (core and I/O, in Node); ~50 s, mostly the 1000-DMU Book1 data
+npm test            # Vitest (core, I/O and the page's model, in Node); ~30 s, mostly the 1000-DMU Book1 data
+npm run e2e         # Playwright: the production build under /webDEA/ in Chromium, Firefox and WebKit
+npx playwright test --project=webkit   # one browser
 npx vitest run tests/lp.test.ts -t "statuses"   # one file / one test
 npm run typecheck   # tsc --noEmit
 node scripts/bench.ts env_book1 3               # timing on Book1
 ```
 
+- Browser tests need Playwright's browsers once: `npx playwright install chromium firefox webkit`. On the user's Windows machine Playwright's Firefox can't start from `%LOCALAPPDATA%\ms-playwright` (spawn UNKNOWN); install and run it from the project with `PLAYWRIGHT_BROWSERS_PATH=0` set for both commands. WebKit is Safari's engine, not Safari: check Safari itself on a Mac before calling Safari verified. Playwright reuses a server already on port 4173, so stop any `vite preview` there first or the tests run an old build.
+- In Git Bash, set `MSYS_NO_PATHCONV=1` with `BASE_PATH=/webDEA/`, or Git Bash turns the path into `C:/Program Files/Git/webDEA/`.
 - Production build as GitHub Pages serves it: `BASE_PATH=/webDEA/ npm run build && npx vite preview`, then open `http://localhost:4173/webDEA/`. The deploy workflow sets `BASE_PATH=/<repo>/`.
 - Node runs `.ts` files directly (type stripping), so code must use erasable TypeScript only (`erasableSyntaxOnly`: no enums, namespaces or parameter properties).
 - `tests/io-output.test.ts` compares webDEA's xlsx and csv files with pyDEA's for every reference case. The cases' data files from pyDEA's tests are copied in `tests/reference/data/pydea-tests/` (pyDEA 3fee3af), so the tests don't need pyDEA.
@@ -63,8 +67,12 @@ node scripts/bench.ts env_book1 3               # timing on Book1
   - `params-file.ts`: pyDEA's parameters text file, and DATA_FILE as a file name to ask for.
   - `solution-sheets.ts`: `solutionSheets`, pyDEA's FileWriter. A sheet is the sequence of pyDEA's write calls, because the csv writer depends on their order.
   - `output-files.ts`: xlsx (write-excel-file, numbers rounded to 16 significant digits as openpyxl writes them), csv (pyDEA's '%.6f' text writer) in one zip file (fflate), and output file names.
-- `src/worker/`: the Web Worker that runs the core. It reports progress. Cancel terminates the worker (see "Browser and deployment").
-- `src/ui/`: the page. It talks to the worker by messages only (`src/ui/solver-client.ts`) and never calls the core or solver directly. It only imports their types.
+  - `data-file.ts`: saving the edited data table (pyDEA's save_data_to_file): xlsx keeping the loaded workbook's other sheets as values, or csv.
+- `src/worker/`: the Web Worker. It answers requests by id (`protocol.ts`): sheet names, reading a data file, a run (runDea and its solution sheets, with progress), and writing solution and data files, so no long work runs on the page. Cancel terminates the worker (see "Browser and deployment").
+- `src/ui/`: the page, pyDEA's GUI. It talks to the worker by messages only (`solver-client.ts`) and calls no solver; it uses the pure helpers of `core` and `io` (parameters, names, formatting).
+  - `grid.ts` and `settings.ts` have no DOM and are tested in Node (`tests/ui-model.test.ts`): the data table with pyDEA's rules (zero and invalid cells, usable columns, automatic names), and each option as a change to the parameters (input/output exclusivity, SBM and multiplier rules, loading a parameters file, the weights editor's check).
+  - `main.ts` is the controller. The parameters are the single source of truth for the options, as in pyDEA. `data-table.ts` draws the paged table, `solution-view.ts` the sheet tabs, `dom.ts` has the helpers (tabs, dialogs, messages, downloads).
+- `e2e/`: Playwright browser tests of the page (`npm run e2e`).
 - `tests/`: Vitest tests. `tests/reference/` holds the reference results generated from pyDEA. `tests/fixtures.ts` loads them.
 - `docs/decisions/`: decision records. `docs/research/`: scripts and raw results behind them. `docs/differences.md`: intentional differences from pyDEA.
 
@@ -115,7 +123,9 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 - The site must work under the GitHub Pages base path (`/<repo>/`), including loading the `.wasm` file from the worker.
 - Large runs must stay responsive: progress updates from the worker, and a working Cancel button. HiGHS solves synchronously, so a busy worker can't read a cancel message, and `SharedArrayBuffer` needs COOP/COEP headers that GitHub Pages can't send. Cancel therefore terminates the worker and starts a new one (`src/ui/solver-client.ts`).
 - The worker loads `highs.wasm` through `import wasmUrl from 'highs/runtime?url'` (`src/solver/browser.ts`), which Vite emits as a hashed asset under the base path.
-- Supported browsers: current Chrome, Edge, Firefox and Safari, unless the decision record says otherwise.
+- Supported browsers: current Chrome, Edge, Firefox and Safari, unless the decision record says otherwise. The user requires at least Firefox and Chrome. `e2e/` runs in Chromium, Firefox and WebKit.
+- Accessibility: follow the Web Accessibility Standard 1.2 and Web Usability Standard 1.4 where possible (the user's answer in the project plan): labels on every control, keyboard use (ARIA tabs, dialogs), messages announced, and colour never the only cue.
+- csv output has two styles: pyDEA's text unchanged, and "safe for spreadsheets" (`safeCsvText`), which the page offers first. xlsx stores text as text, so it is safe as it is.
 
 ## Licensing
 

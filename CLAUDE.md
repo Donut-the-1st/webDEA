@@ -121,6 +121,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 
 ### Git and GitHub
 - Work locally on the user's machine, in Windows or WSL, rather than in a cloud environment whenever possible. Use a cloud environment only when local work can't be done (for example, the machine is unreachable or can't reach GitHub), and say so in the pull request.
+- From a Claude project or cloud session, do local work through a Remote Control session on the user's machine, which uses the user's own git and GitHub login. Don't use the desktop app's sandboxed shell for git: it has no GitHub login and can't delete files in the folder.
 - Do each piece of work in its own git worktree, on a branch with a descriptive name based on the work (e.g. `check-highs-js`), never a random or generated name.
 - Every change reaches `main` through a pull request, so the user can review it by hand. Never push to `main` directly.
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.

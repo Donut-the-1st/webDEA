@@ -40,8 +40,9 @@ export function checkRadialResult(data: DeaData, result: ModelResult, options: C
   const outCols = spec.outputs.map((c) => columnOf(data, c));
   const inCols = spec.inputs.map((c) => columnOf(data, c));
   const index = new Map(data.dmus.map((d, i) => [d, i]));
-  // the largest value of each category, for measuring a weight's sign
-  const largest = data.categories.map((_, c) => data.values.reduce((m, row) => Math.max(m, Math.abs(row[c]!)), 0));
+  // the largest value of each category (at least 1, so the check is never
+  // looser than measuring the weight on its own), for measuring a weight's sign
+  const largest = data.categories.map((_, c) => data.values.reduce((m, row) => Math.max(m, Math.abs(row[c]!)), 1));
   const issues: CheckIssue[] = [];
   const report = (dmu: string, check: string, value: number, size: number) => {
     const violation = value / (1 + size);

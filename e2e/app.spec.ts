@@ -117,7 +117,11 @@ test('In and Out are exclusive, and retyping keeps a category\'s marks and restr
   const asInput = page.getByRole('checkbox', { name: 'Use I1 as an input' });
   const asOutput = page.getByRole('checkbox', { name: 'Use I1 as an output' });
   await asOutput.check();
-  await asInput.check();
+  // by keyboard: the boxes are redrawn, and the focus stays on the box
+  await asInput.focus();
+  await page.keyboard.press('Space');
+  await expect(asInput).toBeChecked();
+  await expect(asInput).toBeFocused();
   await expect(asOutput).not.toBeChecked();
   await expect(page.locator('#output-categories')).toContainText('None.');
   await page.getByRole('checkbox', { name: 'I1 is non-discretionary' }).check();

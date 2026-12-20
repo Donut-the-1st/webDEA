@@ -175,7 +175,16 @@ function onHeaderNamed(column: number): void {
   const old = state.names[column] ?? null;
   // an invalid name (empty, a number, a duplicate) is a step in retyping: keep the last valid one
   if (!valid) return;
-  if (old !== null && old !== name) {
+  // the name now belongs to this column: no other column may rename or clear it as its old name
+  state.names.forEach((n, d) => {
+    if (d !== column && n === name) {
+      state.names[d] = null;
+      state.parked[d] = null;
+    }
+  });
+  // an old name that another column's header now has is that column's category
+  const oldTaken = state.grid.categories.some((h, d) => d !== column && pyStrip(h) === old && headerProblem(state.grid, d) === null);
+  if (old !== null && old !== name && !oldTaken) {
     state.params = renameCategory(state.params, old, name);
     for (const { name: kind } of RESTRICTION_KINDS) {
       state.weightTexts[kind] = state.weightTexts[kind]
@@ -214,12 +223,11 @@ function syncRoles(): void {
     const name = pyStrip(header);
     const wanted = state.roles[c] ?? null;
     const parked = state.parked[c];
-    if (roleOf(p, name) !== wanted) {
-      state.params = setRole(p, name, wanted);
-      if (wanted && parked) {
-        state.params = setFlag(state.params, 'NON_DISCRETIONARY_CATEGORIES', name, parked.nonDiscretionary);
-        state.params = setFlag(state.params, 'WEAKLY_DISPOSAL_CATEGORIES', name, parked.weaklyDisposable);
-      }
+    if (roleOf(p, name) !== wanted) state.params = setRole(p, name, wanted);
+    // a usable column's name is unique, so the marks go to this column's category
+    if (wanted && parked) {
+      state.params = setFlag(state.params, 'NON_DISCRETIONARY_CATEGORIES', name, parked.nonDiscretionary);
+      state.params = setFlag(state.params, 'WEAKLY_DISPOSAL_CATEGORIES', name, parked.weaklyDisposable);
     }
     if (!wanted && parked?.categorical && !state.params.CATEGORICAL_CATEGORY) state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
     state.parked[c] = null;
@@ -615,6 +623,8 @@ async function loadParameters(files: File[]): Promise<void> {
   for (const warning of normalized.warnings) showMessage('warning', warning);
   state.params = normalized.params;
   state.paramsFile = paramsFile.name;
+  // marks kept aside belong to the parameters before this file
+  state.parked = state.grid.categories.map(() => null);
   rolesFromParams();
   syncRoles();
   $('params-file-name').textContent = `Parameters loaded from file: ${paramsFile.name}`;

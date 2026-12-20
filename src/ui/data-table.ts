@@ -192,7 +192,10 @@ export class DataTable {
       else this.selectedColumns.delete(c);
     } else if (kind === 'role') {
       const role = input.dataset.role as Role;
-      this.events.role(Number(input.dataset.column), input.checked ? role : null);
+      const column = Number(input.dataset.column);
+      this.events.role(column, input.checked ? role : null);
+      // the boxes are redrawn: keep the keyboard focus on this one
+      if (!input.isConnected) this.wrap.querySelector<HTMLInputElement>(`input[data-kind="role"][data-column="${column}"][data-role="${role}"]`)?.focus();
     }
   }
 

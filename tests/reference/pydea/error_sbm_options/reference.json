@@ -1,5 +1,5 @@
 {
- "format": 2,
+ "format": 3,
  "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "error_sbm_options",
@@ -34,5 +34,6 @@
  "errors": [
   "SBM cannot be combined with the multiplier form (SBM is solved in the envelopment form; its weights are reported from the duals), two phase (SBM already maximises the slacks), super efficiency, weight restrictions"
  ],
+ "warnings": [],
  "crash": null
 }

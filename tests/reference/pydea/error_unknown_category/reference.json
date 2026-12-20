@@ -1,5 +1,5 @@
 {
- "format": 2,
+ "format": 3,
  "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "error_unknown_category",
@@ -34,5 +34,6 @@
  "errors": [
   "'Beds is not present in categories list'"
  ],
+ "warnings": [],
  "crash": null
 }

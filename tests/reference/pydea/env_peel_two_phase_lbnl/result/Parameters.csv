@@ -1,6 +1,6 @@
 
-Run date and time:,Mon Dec 21 01:26:58 2026
-Calculation time:,0.601673 seconds
+Run date and time:,Mon Dec 21 01:44:10 2026
+Calculation time:,0.584823 seconds
 Parameter name,Value
 DATA_FILE,LBNL_dishwashers.csv
 INPUT_CATEGORIES,Price; Energy

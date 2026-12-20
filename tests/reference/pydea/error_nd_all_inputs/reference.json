@@ -1,5 +1,5 @@
 {
- "format": 2,
+ "format": 3,
  "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "error_nd_all_inputs",
@@ -34,5 +34,6 @@
  "errors": [
   "Too many non-discretionary categories. At least one input must be discretionary"
  ],
+ "warnings": [],
  "crash": null
 }

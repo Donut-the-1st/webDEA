@@ -1,6 +1,6 @@
 
-Run date and time:,Mon Dec 21 01:26:50 2026
-Calculation time:,0.054893 seconds
+Run date and time:,Mon Dec 21 01:44:00 2026
+Calculation time:,0.059711 seconds
 Parameter name,Value
 DATA_FILE,DEA_example_data.xlsx
 INPUT_CATEGORIES,I1; I2; ND1

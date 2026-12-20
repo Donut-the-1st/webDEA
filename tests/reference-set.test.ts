@@ -94,7 +94,10 @@ describe.each(cases)('%s', (name) => {
   }
 
   test('pyDEA solved it without errors', () => {
-    expect(reference.errors).toEqual([]);
+    // a peel the onion that stops early is reported after the run, which still writes its files
+    const peelStopped = (e: string) => e.split('\n').every((line) => line.startsWith('Peel the onion stopped early because'));
+    if (name.includes('_peel_') && name.includes('_negative_')) expect(reference.errors.length === 1 && peelStopped(reference.errors[0]!)).toBe(true);
+    else expect(reference.errors).toEqual([]);
     expect(reference.warnings).toEqual([]);
     expect(reference.leftOutDmus).toEqual([]);
     expect(reference.crash).toBeNull();

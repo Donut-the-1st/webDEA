@@ -1,0 +1,11 @@
+
+"input orientation, CRS"
+DMU,Efficiency
+A,4.000000
+B,Infeasible
+C,Infeasible
+"input orientation, VRS"
+DMU,Efficiency
+A,Unbounded
+B,No valid score: weight restrictions are inconsistent with the data
+C,0.000000

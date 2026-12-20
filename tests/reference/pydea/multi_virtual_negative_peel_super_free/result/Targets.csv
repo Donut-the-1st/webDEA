@@ -1,0 +1,15 @@
+
+"input orientation, CRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
+DMU,Category,Original,Target,Radial,Non-radial
+A,x,1.000000,4.000000,3.000000,0.000000
+4.000000,y,10.000000,10.000000,0.000000,0.000000
+B,Infeasible
+C,Infeasible
+"input orientation, VRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
+DMU,Category,Original,Target,Radial,Non-radial
+A,Unbounded
+B,No valid score: weight restrictions are inconsistent with the data
+C,x,2.000000,1.000000,-2.000000,1.000000
+0.000000,y,5.000000,10.000000,0.000000,5.000000

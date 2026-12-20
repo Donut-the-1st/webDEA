@@ -1,0 +1,107 @@
+/**
+ * Saving the edited data table (pyDEA's save_data_to_file), category name
+ * validation and renaming (pyDEA's validate_category_name and
+ * Parameters.change_category_name).
+ */
+import { describe, expect, test } from 'vitest';
+import { categoryNameProblem, DeaError, makeParameters, renameCategory } from '../src/core/index.ts';
+import { dataFileBytes, dataToCsv, readDataFile, xlsxSheetNames } from '../src/io/index.ts';
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import readXlsxFile from 'read-excel-file/universal-single-thread';
+
+const table = {
+  header: ['DMU ', ' I1', 'O1'],
+  rows: [
+    ['A', '1.5', 2],
+    ['B, Ltd', '0.1', '1e3'],
+    ['=C', 0.30000000000000004, '7'],
+  ],
+};
+
+describe('saving the data table', () => {
+  test('csv reads back with the same names and numbers', async () => {
+    const text = dataToCsv(table);
+    expect(text).toBe('DMU,I1,O1\nA,1.5,2\n"B, Ltd",0.1,1000\n=C,0.30000000000000004,7\n');
+    const back = await readDataFile('d.csv', new TextEncoder().encode(text));
+    expect(back.dmuColumnName).toBe('DMU');
+    expect(back.categories).toEqual(['I1', 'O1']);
+    expect(back.rows.map((r) => [r.dmu, ...r.values])).toEqual([
+      ['A', 1.5, 2],
+      ['B, Ltd', 0.1, 1000],
+      ['=C', 0.30000000000000004, 7],
+    ]);
+  });
+
+  test('xlsx: the data on the sheet asked for, numbers as numbers', async () => {
+    const bytes = await dataFileBytes('d.xlsx', table, 'Data');
+    expect(await xlsxSheetNames(bytes)).toEqual(['Data']);
+    const back = await readDataFile('d.xlsx', bytes, 'Data');
+    expect(back.categories).toEqual(['I1', 'O1']);
+    expect(back.rows.map((r) => [r.dmu, ...r.values])).toEqual([
+      ['A', 1.5, 2],
+      ['B, Ltd', 0.1, 1000],
+      // 16 significant digits, as openpyxl writes numbers (pyDEA's xlsx has 0.3 too)
+      ['=C', 0.3, 7],
+    ]);
+  });
+
+  test('xlsx: the loaded workbook keeps its other sheets, and the data replaces its sheet', async () => {
+    const existing = new Uint8Array(
+      await writeXlsxFile([
+        { sheet: 'Notes', data: [[{ value: 'keep me', type: String }], [{ value: 42, type: Number }]] },
+        { sheet: 'Data', data: [[{ value: 'old', type: String }]] },
+      ]).toArrayBuffer(),
+    );
+    const bytes = await dataFileBytes('d.xlsx', table, 'Data', existing);
+    const sheets = await readXlsxFile(bytes);
+    expect(sheets.map((s) => s.sheet)).toEqual(['Notes', 'Data']);
+    expect(sheets[0]!.data).toEqual([['keep me'], [42]]);
+    expect(sheets[1]!.data[0]).toEqual(['DMU', 'I1', 'O1']);
+    const added = await readXlsxFile(await dataFileBytes('d.xlsx', table, 'New', existing));
+    expect(added.map((s) => s.sheet)).toEqual(['Notes', 'Data', 'New']);
+  });
+
+  test('other extensions and an empty sheet name are refused', async () => {
+    await expect(dataFileBytes('d.txt', table)).rejects.toThrow(new DeaError('File d.txt has unsupported output format'));
+    await expect(dataFileBytes('d.xlsx', table, '')).rejects.toThrow(new DeaError('Sheet name is not specified'));
+  });
+});
+
+describe('category names', () => {
+  test.each([
+    ['I1n', 0, ['I1n', 'I2', 'O2'], null],
+    ['I1n;', 0, ['I1n;', 'I2', 'O2'], 'A category name cannot contain ";"'],
+    ['1.2', 0, ['1.2', 'I2', 'O2'], 'A category name cannot be a number'],
+    [' nan ', 0, [' nan '], 'A category name cannot be a number'],
+    ['I1n', 0, ['I1n', 'I1n', 'O2'], 'Another category has this name'],
+    ['', 0, [''], 'A category needs a name'],
+  ] as const)('%j at %i in %j', (name, index, categories, problem) => {
+    expect(categoryNameProblem(name, index, categories)).toBe(problem);
+  });
+
+  test('renaming changes every parameter that names the category', () => {
+    const params = makeParameters({
+      INPUT_CATEGORIES: 'I1;I2',
+      OUTPUT_CATEGORIES: 'O1',
+      NON_DISCRETIONARY_CATEGORIES: 'I1',
+      WEAKLY_DISPOSAL_CATEGORIES: 'I2; I1',
+      ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; 0.5 >=  I1 ; I2 >= 1',
+      VIRTUAL_WEIGHT_RESTRICTIONS: '0.1 <= I1',
+      PRICE_RATIO_RESTRICTIONS: 'I1 / O1 <= 5; O1/I1 >= 0.2; I2/O1 <= 3',
+      CATEGORICAL_CATEGORY: 'I1',
+      DATA_FILE: 'I1.xlsx',
+    });
+    const renamed = renameCategory(params, 'I1', 'Labour');
+    expect(renamed).toEqual({
+      ...params,
+      INPUT_CATEGORIES: 'Labour; I2',
+      NON_DISCRETIONARY_CATEGORIES: 'Labour',
+      WEAKLY_DISPOSAL_CATEGORIES: 'I2; Labour',
+      ABS_WEIGHT_RESTRICTIONS: 'Labour <= 7; 0.5 >=  Labour; I2 >= 1',
+      VIRTUAL_WEIGHT_RESTRICTIONS: '0.1 <= Labour',
+      PRICE_RATIO_RESTRICTIONS: 'Labour/O1 <= 5; O1/Labour >= 0.2; I2/O1 <= 3',
+      CATEGORICAL_CATEGORY: 'Labour',
+    });
+    expect(renameCategory(params, 'X', 'Y')).toEqual(params);
+  });
+});

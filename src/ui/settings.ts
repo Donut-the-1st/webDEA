@@ -176,12 +176,13 @@ export function normalizeLoaded(params: Parameters, usable: readonly string[]): 
     warnings.push(WARNING('MODEL_TYPE'));
     p.MODEL_TYPE = 'radial';
   }
-  // pyDEA's set_radio_btns: an empty value (files written before the
-  // parameter existed) is 'leave out'; any other value it can't show is
-  // reset with the warning. webDEA has no control for it yet (missing values
-  // are a later phase), so a bad value must not stay to stop every run
+  // pyDEA's set_radio_btns resets a value it can't show, with the warning.
+  // webDEA has no control for it yet (missing values are a later phase), so a
+  // bad value must not stay to stop every run. A valid or empty value is kept
+  // as the file has it (pyDEA's radio buttons write 'leave out' for an empty
+  // one; the files mean the same, see docs/differences.md)
   try {
-    p.MISSING_VALUES = parseMissingValues(p.MISSING_VALUES);
+    parseMissingValues(p.MISSING_VALUES);
   } catch (error) {
     if (!(error instanceof DeaError)) throw error;
     warnings.push(WARNING('MISSING_VALUES'));

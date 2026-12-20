@@ -167,6 +167,15 @@ describe('options', () => {
     expect(normalizeLoaded(makeParameters({ RETURN_TO_SCALE: 'XRS', DEA_FORM: 'env', ORIENTATION: 'input', MULTIPLIER_MODEL_TOLERANCE: '0' }), []).warnings).toEqual([
       'Parameter <RETURN_TO_SCALE> does not have valid values. It will be set to default',
     ]);
+    // pyDEA's set_radio_btns: empty is 'leave out' with no warning; a value
+    // it can't show is reset with the warning, so it doesn't stop every run
+    const missing = (value: string) => normalizeLoaded(makeParameters({ RETURN_TO_SCALE: 'VRS', DEA_FORM: 'env', ORIENTATION: 'input', MULTIPLIER_MODEL_TOLERANCE: '0', MISSING_VALUES: value }), []);
+    expect([missing('').params.MISSING_VALUES, missing('').warnings]).toEqual(['leave out', []]);
+    expect([missing(' dummy values ').params.MISSING_VALUES, missing(' dummy values ').warnings]).toEqual(['dummy values', []]);
+    expect([missing('leave-out').params.MISSING_VALUES, missing('leave-out').warnings]).toEqual([
+      'leave out',
+      ['Parameter <MISSING_VALUES> does not have valid values. It will be set to default'],
+    ]);
   });
 
   test('loading with and without data', () => {

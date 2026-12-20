@@ -5,7 +5,7 @@
  * source of truth: the page shows them and every control changes them, as
  * in pyDEA. No DOM, so it is tested in Node.
  */
-import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { createBounds } from '../core/restrictions.ts';
 
@@ -175,6 +175,17 @@ export function normalizeLoaded(params: Parameters, usable: readonly string[]): 
   else if (measure !== 'radial' && measure !== 'SBM') {
     warnings.push(WARNING('MODEL_TYPE'));
     p.MODEL_TYPE = 'radial';
+  }
+  // pyDEA's set_radio_btns: an empty value (files written before the
+  // parameter existed) is 'leave out'; any other value it can't show is
+  // reset with the warning. webDEA has no control for it yet (missing values
+  // are a later phase), so a bad value must not stay to stop every run
+  try {
+    p.MISSING_VALUES = parseMissingValues(p.MISSING_VALUES);
+  } catch (error) {
+    if (!(error instanceof DeaError)) throw error;
+    warnings.push(WARNING('MISSING_VALUES'));
+    p.MISSING_VALUES = 'leave out';
   }
   if (p.CATEGORICAL_CATEGORY && !categoricalChoices(p, usable).includes(p.CATEGORICAL_CATEGORY)) {
     warnings.push(`Category: <${p.CATEGORICAL_CATEGORY}> cannot be chosen as a categorical variable`);

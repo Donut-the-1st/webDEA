@@ -227,7 +227,10 @@ export class ReusableLp {
     }
     this.certified = true;
     if (!reused && status === 'optimal' && !this.isCertifiedOptimal(this.model!)) {
-      return this.solveStrictly();
+      const strict = this.solveStrictly();
+      // as in pyDEA's solve_lp, a strict path that ends 'unknown' gets the primal simplex retry
+      if (strict !== 'unknown') return strict;
+      status = 'unknown';
     }
     if (status === 'unknown') {
       const options = { ...this.extraOptions, ...PRIMAL_SIMPLEX_OPTIONS };
@@ -253,9 +256,10 @@ export class ReusableLp {
    * to this LP's options) until one passes. If none does, the last optimal
    * solution is kept and `certified` is false. Each solve uses a model of its
    * own, as PuLP builds a new model for another solver; the next solve
-   * rebuilds the default one.
+   * rebuilds the default one. Returns 'unknown', and keeps nothing, if the
+   * last solve ends with that status.
    */
-  private solveStrictly(): LpSolution {
+  private solveStrictly(): LpSolution | 'unknown' {
     this.counts.strictSolves++;
     let optimalOptions: HighsOptions = this.extraOptions;
     let status: LpStatus = 'optimal';
@@ -284,6 +288,7 @@ export class ReusableLp {
       }
       this.counts.uncertified++;
       this.certified = false;
+      if (status === 'unknown') return status;
       if (own) {
         // solved with this LP's own options, as a fresh build: PuLP can
         // update this model at the next solve

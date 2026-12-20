@@ -442,7 +442,9 @@ async function saveData(fileName: string, sheet: string, existing?: Uint8Array):
     // a name with no extension keeps the format of the file it replaces, else xlsx (dataFileBytes)
     const isXlsx = detectFileFormat(fileName, fileExtension(fileName) ? undefined : existing, 'xlsx') === 'xlsx';
     download(fileName, bytes, isXlsx ? MIME.xlsx : MIME.csv);
-    state.dataFile = { name: fileName, bytes: isXlsx ? bytes : undefined, sheet: isXlsx ? sheet : '' };
+    // the saved bytes stay with the file: an xlsx keeps its other sheets, and a
+    // name with no extension keeps its format at the next save
+    state.dataFile = { name: fileName, bytes, sheet: isXlsx ? sheet : '' };
     state.params = { ...state.params, DATA_FILE: fileName };
     state.dataModified = false;
     renderFileName();

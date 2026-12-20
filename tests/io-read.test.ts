@@ -56,23 +56,27 @@ test('an xlsx number cell keeps its type as a DMU name', async () => {
 });
 
 describe('reading errors', () => {
-  test.each([
-    // pyDEA: ValueError: could not convert string to float: ''
-    ['error_empty_cell', 'DMU <B> (row 3) has no value for category <I1>. Every value must be a number'],
-    // pyDEA: ValueError: could not convert string to float: 'abc'
-    ['error_text_cell', 'DMU <B> (row 3) has <abc> for category <I1>, which is not a number'],
-  ])('%s: a clear message instead of pyDEA\'s crash', async (name, message) => {
-    const reference = loadReference(name);
-    expect(reference.crash?.type).toBe('ValueError');
-    const table = await readCase(name);
-    expect(() => tableToData(table)).toThrow(new DeaError(message));
+  test('a text cell: pyDEA\'s message, with the row', async () => {
+    expect(loadReference('error_text_cell').errors).toEqual(['DMU <B> has <abc> for category <I1>, which is not a number']);
+    const table = await readCase('error_text_cell');
+    expect(() => tableToData(table)).toThrow(new DeaError('DMU <B> (row 3) has <abc> for category <I1>, which is not a number'));
   });
 
-  test('the text nan is read as a number, and the run stops with a clear message', async () => {
+  test('an empty cell stops webDEA; pyDEA leaves the DMU out (missing values, a later phase)', async () => {
+    const reference = loadReference('error_empty_cell');
+    expect(reference.errors).toEqual([]);
+    expect(reference.leftOutDmus).toEqual([['B', ['I1']]]);
+    const table = await readCase('error_empty_cell');
+    expect(() => tableToData(table)).toThrow(new DeaError('DMU <B> (row 3) has no value for category <I1>. Every value must be a number'));
+  });
+
+  test('the text nan is read as a number, and the run stops with pyDEA\'s message', async () => {
     const { data } = tableToData(await readCase('error_nan_cell'));
     expect(data.values[1]![0]).toBeNaN();
-    const params = makeParameters(loadReference('error_nan_cell').parameters);
-    expect(() => runDea(highs, data, params)).toThrow(new DeaError('DMU <B> has the value nan for category <I1>. Values must be finite numbers'));
+    const reference = loadReference('error_nan_cell');
+    const message = 'Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers';
+    expect(reference.errors).toEqual([message]);
+    expect(() => runDea(highs, data, makeParameters(reference.parameters))).toThrow(new DeaError(message));
   });
 
   test('duplicate DMU names', async () => {
@@ -96,7 +100,7 @@ describe('reading errors', () => {
   });
 
   test('a category that appears twice', () => {
-    expect(() => tableToData(readCsvData(',a,b,a\nA,1,2,3\n'))).toThrow(new DeaError('Category <a> appears more than once in the data'));
+    expect(() => tableToData(readCsvData(',a,b,a\nA,1,2,3\n'))).toThrow(new DeaError('Some of the input data is not correct: Category <a> appears more than once in the data'));
   });
 
   test('a date cell in an xlsx file', async () => {
@@ -172,10 +176,11 @@ describe('reading errors', () => {
   });
 
   test('a row with too few values is left for the run to reject', async () => {
+    // pyDEA b3d7870 leaves B out because of a missing value (missing values, a later phase)
     const { data } = tableToData(readCsvData(',a,b\nA,1,2\nB,1\n'));
     expect(data.values).toEqual([[1, 2], [1]]);
     expect(() => runDea(highs, data, makeParameters({ INPUT_CATEGORIES: 'a', OUTPUT_CATEGORIES: 'b', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' }))).toThrow(
-      new DeaError('Some of the input data is not correct'),
+      new DeaError('Some of the input data is not correct: DMU <B> has 1 values, but there are 2 categories'),
     );
   });
 });

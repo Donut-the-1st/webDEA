@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Efficiency,Categorical: Category
 L1,0.377084,1.000000
 L2,0.879256,1.000000
@@ -24,7 +24,7 @@ L20,0.848572,3.000000
 L21,0.787230,3.000000
 L22,0.680606,3.000000
 L23,1.000000,3.000000
-output orientation, CRS
+"output orientation, CRS"
 DMU,Efficiency,Categorical: Category
 L1,0.377084,1.000000
 L2,0.879256,1.000000
@@ -49,7 +49,7 @@ L20,0.848572,3.000000
 L21,0.787230,3.000000
 L22,0.680606,3.000000
 L23,1.000000,3.000000
-input orientation, VRS
+"input orientation, VRS"
 DMU,Efficiency,Categorical: Category
 L1,1.000000,1.000000
 L2,1.000000,1.000000
@@ -74,7 +74,7 @@ L20,0.908629,3.000000
 L21,0.844542,3.000000
 L22,0.704190,3.000000
 L23,1.000000,3.000000
-output orientation, VRS
+"output orientation, VRS"
 DMU,Efficiency,Categorical: Category
 L1,1.000000,1.000000
 L2,1.000000,1.000000

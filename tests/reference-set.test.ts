@@ -8,13 +8,20 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 const ROOT = path.join(import.meta.dirname, 'reference');
-const PYDEA_COMMIT = '3fee3af605e1f493a1b1a3ff612bd5611e06528d';
+const PYDEA_COMMIT = 'b3d7870559676c14dca496a970160a7af7456cca';
 const PARAMETER_NAMES = [
   'DATA_FILE', 'INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'DEA_FORM', 'RETURN_TO_SCALE', 'ORIENTATION',
   'NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES', 'USE_SUPER_EFFICIENCY',
   'ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS', 'MAXIMIZE_SLACKS',
   'MULTIPLIER_MODEL_TOLERANCE', 'OUTPUT_FILE', 'CATEGORICAL_CATEGORY', 'PEEL_THE_ONION', 'MODEL_TYPE',
+  'MISSING_VALUES',
 ];
+
+/**
+ * Error cases that pyDEA b3d7870 solves by leaving out the DMUs with missing
+ * values. webDEA still stops on them: missing values are a later phase.
+ */
+const LEAVES_OUT_DMUS = new Set(['error_empty_cell']);
 
 interface ReferenceDmu {
   name: string | number;
@@ -38,6 +45,8 @@ interface Reference {
   case: string;
   parameters: Record<string, string>;
   errors: string[];
+  warnings: string[];
+  leftOutDmus?: [string | number, (string | number)[]][];
   crash: { type: string; message: string } | null;
   data?: { dmus: (string | number)[]; categories: (string | number)[]; values: number[][] };
   models?: ReferenceModel[];
@@ -58,12 +67,22 @@ describe.each(cases)('%s', (name) => {
   const reference: Reference = JSON.parse(fs.readFileSync(path.join(dir, 'reference.json'), 'utf8'));
 
   test('comes from the agreed pyDEA commit and hash seed', () => {
-    expect(reference.format).toBe(2);
+    expect(reference.format).toBe(3);
     expect(reference.source).toBe(`pyDEA ${PYDEA_COMMIT}`);
     expect(reference.pythonHashSeed).toBe('0');
     expect(reference.case).toBe(name);
     expect(Object.keys(reference.parameters)).toEqual(PARAMETER_NAMES);
   });
+
+  if (LEAVES_OUT_DMUS.has(name)) {
+    test('pyDEA left out the DMUs with missing values and solved the rest', () => {
+      expect(reference.errors).toEqual([]);
+      expect(reference.warnings).toHaveLength(1);
+      expect(reference.leftOutDmus?.length).toBeGreaterThan(0);
+      expect(fs.existsSync(path.join(dir, 'result.xlsx'))).toBe(true);
+    });
+    return;
+  }
 
   if (name.startsWith('error_')) {
     test('pyDEA rejected it and solved nothing', () => {
@@ -76,6 +95,8 @@ describe.each(cases)('%s', (name) => {
 
   test('pyDEA solved it without errors', () => {
     expect(reference.errors).toEqual([]);
+    expect(reference.warnings).toEqual([]);
+    expect(reference.leftOutDmus).toEqual([]);
     expect(reference.crash).toBeNull();
     expect(reference.models?.length).toBeGreaterThan(0);
     expect(fs.existsSync(path.join(dir, 'result.xlsx'))).toBe(true);

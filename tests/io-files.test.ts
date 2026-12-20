@@ -7,7 +7,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 import { DeaError, makeParameters } from '../src/core/index.ts';
 import { formatFixed, roundSignificant } from '../src/core/pyformat.ts';
-import { formatCalculationTime, formatCsvValue, formatRunDate, outputFileName, safeCsvText, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
+import { formatCalculationTime, formatCsvValue, formatData, pyDeaCsvField, formatRunDate, outputFileName, safeCsvText, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
 
 describe('Python number formatting', () => {
   test.each([
@@ -42,17 +42,17 @@ describe('Python number formatting', () => {
     expect(roundSignificant(x)).toBe(value);
   });
 
-  test('csv values: every number Python\'s float() reads gets 6 decimals', () => {
-    expect(formatCsvValue(3)).toBe('3.000000');
-    expect(formatCsvValue('1')).toBe('1.000000');
-    expect(formatCsvValue('0.05')).toBe('0.050000');
-    expect(formatCsvValue(' 1_0 ')).toBe('10.000000');
-    expect(formatCsvValue('NaN')).toBe('nan');
-    expect(formatCsvValue('Infinity')).toBe('inf');
-    expect(formatCsvValue('input orientation, CRS')).toBe('input orientation, CRS');
-    expect(formatCsvValue('')).toBe('');
+  test('pyDEA format_data: every number Python\'s float() reads gets 6 decimals', () => {
+    expect(formatData(3)).toBe('3.000000');
+    expect(formatData('1')).toBe('1.000000');
+    expect(formatData('0.05')).toBe('0.050000');
+    expect(formatData(' 1_0 ')).toBe('10.000000');
+    expect(formatData('NaN')).toBe('nan');
+    expect(formatData('Infinity')).toBe('inf');
+    expect(formatData('input orientation, CRS')).toBe('input orientation, CRS');
+    expect(formatData('')).toBe('');
     // Python: '%.6f' % float('１２') is '12.000000'
-    expect(formatCsvValue('１２')).toBe('12.000000');
+    expect(formatData('１２')).toBe('12.000000');
   });
 
   test('run date and calculation time', () => {
@@ -111,18 +111,42 @@ describe('safe csv', () => {
     expect(safeCsvText(text)).toBe(safe);
   });
 
+  // the cases of pyDEA's tests/test_solution_text_writer.py, and where the safe style differs
+  test.each([
+    ['=1+1', "'=1+1"],
+    ['+A1', "'+A1"],
+    ['@SUM(A1)', "'@SUM(A1)"],
+    ['-', '-'],
+    ['=', '='],
+    ['\t=1', "'\t=1"],
+    ['\r=1', '"\'\r=1"'],
+    ['  =1', '  =1'],
+    ['\uFF1D1+1', '\uFF1D1+1'],
+    ['=HYPERLINK("http://x","y")', '"\'=HYPERLINK(""http://x"",""y"")"'],
+    ['input orientation, CRS', '"input orientation, CRS"'],
+    ['say "hi"', '"say ""hi"""'],
+    ['a\nb', '"a\nb"'],
+    ['Hospital A', 'Hospital A'],
+    ['-1', '-1.000000'],
+    [' -1e3 ', '-1000.000000'],
+    ['', ''],
+  ])('pyDEA writes text %j as %j', (text, field) => {
+    expect(pyDeaCsvField(text)).toBe(field);
+    expect(formatCsvValue(text)).toBe(field);
+  });
+
   test('numbers, and text Python reads as a number, are written as in pyDEA', () => {
     for (const value of [-1.5, 0, Infinity, -Infinity, Number.NaN, '-1', '+2', '-inf', ' 1_0 ']) {
       expect(formatCsvValue(value, true)).toBe(formatCsvValue(value));
     }
   });
 
-  test('the safe style changes only text cells', () => {
+  test('both styles change only text cells', () => {
     const sheet = {
       name: 'S',
       writes: [[0, 0, 'input orientation, CRS'], [1, 0, '=cmd'], [1, 1, -0.25], [2, 0, 'DMU 1'], [2, 1, '1']] as const,
     };
-    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] })).toBe('\ninput orientation, CRS\n=cmd,-0.250000\nDMU 1,1.000000');
+    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] })).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1.000000');
     expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe')).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1.000000');
     const zip = unzipSync(sheetsToCsvZip([{ name: 'S', writes: [...sheet.writes] }], 'r', 'safe'));
     expect(strFromU8(zip['r/S.csv']!)).toBe(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe'));

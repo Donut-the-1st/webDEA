@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -70,7 +70,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.194781,-0.010219,0.000000
 0.991520,Price,1499.000000,1486.287920,-12.712080,0.000000
 ,Capacity,16.000000,16.000000,0.000000,0.000000
-output orientation, CRS
+"output orientation, CRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -141,7 +141,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.205000,0.000000,0.000000
 0.991520,Price,1499.000000,1499.000000,0.000000,0.000000
 ,Capacity,16.000000,16.136846,0.136846,0.000000
-input orientation, VRS
+"input orientation, VRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -212,7 +212,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.205000,0.000000,0.000000
 1.000000,Price,1499.000000,849.000000,0.000000,-650.000000
 ,Capacity,16.000000,16.000000,0.000000,0.000000
-output orientation, VRS
+"output orientation, VRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -283,7 +283,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.205000,0.000000,0.000000
 1.000000,Price,1499.000000,849.000000,0.000000,-650.000000
 ,Capacity,16.000000,16.000000,0.000000,0.000000
-input orientation, NIRS
+"input orientation, NIRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -354,7 +354,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.205000,0.000000,0.000000
 1.000000,Price,1499.000000,849.000000,0.000000,-650.000000
 ,Capacity,16.000000,16.000000,0.000000,0.000000
-output orientation, NIRS
+"output orientation, NIRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -425,7 +425,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.205000,0.000000,0.000000
 1.000000,Price,1499.000000,849.000000,0.000000,-650.000000
 ,Capacity,16.000000,16.000000,0.000000,0.000000
-input orientation, NDRS
+"input orientation, NDRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000
@@ -496,7 +496,7 @@ DMU,Category,Original,Target,Radial,Non-radial
 97.000000,Energy,1.205000,1.194781,-0.010219,0.000000
 0.991520,Price,1499.000000,1486.287920,-12.712080,0.000000
 ,Capacity,16.000000,16.000000,0.000000,0.000000
-output orientation, NDRS
+"output orientation, NDRS"
 DMU,Category,Original,Target,Radial,Non-radial
 734.000000,Energy,1.288000,1.288000,0.000000,0.000000
 1.000000,Price,280.000000,280.000000,0.000000,0.000000

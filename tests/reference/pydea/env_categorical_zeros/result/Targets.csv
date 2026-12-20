@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Category,Original,Target,Radial,Non-radial,Categorical: category
 B,rein,1.000000,1.000000,0.000000,0.000000,1.000000
 1.000000,aus,3.000000,3.000000,0.000000,0.000000
@@ -13,7 +13,7 @@ F,rein,4.000000,0.000000,-4.000000,0.000000,0.000000
 0.000000,aus,0.000000,0.000000,0.000000,0.000000
 G,rein,3.000000,1.333333,-1.666667,0.000000,1.000000
 0.444444,aus,4.000000,4.000000,0.000000,0.000000
-input orientation, VRS
+"input orientation, VRS"
 DMU,Category,Original,Target,Radial,Non-radial,Categorical: category
 B,rein,1.000000,1.000000,0.000000,0.000000,1.000000
 1.000000,aus,3.000000,3.000000,0.000000,0.000000

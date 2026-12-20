@@ -1,6 +1,6 @@
 
-Run date and time:,Sat Dec 19 06:00:15 2026
-Calculation time:,0.063051 seconds
+Run date and time:,Mon Dec 21 01:28:12 2026
+Calculation time:,0.265173 seconds
 Parameter name,Value
 DATA_FILE,LBNL_dishwashers.csv
 INPUT_CATEGORIES,Price; Energy
@@ -20,3 +20,4 @@ OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,
 PEEL_THE_ONION,
 MODEL_TYPE,
+MISSING_VALUES,

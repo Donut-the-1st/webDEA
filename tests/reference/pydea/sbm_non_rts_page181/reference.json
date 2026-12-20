@@ -1,6 +1,6 @@
 {
  "format": 2,
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "sbm_non_rts_page181",
  "parameters": {
@@ -21,7 +21,8 @@
   "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
-  "MODEL_TYPE": "SBM"
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": ""
  },
  "overrides": {
   "DATA_FILE": "dataFromDEAbook_page181.xlsx",
@@ -392,12 +393,12 @@
       "H10": 1.5582449333124524
      },
      "inputDuals": {
-      "Doctors": 2.2927366104181956e-05,
-      "Nurses": 6.385532936578888e-06
+      "Doctors": 2.292736610418195e-05,
+      "Nurses": 6.385532936578887e-06
      },
      "outputDuals": {
-      "Outpatients": 1.0948597208777676e-06,
-      "Inpatients": 7.253342629949811e-07
+      "Outpatients": 1.0948597208777672e-06,
+      "Inpatients": 7.253342629949813e-07
      },
      "efficient": false
     }
@@ -661,14 +662,14 @@
       "H14": 1.0000000000000013
      },
      "inputDuals": {
-      "Doctors": 2.2927366104180574e-05,
-      "Nurses": 6.3855329365789014e-06
+      "Doctors": 2.29273661041817e-05,
+      "Nurses": 6.385532936578956e-06
      },
      "outputDuals": {
-      "Outpatients": 1.5480355428961081e-06,
-      "Inpatients": 2.2311289983496506e-06
+      "Outpatients": 1.548035542896181e-06,
+      "Inpatients": 2.2311289983496345e-06
      },
-     "vrsDual": -0.5877624007264346,
+     "vrsDual": -0.5877624007264362,
      "efficient": true
     }
    ]
@@ -927,14 +928,14 @@
       "H14": 1.0000000000000009
      },
      "inputDuals": {
-      "Doctors": 2.2927366104181943e-05,
-      "Nurses": 6.385532936578888e-06
+      "Doctors": 2.2927366104181953e-05,
+      "Nurses": 6.385532936578887e-06
      },
      "outputDuals": {
-      "Outpatients": 1.5480355428960658e-06,
-      "Inpatients": 2.231128998349778e-06
+      "Outpatients": 1.5480355428960652e-06,
+      "Inpatients": 2.231128998349777e-06
      },
-     "vrsDual": -0.5877624007264521,
+     "vrsDual": -0.5877624007264519,
      "efficient": true
     }
    ]

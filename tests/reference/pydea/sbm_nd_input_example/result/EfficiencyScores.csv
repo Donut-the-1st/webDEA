@@ -1,5 +1,5 @@
 
-SBM input orientation, CRS
+"SBM input orientation, CRS"
 DMU,Efficiency
 A,1.000000
 B,0.626919
@@ -12,7 +12,7 @@ H,0.814148
 I,1.000000
 J,0.515986
 K,1.000000
-SBM input orientation, VRS
+"SBM input orientation, VRS"
 DMU,Efficiency
 A,1.000000
 B,0.793860

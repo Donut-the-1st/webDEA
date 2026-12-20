@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DeaData, Parameters } from '../src/core/index.ts';
-import type { LpStatus } from '../src/solver/index.ts';
+import type { DmuStatus } from '../src/core/models.ts';
 
 export const REFERENCE_ROOT = path.join(import.meta.dirname, 'reference');
 
@@ -39,7 +39,11 @@ export interface Reference {
   case: string;
   parameters: Parameters;
   errors: string[];
+  /** Warnings pyDEA showed before going on (DMUs left out because of missing values). */
+  warnings: string[];
   crash: { type: string; message: string } | null;
+  /** The DMUs pyDEA left out because of missing values, each with the categories it has no value for. */
+  leftOutDmus?: [Name, Name[]][];
   data?: { dmus: Name[]; categories: Name[]; values: Num[][] };
   pyDEACategoryOrder?: { inputs: Name[]; outputs: Name[] };
   models?: ReferenceModel[];
@@ -48,13 +52,14 @@ export interface Reference {
 export const num = (v: Num): number => (v === 'inf' ? Infinity : v === '-inf' ? -Infinity : v === 'nan' ? Number.NaN : v);
 
 /** pyDEA's LP status codes (pyDEA/core/utils/lp_utils.py) as webDEA's statuses. */
-export const STATUS: Record<number, LpStatus | 'notSolved'> = {
+export const STATUS: Record<number, DmuStatus> = {
   0: 'notSolved',
   1: 'optimal',
   [-1]: 'infeasible',
   [-2]: 'unbounded',
   [-3]: 'error',
   [-100]: 'infeasibleOrUnbounded',
+  [-101]: 'negativeScore',
 };
 
 export function referenceCases(): string[] {

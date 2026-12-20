@@ -5,7 +5,7 @@
  * Accepted forms: `Cat <= v`, `Cat >= v`, `v <= Cat`, `v >= Cat`, and the
  * same with `A/B` (price ratio) in place of `Cat`.
  */
-import { DeaError, pyFloat } from './params.ts';
+import { DeaError, pyFloat, pyStrip } from './params.ts';
 
 export type BoundKey = { kind: 'category'; category: string } | { kind: 'ratio'; numerator: string; denominator: string };
 
@@ -29,14 +29,22 @@ class BoundMap {
   }
 }
 
-/**
- * A bound's value (Python float()). pyDEA accepts inf and nan here and then
- * stops with PuLP's "Cannot multiply variables with NaN/inf values";
- * webDEA names the restriction (docs/differences.md).
- */
+/** pyDEA's MAX_RESTRICTION_BOUND: HiGHS treats 1e20 or more as infinite. */
+export const MAX_RESTRICTION_BOUND = 1e20;
+
+/** pyDEA's dea_utils.parse_restriction_bound. */
 function finiteBound(text: string, constraint: string): number {
-  const value = pyFloat(text);
+  let value: number;
+  try {
+    value = pyFloat(text);
+  } catch (error) {
+    if (!(error instanceof DeaError)) throw error;
+    throw new DeaError(`Weight restriction <${constraint}> needs a number as its bound, not <${pyStrip(text)}>`);
+  }
   if (!Number.isFinite(value)) throw new DeaError(`Weight restriction <${constraint}> needs a finite number as its bound`);
+  if (Math.abs(value) >= MAX_RESTRICTION_BOUND) {
+    throw new DeaError(`The bound of weight restriction <${constraint}> is too large for the solver: it must be less than 1e+20`);
+  }
   return value;
 }
 

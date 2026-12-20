@@ -1,5 +1,5 @@
 
-SBM non-oriented, CRS
+"SBM non-oriented, CRS"
 Efficient Peers,L4,L5,L6,L9,L15,L17,L19,L23
 DMU
 L1,-,-,0.222982,-,-,-,-,-
@@ -26,7 +26,7 @@ L21,-,-,-,-,-,-,-,0.467662
 L22,-,-,-,-,-,-,-,0.745842
 L23,-,-,-,-,-,-,-,1.000000
 Peer count,1.000000,2.000000,4.000000,9.000000,1.000000,1.000000,1.000000,5.000000
-SBM non-oriented, VRS
+"SBM non-oriented, VRS"
 Efficient Peers,L1,L2,L3,L4,L5,L6,L9,L13,L15,L17,L19,L23
 DMU
 L1,1.000000,-,-,-,-,-,-,-,-,-,-,-

@@ -6,7 +6,7 @@
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import type { Row } from 'write-excel-file/universal-single-thread';
 import { strToU8, zipSync } from 'fflate';
-import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
+import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import { formatFixed, roundSignificant } from '../core/pyformat.ts';
 import { baseName } from './params-file.ts';
@@ -19,14 +19,32 @@ import type { OutputSheet, OutputValue } from './solution-sheets.ts';
  * written with '%.6f' (also text such as a DMU named "1", which becomes
  * "1.000000", or "nan"); any other text as it is.
  */
-export function formatCsvValue(value: OutputValue, safe = false): string {
+export function formatData(value: OutputValue): string {
   if (typeof value === 'number') return formatFixed(value);
-  try {
-    return formatFixed(pyFloat(value));
-  } catch (error) {
-    if (error instanceof DeaError) return safe ? safeCsvText(value) : value;
-    throw error;
+  return isPyFloat(value) ? formatFixed(pyFloat(value)) : value;
+}
+
+/** The characters pyDEA's FORMULA_PREFIXES lists: text starting with one is a formula to a spreadsheet. */
+const PYDEA_FORMULA_PREFIXES = ['=', '+', '-', '@', '\t', '\r'];
+
+/**
+ * pyDEA's SolutionTextWriter.format_field for a csv file: format_data's
+ * text; text that is not a number, longer than one character and starting
+ * with a formula character gets a leading `'`; a field with a comma, a
+ * double quote or a line break is quoted, with quotes doubled (RFC 4180).
+ */
+export function pyDeaCsvField(value: OutputValue): string {
+  let text = formatData(value);
+  if (typeof value === 'string' && !isPyFloat(value) && text.length > 1 && PYDEA_FORMULA_PREFIXES.some((p) => text.startsWith(p))) {
+    text = `'${text}`;
   }
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** One csv field in the given style (see CsvStyle). */
+export function formatCsvValue(value: OutputValue, safe = false): string {
+  if (!safe) return pyDeaCsvField(value);
+  return typeof value === 'string' && !isPyFloat(value) ? safeCsvText(value) : formatData(value);
 }
 
 /**
@@ -41,7 +59,8 @@ const FORMULA_START = /^[\s\u3000]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/u;
  * (such as a DMU named `=HYPERLINK(...)`) gets a leading `'`, so it is shown
  * as text, and a value with a comma, quote or line break is quoted as RFC
  * 4180 says, so it stays in one cell. Numbers are never changed. pyDEA's
- * format does neither (docs/differences.md).
+ * format does the same, except that it misses a formula behind spaces or a
+ * full-width character (docs/differences.md).
  */
 export function safeCsvText(text: string): string {
   const neutral = FORMULA_START.test(text) ? `'${text}` : text;
@@ -49,16 +68,16 @@ export function safeCsvText(text: string): string {
 }
 
 /**
- * How csv files are written: `pydea` is pyDEA's text, unchanged; `safe`
- * neutralises formulas and quotes text for spreadsheets (safeCsvText).
+ * How csv files are written: `pydea` is pyDEA's text (pyDeaCsvField);
+ * `safe` also catches formulas pyDEA misses (safeCsvText).
  */
 export type CsvStyle = 'pydea' | 'safe';
 
 /**
  * pyDEA's SolutionTextWriter with ',' as the delimiter: each new row starts
  * with a newline (so the file starts with an empty line), skipped columns
- * get no padding, a new row that starts after column 0 gets one leading
- * delimiter, and nothing is quoted.
+ * get no padding, and a new row that starts after column 0 gets one leading
+ * delimiter.
  */
 export function sheetToCsv(sheet: OutputSheet, style: CsvStyle = 'pydea'): string {
   let text = '';

@@ -369,7 +369,7 @@ export function tableToData(table: DataTable): InputData {
   }
   const seenCategories = new Set<string>();
   for (const c of categories) {
-    if (seenCategories.has(c)) throw new DeaError(`Category <${c}> appears more than once in the data`);
+    if (seenCategories.has(c)) throw new DeaError(`Some of the input data is not correct: Category <${c}> appears more than once in the data`);
     seenCategories.add(c);
   }
   return {

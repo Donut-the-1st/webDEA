@@ -1,5 +1,5 @@
 
-SBM non-oriented, CRS
+"SBM non-oriented, CRS"
 DMU,Peer,Lambda
 A,A,1.000000
 B,A,0.070522
@@ -18,7 +18,7 @@ I,I,1.000000
 J,I,0.556818
 ,H,0.307955
 K,K,1.000000
-SBM non-oriented, VRS
+"SBM non-oriented, VRS"
 DMU,Peer,Lambda
 A,A,1.000000
 B,B,1.000000

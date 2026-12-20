@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Peer,Lambda,Classification
 H1,H2,0.488240,IRS
 ,H6,0.172188
@@ -21,7 +21,7 @@ H12,H3,0.992736,DRS
 ,H6,0.709389
 H13,H10,1.092260,DRS
 H14,H10,1.558245,DRS
-input orientation, VRS
+"input orientation, VRS"
 DMU,Peer,Lambda,Classification
 H1,H1,1.000000,IRS
 H2,H2,1.000000,CRS

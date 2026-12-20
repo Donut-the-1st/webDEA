@@ -1,6 +1,6 @@
 
-Run date and time:,Sat Dec 19 06:00:10 2026
-Calculation time:,0.007 seconds
+Run date and time:,Mon Dec 21 01:26:48 2026
+Calculation time:,0.032108 seconds
 Parameter name,Value
 DATA_FILE,with_zeros.xlsx
 INPUT_CATEGORIES,rein
@@ -20,3 +20,4 @@ OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,category
 PEEL_THE_ONION,
 MODEL_TYPE,
+MISSING_VALUES,

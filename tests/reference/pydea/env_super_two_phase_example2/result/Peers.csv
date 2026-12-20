@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Peer,Lambda,Classification
 A,C,0.434783,CRS
 ,K,0.260870
@@ -25,7 +25,7 @@ J,A,0.510187,DRS
 ,G,0.076112
 ,I,0.591056
 K,A,1.088235,CRS
-input orientation, CRS second phase
+"input orientation, CRS second phase"
 DMU,Peer,Lambda
 A,C,0.434783
 ,K,0.260870
@@ -54,7 +54,7 @@ J,A,0.510187
 ,G,0.076112
 ,I,0.591056
 K,A,1.088235
-output orientation, CRS
+"output orientation, CRS"
 DMU,Peer,Lambda,Classification
 A,C,0.263158,CRS
 ,K,0.157895
@@ -80,7 +80,7 @@ J,A,0.814042,DRS
 ,G,0.121442
 ,I,0.943074
 K,A,1.000000,CRS
-output orientation, CRS second phase
+"output orientation, CRS second phase"
 DMU,Peer,Lambda
 A,C,0.263158
 ,K,0.157895
@@ -109,7 +109,7 @@ J,A,0.814042
 ,G,0.121442
 ,I,0.943074
 K,A,1.000000
-input orientation, VRS
+"input orientation, VRS"
 DMU,Peer,Lambda,Classification
 A,C,0.163293,CRS
 ,E,0.321188
@@ -136,7 +136,7 @@ J,C,0.202055,DRS
 ,I,0.565494
 K,C,0.136364,CRS
 ,A,0.863636
-input orientation, VRS second phase
+"input orientation, VRS second phase"
 DMU,Peer,Lambda
 A,C,0.163293
 ,E,0.321187
@@ -166,7 +166,7 @@ J,C,0.202056
 ,I,0.565494
 K,C,0.136364
 ,A,0.863636
-output orientation, VRS
+"output orientation, VRS"
 DMU,Peer,Lambda,Classification
 A,Infeasible
 B,A,0.381579,IRS
@@ -190,7 +190,7 @@ H,I,0.500000,DRS
 I,A,1.000000,CRS
 J,I,1.000000,DRS
 K,A,1.000000,CRS
-output orientation, VRS second phase
+"output orientation, VRS second phase"
 DMU,Peer,Lambda
 A,Infeasible
 B,C,0.000000

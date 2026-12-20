@@ -1,6 +1,6 @@
 /**
  * Errors pyDEA reports that no reference case covers. pyDEA's messages were
- * checked by running its CLI (3fee3af) on the same data and parameters;
+ * checked by running its CLI (b3d7870) on the same data and parameters;
  * where webDEA's message is clearer, docs/differences.md lists it.
  */
 import { beforeAll, expect, test } from 'vitest';
@@ -33,13 +33,24 @@ function errorOf(parameters: Record<string, string>, values: number[][] = data.v
   return undefined;
 }
 
-test('a virtual weight restriction on a category with a zero value stops an envelopment run', () => {
-  const error = errorOf({ DEA_FORM: 'env', VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0.1' });
-  expect(error).toBeInstanceOf(DeaError);
-  // pyDEA: "float division by zero"
-  expect((error as Error).message).toBe(
-    'Virtual weight restriction on category <O1> cannot be used with the envelopment form: DMU <B> has the value 0 in this category',
-  );
+/** The status, score and warnings of each DMU of the first model. */
+function dmusOf(parameters: Record<string, string>, values: number[][] = data.values) {
+  const result = runDea(highs, { ...data, values }, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', ...parameters }));
+  return result.models[0]!.dmus.map((d) => [d.status, d.efficiency, d.warnings ?? []]);
+}
+
+const VIRTUAL_ZERO = 'Virtual weight restriction O1 >= 0.1 cannot be met: the value of O1 is 0 or close to 0 for this DMU';
+
+test.each([
+  ['envelopment', { DEA_FORM: 'env' }, 'unbounded'],
+  ['multiplier', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0' }, 'infeasible'],
+] as const)('a virtual weight restriction on a zero value cannot be met (%s form)', (_, parameters, status) => {
+  // pyDEA b3d7870 gives the same statuses, scores and warning
+  expect(dmusOf({ ...parameters, VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0.1' })).toEqual([
+    ['optimal', 0.8999999999999999, []],
+    [status, undefined, [VIRTUAL_ZERO]],
+    ['optimal', 1, []],
+  ]);
 });
 
 test('the multiplier form needs a tolerance', () => {
@@ -65,11 +76,27 @@ function messageOf(parameters: Record<string, string>, values?: number[][]): str
 // below about 1e-308, 1 / value is infinite
 const TINY = 1e-310;
 
-test('a virtual weight restriction on a value too close to 0 stops an envelopment run', () => {
-  // pyDEA: "Cannot multiply variables with NaN/inf values"
-  expect(messageOf({ DEA_FORM: 'env', VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0.1' }, [[2, 3], [1, TINY], [3, 5]])).toBe(
-    'Virtual weight restriction on category <O1> cannot be used with the envelopment form: DMU <B> has a value too close to 0 (1e-310) in this category',
-  );
+test('a virtual weight restriction on a value too close to 0 cannot be met', () => {
+  // pyDEA b3d7870 gives the same statuses, scores and warning
+  expect(dmusOf({ DEA_FORM: 'env', VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0.1' }, [[2, 3], [1, TINY], [3, 5]])).toEqual([
+    ['optimal', 0.8999999999999999, []],
+    ['unbounded', undefined, [VIRTUAL_ZERO]],
+    ['optimal', 1, []],
+  ]);
+});
+
+test.each([
+  ['O1 >= abc', 'Weight restriction <O1 >= abc> needs a number as its bound, not <abc>'],
+  ['O1 >= 1e20', 'The bound of weight restriction <O1 >= 1e20> is too large for the solver: it must be less than 1e+20'],
+  ['-1e25 <= O1', 'The bound of weight restriction <-1e25 <= O1> is too large for the solver: it must be less than 1e+20'],
+])('a weight restriction needs a number below 1e20 as its bound: %s', (constraint, message) => {
+  // pyDEA b3d7870's messages
+  expect(messageOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: constraint })).toBe(message);
+});
+
+test('the multiplier tolerance must not be negative', () => {
+  // pyDEA b3d7870's message
+  expect(messageOf({ DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: ' -1 ' })).toBe('Parameter <MULTIPLIER_MODEL_TOLERANCE> must be 0 or more, not <-1>');
 });
 
 test.each([
@@ -89,15 +116,37 @@ test.each(['inf', 'nan', '-inf'])('the multiplier tolerance must be finite: %s',
   );
 });
 
-test.each(['input', 'non', 'output'])('SBM stops on an input value too close to 0 (%s orientation)', (orientation) => {
-  // pyDEA: the DMU is "Not solved: solver error" and other DMUs get wrong scores
-  const run = () => messageOf({ DEA_FORM: 'env', MODEL_TYPE: 'SBM', ORIENTATION: orientation }, [[2, 3], [TINY, 2], [3, 5]]);
-  if (orientation === 'output') {
-    // output orientation does not divide by inputs: every DMU is unbounded, as in pyDEA
-    expect(errorOf({ DEA_FORM: 'env', MODEL_TYPE: 'SBM', ORIENTATION: orientation }, [[2, 3], [TINY, 2], [3, 5]])).toBeUndefined();
-  } else {
-    expect(run()).toBe('SBM cannot be solved for DMU <B>: its value of category <I1> is too close to 0 (1e-310)');
-  }
+const UNBOUNDED_SBM =
+  'SBM: the lambda variables and slacks of this DMU are unbounded (t = 0); its efficiency score tends to 0. This happens when a DMU with zero inputs and positive outputs is in the reference set';
+
+test.each([
+  [
+    'input',
+    [
+      ['optimal', 0, []],
+      ['optimal', 1, ['SBM: I1 is close to 0 (1e-310) and is left out of the average of slack ratios of this DMU']],
+      ['optimal', 0, []],
+    ],
+  ],
+  [
+    'non',
+    [
+      ['optimal', 0, []],
+      ['unbounded', undefined, [UNBOUNDED_SBM]],
+      ['unbounded', undefined, [UNBOUNDED_SBM]],
+    ],
+  ],
+  [
+    'output',
+    [
+      ['unbounded', undefined, [UNBOUNDED_SBM]],
+      ['unbounded', undefined, [UNBOUNDED_SBM]],
+      ['unbounded', undefined, [UNBOUNDED_SBM]],
+    ],
+  ],
+])('SBM leaves an input value too close to 0 out (%s orientation)', (orientation, expected) => {
+  // pyDEA b3d7870 gives the same statuses, scores and warnings
+  expect(dmusOf({ DEA_FORM: 'env', MODEL_TYPE: 'SBM', ORIENTATION: orientation }, [[2, 3], [TINY, 2], [3, 5]])).toEqual(expected);
 });
 
 test.each([
@@ -106,16 +155,11 @@ test.each([
 ] as const)('values HiGHS refuses stop the run: %s', (_, parameters, values, what) => {
   // pyDEA: "HiGHS: cannot add the <what>, check for very large coefficients"
   expect(messageOf({ ...parameters }, values.map((r) => [...r]))).toBe(
-    `The solver cannot accept the LP's ${what}: check the data and parameters for very large values (1e15 or more) or values very close to 0`,
+    `The solver cannot accept the linear program: check the data and the weight restrictions for very large values (1e15 or more) or values very close to 0. (HiGHS: cannot add the ${what}, check for very large coefficients)`,
   );
 });
 
-test('an LP that HiGHS fails to solve is a solver error, and the run goes on', () => {
-  // pyDEA writes "Not solved: solver error" for every DMU
-  const result = runDea(
-    highs,
-    data,
-    makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: 'O1 >= 1e25' }),
-  );
-  expect(result.models[0]!.dmus.map((d) => d.status)).toEqual(['error', 'error', 'error']);
+test('a bound just below 1e20 is solved', () => {
+  // pyDEA b3d7870: every DMU is unbounded (tests/lp.test.ts covers the solver error a larger bound gave)
+  expect(dmusOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: 'O1 >= 1e19' }).map(([status]) => status)).toEqual(['unbounded', 'unbounded', 'unbounded']);
 });

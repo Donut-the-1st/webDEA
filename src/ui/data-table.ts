@@ -1,22 +1,29 @@
 /**
  * The Data tab's table (pyDEA's TableFrameWithInputOutputBox and
  * NavigationForTableFrame): one page of rows at a time, editable cells,
- * zero and invalid values highlighted, and above each column a box to
- * select it for removal and In and Out boxes to use it as an input or
- * output. The table holds no state of its own beyond the page and the
+ * zero and invalid values highlighted, and above each column a "Use as"
+ * list to make it an input, an output or the categorical variable. The
+ * boxes that select rows and columns for removal are shown only while the
+ * "Add or remove rows and columns" panel is open. The table holds no state of its own beyond the page and the
  * selection: the controller owns the grid and is told about every edit.
  */
 import { el } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, pageCount } from './grid.ts';
 import type { Grid } from './grid.ts';
-import type { Role } from './settings.ts';
+import type { ColumnUse } from './settings.ts';
 
 export interface TableEvents {
   cell(row: number, column: number, text: string): void;
   name(row: number, text: string): void;
   header(column: number, text: string): void;
   dmuHeader(text: string): void;
-  role(column: number, role: Role | null): void;
+  role(column: number, role: ColumnUse | null): void;
+}
+
+/** A few words for the column's problem, under its "Use as" list; the full text is its tooltip and description. */
+function shortProblem(problem: string): string {
+  if (problem === 'The column has no data') return 'no data';
+  return problem.startsWith('The column has') ? 'check its cells' : 'check its name';
 }
 
 const KIND_TITLE = { zero: 'Zero value', invalid: 'Negative, empty or not a number', valid: '', empty: '' };
@@ -27,7 +34,7 @@ export class DataTable {
   readonly selectedRows = new Set<number>();
   readonly selectedColumns = new Set<number>();
   private grid!: Grid;
-  private roles: (Role | null)[] = [];
+  private roles: (ColumnUse | null)[] = [];
 
   private readonly wrap: HTMLElement;
   private readonly pager: HTMLElement;
@@ -47,7 +54,7 @@ export class DataTable {
   }
 
   /** Draws the current page of the grid. */
-  render(grid: Grid, roles: (Role | null)[]): void {
+  render(grid: Grid, roles: (ColumnUse | null)[]): void {
     this.grid = grid;
     this.roles = roles;
     this.page = Math.min(Math.max(this.page, 1), this.pages);
@@ -55,25 +62,39 @@ export class DataTable {
     for (const c of [...this.selectedColumns]) if (c >= grid.categories.length) this.selectedColumns.delete(c);
 
     const columns = grid.categories.length;
-    const controls = el('tr', { className: 'column-controls' }, el('td', {}), el('td', { className: 'corner' }, el('span', { className: 'visually-hidden' }, 'Column options')));
+    const start = (this.page - 1) * this.pageSize;
+    const end = Math.min(start + this.pageSize, grid.rows.length);
+    const allOnPage = end > start && Array.from({ length: end - start }, (_, i) => start + i).every((r) => this.selectedRows.has(r));
+    const selectAll = el('input', { type: 'checkbox', 'data-kind': 'select-page', checked: allOnPage, 'aria-label': 'Select all rows on this page for removal' });
+    const selects = el(
+      'tr',
+      { className: 'column-select select-ui' },
+      el('td', { className: 'select-col' }),
+      el('th', { scope: 'row', className: 'corner' }, 'Select columns to remove'),
+    );
+    const controls = el(
+      'tr',
+      { className: 'column-controls' },
+      el('td', { className: 'select-col select-ui' }),
+      el('th', { scope: 'row', className: 'corner', id: 'use-as-label' }, 'Use column as'),
+    );
     const headers = el('tr', { className: 'headers' });
     headers.append(
-      el('th', { scope: 'col', className: 'select-col' }, el('span', { className: 'visually-hidden' }, 'Select row')),
+      el('th', { scope: 'col', className: 'select-col select-ui' }, el('label', { className: 'select-all' }, selectAll, el('span', {}, 'All'))),
       el('th', { scope: 'col' }, this.textInput('dmu-header', grid.dmuHeader, 'Header of the DMU column', { 'data-kind': 'dmu-header' })),
     );
     for (let c = 0; c < columns; c++) {
-      controls.append(el('td', { 'data-column': c }, ...this.columnControls(c)));
+      selects.append(el('td', { 'data-column': c }, this.selectControl(c)));
+      controls.append(el('td', { 'data-column': c }, ...this.roleControl(c)));
       headers.append(el('th', { scope: 'col', 'data-column': c }, this.headerInput(c)));
     }
     const body = el('tbody');
-    const start = (this.page - 1) * this.pageSize;
-    const end = Math.min(start + this.pageSize, grid.rows.length);
     for (let r = start; r < end; r++) body.append(this.row(r));
     const table = el(
       'table',
-      { className: 'data', 'aria-describedby': 'table-legend', 'aria-rowcount': grid.rows.length + 2 },
+      { className: 'data', 'aria-describedby': 'table-legend', 'aria-rowcount': grid.rows.length + 3 },
       el('caption', { className: 'visually-hidden' }, `Data table, rows ${start + 1} to ${end} of ${grid.rows.length}`),
-      el('thead', {}, controls, headers),
+      el('thead', {}, selects, controls, headers),
       body,
     );
     this.wrap.replaceChildren(table);
@@ -102,38 +123,57 @@ export class DataTable {
     input.title = problem ?? '';
   }
 
-  private columnControls(c: number): Node[] {
+  private selectControl(c: number): Node {
+    return el(
+      'label',
+      { className: 'select-column' },
+      el('input', { type: 'checkbox', 'data-kind': 'select-column', 'data-column': c, 'aria-label': `Select ${this.categoryLabel(c)} for removal`, checked: this.selectedColumns.has(c) }),
+      el('span', { 'aria-hidden': 'true' }, 'Select'),
+    );
+  }
+
+  /**
+   * The "Use as" list of a column: not used, input, output or the categorical
+   * variable (pyDEA's In and Out boxes, which exclude each other, and its
+   * Categorical list, which offers only columns that are neither).
+   */
+  private roleControl(c: number): Node[] {
     const label = this.categoryLabel(c);
     const problem = columnProblem(this.grid, c);
     const role = this.roles[c] ?? null;
-    const remove = el('input', { type: 'checkbox', 'data-kind': 'select-column', 'data-column': c, 'aria-label': `Select ${label} for removal`, checked: this.selectedColumns.has(c) });
-    const box = (value: Role, text: string) =>
-      el(
-        'label',
-        { className: 'role', title: problem ?? '' },
-        el('input', {
-          type: 'checkbox',
-          'data-kind': 'role',
-          'data-role': value,
-          'data-column': c,
-          checked: role === value,
-          disabled: problem !== null,
-          'aria-label': `Use ${label} as ${value === 'input' ? 'an input' : 'an output'}`,
-          'aria-describedby': problem ? `problem-${c}` : undefined,
-        }),
-        text,
-      );
-    const nodes: Node[] = [remove, box('input', 'In'), box('output', 'Out')];
-    if (problem) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, problem));
+    const option = (value: string, text: string) => el('option', { value, selected: (role ?? '') === value }, text);
+    const select = el(
+      'select',
+      {
+        'data-kind': 'role',
+        'data-column': c,
+        disabled: problem !== null,
+        // a role that is kept while the column can't be used is not shown as in effect
+        className: role && !problem ? `role ${role}` : 'role',
+        'aria-label': `Use ${label} as`,
+        'aria-describedby': problem ? `problem-${c}` : undefined,
+        title: problem ?? '',
+      },
+      option('', 'Not used'),
+      option('input', 'Input'),
+      option('output', 'Output'),
+      option('categorical', 'Categorical'),
+    );
+    const nodes: Node[] = [select];
+    // the reason is visible, not only in a tooltip; a ticked role comes back when the column is usable again
+    // a column with no name and no data is simply unused: no note
+    const unused = (this.grid.categories[c] ?? '').trim() === '' && this.grid.rows.every((_, r) => cell(this.grid, r, c).trim() === '');
+    if (problem && unused && !role) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, problem));
+    else if (problem) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: problem }, `Can't use: ${shortProblem(problem)}`));
     return nodes;
   }
 
   private row(r: number): HTMLTableRowElement {
     const row = this.grid.rows[r]!;
-    const tr = el('tr', { 'aria-rowindex': r + 3 });
+    const tr = el('tr', { 'aria-rowindex': r + 4 });
     const name = row.name || `row ${r + 1}`;
     tr.append(
-      el('td', { className: 'select-col' }, el('input', { type: 'checkbox', 'data-kind': 'select-row', 'data-row': r, 'aria-label': `Select ${name} for removal`, checked: this.selectedRows.has(r) })),
+      el('td', { className: 'select-col select-ui' }, el('input', { type: 'checkbox', 'data-kind': 'select-row', 'data-row': r, 'aria-label': `Select ${name} for removal`, checked: this.selectedRows.has(r) })),
       el('th', { scope: 'row' }, this.textInput(undefined, row.name, `DMU name, row ${r + 1}`, { 'data-kind': 'name', 'data-row': r })),
     );
     for (let c = 0; c < this.grid.categories.length; c++) {
@@ -156,11 +196,13 @@ export class DataTable {
   }
 
   /** Updates the boxes and marks above the columns after the data changed (pyDEA's change_state_based_on_data). */
-  refreshColumns(roles: (Role | null)[]): void {
+  refreshColumns(roles: (ColumnUse | null)[]): void {
     this.roles = roles;
     for (let c = 0; c < this.grid.categories.length; c++) {
       const controls = this.wrap.querySelector<HTMLElement>(`tr.column-controls td[data-column="${c}"]`);
-      controls?.replaceChildren(...this.columnControls(c));
+      controls?.replaceChildren(...this.roleControl(c));
+      const select = this.wrap.querySelector<HTMLElement>(`tr.column-select td[data-column="${c}"]`);
+      select?.replaceChildren(this.selectControl(c));
       const header = this.wrap.querySelector<HTMLInputElement>(`input[data-kind="header"][data-column="${c}"]`);
       if (header) this.markHeader(header, c);
     }
@@ -186,17 +228,29 @@ export class DataTable {
       const r = Number(input.dataset.row);
       if (input.checked) this.selectedRows.add(r);
       else this.selectedRows.delete(r);
+      this.syncSelectAll();
+    } else if (kind === 'select-page') {
+      for (const box of this.wrap.querySelectorAll<HTMLInputElement>('input[data-kind="select-row"]')) {
+        box.checked = input.checked;
+        if (input.checked) this.selectedRows.add(Number(box.dataset.row));
+        else this.selectedRows.delete(Number(box.dataset.row));
+      }
     } else if (kind === 'select-column') {
       const c = Number(input.dataset.column);
       if (input.checked) this.selectedColumns.add(c);
       else this.selectedColumns.delete(c);
     } else if (kind === 'role') {
-      const role = input.dataset.role as Role;
       const column = Number(input.dataset.column);
-      this.events.role(column, input.checked ? role : null);
-      // the boxes are redrawn: keep the keyboard focus on this one
-      if (!input.isConnected) this.wrap.querySelector<HTMLInputElement>(`input[data-kind="role"][data-column="${column}"][data-role="${role}"]`)?.focus();
+      this.events.role(column, (input.value || null) as ColumnUse | null);
+      // the controls are redrawn: keep the keyboard focus on this column's list
+      if (!input.isConnected) this.wrap.querySelector<HTMLSelectElement>(`select[data-kind="role"][data-column="${column}"]`)?.focus();
     }
+  }
+
+  private syncSelectAll(): void {
+    const boxes = [...this.wrap.querySelectorAll<HTMLInputElement>('input[data-kind="select-row"]')];
+    const all = this.wrap.querySelector<HTMLInputElement>('input[data-kind="select-page"]');
+    if (all) all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
   }
 
   /** Up and down arrows (and Enter) move between rows of the same column, as in a spreadsheet. */
@@ -221,6 +275,8 @@ export class DataTable {
   }
 
   goTo(page: number): void {
+    // rows are selected on one page at a time, so Remove deletes only rows the user can see
+    this.selectedRows.clear();
     this.page = Math.min(Math.max(1, Math.trunc(page) || 1), this.pages);
     this.render(this.grid, this.roles);
   }
@@ -238,6 +294,7 @@ export class DataTable {
     size.addEventListener('change', () => {
       const firstRow = (this.page - 1) * this.pageSize;
       this.pageSize = Number(size.value);
+      this.selectedRows.clear();
       this.page = Math.floor(firstRow / this.pageSize) + 1;
       this.render(this.grid, this.roles);
     });

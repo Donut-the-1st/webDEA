@@ -33,7 +33,6 @@ import {
 } from './grid.ts';
 import type { Grid } from './grid.ts';
 import {
-  categoricalChoices,
   checkRestrictions,
   defaultParameters,
   dropUnusable,
@@ -52,7 +51,7 @@ import {
   setRole,
   unavailable,
 } from './settings.ts';
-import type { CategoryFlag, CheckedLine, RestrictionKind, Role } from './settings.ts';
+import type { CategoryFlag, CheckedLine, ColumnUse, RestrictionKind } from './settings.ts';
 import { SolverClient, UserError } from './solver-client.ts';
 import { renderSolution } from './solution-view.ts';
 
@@ -68,7 +67,6 @@ interface LoadedFile {
 interface Parked {
   nonDiscretionary: boolean;
   weaklyDisposable: boolean;
-  categorical: boolean;
 }
 
 interface Solution {
@@ -80,8 +78,8 @@ interface Solution {
 
 const state = {
   grid: emptyGrid(20, 5),
-  /** The In/Out box of each column; kept while a column can't be used, and applied again when it can (as pyDEA's tick variables). */
-  roles: [] as (Role | null)[],
+  /** The Use as choice of each column (pyDEA's In/Out boxes and categorical choice); kept while a column can't be used, and applied again when it can (as pyDEA's tick variables). */
+  roles: [] as (ColumnUse | null)[],
   /** Each column's last valid category name, to rename it in the parameters (kept while the header is being retyped, as pyDEA's current_categories). */
   names: [] as (string | null)[],
   /** The marks of a column's category while the column can't be used (e.g. while a cell is retyped), put back when it can be used again. */
@@ -163,9 +161,23 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     markDataModified();
   },
   role(column, role) {
+    // there is one categorical variable: choosing it for a column takes it from any other
+    if (role === 'categorical') state.roles = state.roles.map((r) => (r === 'categorical' ? null : r));
     state.roles[column] = role;
     columnsChanged();
   },
+});
+
+// the boxes that select rows and columns for removal show only while the panel with the Remove buttons is open
+const modifyTable = $('modify-table') as HTMLDetailsElement;
+modifyTable.addEventListener('toggle', () => {
+  $('data-table-wrap').classList.toggle('selecting', modifyTable.open);
+  // hidden boxes must not stay ticked: a later Remove would delete rows the user can't see
+  if (!modifyTable.open && (table.selectedRows.size || table.selectedColumns.size)) {
+    table.selectedRows.clear();
+    table.selectedColumns.clear();
+    renderTable();
+  }
 });
 
 /** A column's header changed: rename the category in the parameters if it was and is a valid name (pyDEA's change_category_name). */
@@ -210,26 +222,27 @@ function syncRoles(): void {
     const p = state.params;
     if (columnProblem(state.grid, c) !== null) {
       const name = state.names[c];
-      const leaving = name && !usable.includes(name) && (roleOf(p, name) !== null || p.CATEGORICAL_CATEGORY === name);
+      const leaving = name && !usable.includes(name) && roleOf(p, name) !== null;
       if (leaving) {
         state.parked[c] = {
           nonDiscretionary: hasFlag(p, 'NON_DISCRETIONARY_CATEGORIES', name),
           weaklyDisposable: hasFlag(p, 'WEAKLY_DISPOSAL_CATEGORIES', name),
-          categorical: p.CATEGORICAL_CATEGORY === name,
         };
       }
       return;
     }
     const name = pyStrip(header);
-    const wanted = state.roles[c] ?? null;
+    const use = state.roles[c] ?? null;
+    const wanted = use === 'categorical' ? null : use;
     const parked = state.parked[c];
     if (roleOf(p, name) !== wanted) state.params = setRole(p, name, wanted);
+    if (use === 'categorical') state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
+    else if (state.params.CATEGORICAL_CATEGORY === name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
     // a usable column's name is unique, so the marks go to this column's category
     if (wanted && parked) {
       state.params = setFlag(state.params, 'NON_DISCRETIONARY_CATEGORIES', name, parked.nonDiscretionary);
       state.params = setFlag(state.params, 'WEAKLY_DISPOSAL_CATEGORIES', name, parked.weaklyDisposable);
     }
-    if (!wanted && parked?.categorical && !state.params.CATEGORICAL_CATEGORY) state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
     state.parked[c] = null;
   });
   state.params = dropUnusable(state.params, usable);
@@ -280,9 +293,13 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   renderAfterCategories();
 }
 
-/** Ticks the In/Out boxes to match the parameters (pyDEA's on_load_categories). */
+/** Sets the columns' Use as lists to match the parameters (pyDEA's on_load_categories). */
 function rolesFromParams(): void {
-  state.roles = state.grid.categories.map((header, c) => (columnProblem(state.grid, c) === null ? roleOf(state.params, pyStrip(header)) : null));
+  state.roles = state.grid.categories.map((header, c) => {
+    if (columnProblem(state.grid, c) !== null) return null;
+    const name = pyStrip(header);
+    return name === state.params.CATEGORICAL_CATEGORY ? 'categorical' : roleOf(state.params, name);
+  });
 }
 
 async function readDataFile(file: File, askSheet = true): Promise<{ table: FileTable; bytes: Uint8Array } | null> {
@@ -390,7 +407,7 @@ $('add-columns').addEventListener('click', () => {
   renderTable();
 });
 $('remove-rows').addEventListener('click', () => {
-  if (!table.selectedRows.size) return showMessage('info', 'Tick the box at the start of each row to remove, then press Remove selected rows.');
+  if (!table.selectedRows.size) return showMessage('info', 'Tick the Select box at the start of each row to remove, then press Remove selected rows.');
   removeRows(state.grid, table.selectedRows);
   table.selectedRows.clear();
   markDataModified();
@@ -398,7 +415,7 @@ $('remove-rows').addEventListener('click', () => {
   columnsChanged();
 });
 $('remove-columns').addEventListener('click', () => {
-  if (!table.selectedColumns.size) return showMessage('info', 'Tick the box above each column to remove, then press Remove selected columns.');
+  if (!table.selectedColumns.size) return showMessage('info', 'Tick the Select box above each column to remove, then press Remove selected columns.');
   const removed = table.selectedColumns;
   for (const c of removed) {
     const name = state.names[c];
@@ -463,7 +480,7 @@ function renderCategoryLists(): void {
     const container = $(role === 'input' ? 'input-categories' : 'output-categories');
     const names = parameterList(state.params[role === 'input' ? 'INPUT_CATEGORIES' : 'OUTPUT_CATEGORIES']);
     if (!names.length) {
-      container.replaceChildren(el('p', { className: 'muted small' }, `None. Tick ${role === 'input' ? 'In' : 'Out'} above a column of the data table.`));
+      container.replaceChildren(el('p', { className: 'muted small' }, `None. Choose ${role === 'input' ? 'Input' : 'Output'} in the Use column as row above a column of the data table.`));
       continue;
     }
     const rows = names.map((name) =>
@@ -528,10 +545,7 @@ function renderOptions(): void {
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="measure"]')) radio.checked = radio.value === (pyStrip(p.MODEL_TYPE) || 'radial');
   const tolerance = $<HTMLInputElement>('tolerance');
   if (tolerance.value !== p.MULTIPLIER_MODEL_TOLERANCE) tolerance.value = p.MULTIPLIER_MODEL_TOLERANCE;
-  const categorical = $<HTMLSelectElement>('categorical');
-  const choices = categoricalChoices(p, usableCategories(state.grid));
-  categorical.replaceChildren(el('option', { value: '' }, '(none)'), ...choices.map((c) => el('option', { value: c }, c)));
-  categorical.value = choices.includes(p.CATEGORICAL_CATEGORY) ? p.CATEGORICAL_CATEGORY : '';
+  $('categorical').textContent = p.CATEGORICAL_CATEGORY || 'none';
 }
 
 options.addEventListener('change', (event) => {
@@ -552,9 +566,6 @@ options.addEventListener('change', (event) => {
       break;
     case 'measure':
       p = setMeasure(p, input.value as 'radial' | 'SBM');
-      break;
-    case 'categorical':
-      p = { ...p, CATEGORICAL_CATEGORY: input.value };
       break;
     default:
       return;

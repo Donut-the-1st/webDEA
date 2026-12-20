@@ -343,12 +343,16 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       const s = entry(solution, dmu);
       s.status = p.status;
       if (p.status !== 'optimal') {
-        addVirtualRestrictionWarnings(ctx, spec, dmu, s);
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
         return;
       }
       // a negative score (VRS with inconsistent weight restrictions) gives the
       // DMU its own status; nothing else of it is stored
-      if (!addEfficiencyScoreIfValid(solution, s, processObjective(spec.orientation, p.objectiveValue()!))) return;
+      if (!addEfficiencyScoreIfValid(solution, s, processObjective(spec.orientation, p.objectiveValue()!))) {
+        // pyDEA explains virtual restrictions for every status but optimal
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
+        return;
+      }
       const lambdaValues = new Map<number, number>();
       for (const [d, v] of lambdas) if (v.value !== undefined && Math.abs(v.value) > ZERO_TOLERANCE) lambdaValues.set(d, v.value);
       s.lambdas = lambdaValues;
@@ -385,13 +389,19 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
  */
 export const NEGLIGIBLE_VALUE_RATIO = 1e-9;
 
-/** pyDEA's is_negligible_value: the DMU's value is 0, or at most NEGLIGIBLE_VALUE_RATIO times the category's largest absolute value. */
-export function isNegligibleValue(ctx: DeaContext, dmu: number, category: string): boolean {
+/**
+ * pyDEA's is_negligible_value: the DMU's value is 0, or at most
+ * NEGLIGIBLE_VALUE_RATIO times the largest absolute value of the category
+ * among the DMUs of the model (`members`, pyDEA's input_data.DMU_codes, which
+ * peel the onion shrinks tier by tier) and the DMU itself (not a member of
+ * its super efficiency model).
+ */
+export function isNegligibleValue(ctx: DeaContext, dmu: number, category: string, members: readonly number[]): boolean {
   const column = ctx.columns.get(category)!;
   const v = Math.abs(ctx.data.values[dmu]![column]!);
   if (v === 0) return true;
-  let largest = 0;
-  for (const row of ctx.data.values) largest = Math.max(largest, Math.abs(row[column]!));
+  let largest = v;
+  for (const d of members) largest = Math.max(largest, Math.abs(ctx.data.values[d]![column]!));
   return v <= NEGLIGIBLE_VALUE_RATIO * largest;
 }
 
@@ -400,11 +410,11 @@ export function isNegligibleValue(ctx: DeaContext, dmu: number, category: string
  * under virtual weight restrictions is told which lower bound it cannot meet
  * because its value of the category is 0 (or negligible).
  */
-function addVirtualRestrictionWarnings(ctx: DeaContext, spec: ModelSpec, dmu: number, s: DmuSolution): void {
+function addVirtualRestrictionWarnings(ctx: DeaContext, spec: ModelSpec, dmu: number, s: DmuSolution, members: readonly number[]): void {
   for (const bound of spec.virtualBounds) {
     if (bound.key.kind !== 'category' || !isSet(bound.lower)) continue;
     const c = bound.key.category;
-    if (isNegligibleValue(ctx, dmu, c)) {
+    if (isNegligibleValue(ctx, dmu, c, members)) {
       addWarning(s, `Virtual weight restriction ${c} >= ${formatFloat(bound.lower)} cannot be met: the value of ${c} is 0 or close to 0 for this DMU`);
     }
   }
@@ -543,7 +553,7 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
       if (p.status === 'optimal') resolveIfInaccurate(p);
       s.status = p.status;
       if (p.status !== 'optimal') {
-        addVirtualRestrictionWarnings(ctx, spec, dmu, s);
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
         return;
       }
       // duals are read before ensureValidWeights, which may change the variable values
@@ -568,7 +578,11 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
       // super efficiency: the DMU's own row is removed, so scores above 1 are
       // kept. A negative score (VRS with inconsistent weight restrictions)
       // gives the DMU its own status; nothing else of it is stored
-      if (!addEfficiencyScoreIfValid(solution, s, inRows && isEfficientScore(raw, ownLambda) ? 1 : raw)) return;
+      if (!addEfficiencyScoreIfValid(solution, s, inRows && isEfficientScore(raw, ownLambda) ? 1 : raw)) {
+        // pyDEA explains virtual restrictions for every status but optimal
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
+        return;
+      }
       s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, eta.get(c)!.value!]));
       s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, mu.get(c)!.value!]));
       s.lambdas = lambdaValues;
@@ -663,7 +677,7 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
     for (const c of categories) {
       if (!hasSlack(c) || spec.nonDiscretionary.has(c)) continue;
       // a value that acts as 0 in the LP is treated as zero (is_negligible_value)
-      if (isNegligibleValue(ctx, dmu, c)) zero.push(c);
+      if (isNegligibleValue(ctx, dmu, c, members)) zero.push(c);
       else averaged.push(c);
     }
     return { averaged, zero };

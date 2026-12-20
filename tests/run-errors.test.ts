@@ -163,3 +163,40 @@ test('a bound just below 1e20 is solved', () => {
   // pyDEA b3d7870: every DMU is unbounded (tests/lp.test.ts covers the solver error a larger bound gave)
   expect(dmusOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: 'O1 >= 1e19' }).map(([status]) => status)).toEqual(['unbounded', 'unbounded', 'unbounded']);
 });
+
+test('a negligible value is judged among the DMUs of the model, as pyDEA does', async () => {
+  // pyDEA's is_negligible_value takes the largest value over input_data.DMU_codes,
+  // which peel the onion shrinks tier by tier, and the DMU's own value
+  const { createContext, isNegligibleValue } = await import('../src/core/models.ts');
+  const ctx = createContext(highs, { dmus: ['A', 'B', 'C'], categories: ['I1'], values: [[1e12], [100], [200]] });
+  expect(isNegligibleValue(ctx, 1, 'I1', [0, 1, 2])).toBe(true);
+  expect(isNegligibleValue(ctx, 1, 'I1', [1, 2])).toBe(false);
+  // the DMU is not a member of its super efficiency model, but its value counts
+  expect(isNegligibleValue(ctx, 0, 'I1', [1, 2])).toBe(false);
+  expect(isNegligibleValue(ctx, 2, 'I1', [])).toBe(false);
+});
+
+test('a DMU with no valid score also gets the virtual restriction warning', () => {
+  // pyDEA b3d7870 explains virtual restrictions for every status but optimal:
+  // B's output (1e-6) is negligible next to A's, and VRS with y >= 0.5 lets
+  // outputs come from no inputs, so B's LP value is negative. pyDEA's CLI
+  // gives the same statuses, scores and warnings
+  const dmus = runDea(
+    highs,
+    { dmus: ['A', 'B', 'C'], categories: ['x', 'y'], values: [[1, 1000], [4, 1e-6], [2, 500]] },
+    makeParameters({ INPUT_CATEGORIES: 'x', OUTPUT_CATEGORIES: 'y', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input', DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0', VIRTUAL_WEIGHT_RESTRICTIONS: 'y >= 0.5' }),
+  ).models[0]!.dmus;
+  expect(dmus.map((d) => [d.status, d.efficiency, d.warnings ?? []])).toEqual([
+    ['optimal', 1, []],
+    [
+      'negativeScore',
+      undefined,
+      [
+        'weights returned by the solver are inconsistent (objective gap 0, worst violation 0, cancellation ratio 1e+09) and no consistent optimal solution could be selected',
+        'the optimal value of the LP is -5e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
+        'Virtual weight restriction y >= 0.5 cannot be met: the value of y is 0 or close to 0 for this DMU',
+      ],
+    ],
+    ['optimal', 0, []],
+  ]);
+});

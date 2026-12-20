@@ -110,6 +110,34 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   await expect(page.locator('#data-file-name')).toHaveText('File: *');
 });
 
+test('In and Out are exclusive, and retyping keeps a category\'s marks and restrictions', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  const asInput = page.getByRole('checkbox', { name: 'Use I1 as an input' });
+  const asOutput = page.getByRole('checkbox', { name: 'Use I1 as an output' });
+  await asOutput.check();
+  await asInput.check();
+  await expect(asOutput).not.toBeChecked();
+  await expect(page.locator('#output-categories')).toContainText('None.');
+  await page.getByRole('checkbox', { name: 'I1 is non-discretionary' }).check();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await page.getByLabel('Enter absolute weight restrictions:').fill('I1 <= 0.5');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  // retyping a cell passes through an empty cell, and a header through an empty name
+  const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+  await cellInput.fill('');
+  await expect(asInput).toBeDisabled();
+  await cellInput.fill('2');
+  const header = page.locator('input[data-kind="header"][data-column="0"]');
+  await header.fill('');
+  await header.pressSequentially('Labour');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Labour']);
+  await expect(page.getByRole('checkbox', { name: 'Labour is non-discretionary' })).toBeChecked();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('Labour <= 0.5');
+});
+
 test('options follow pyDEA\'s rules', async ({ page }) => {
   await open(page);
   const option = (name: string, value: string) => page.locator(`input[name="${name}"][value="${value}"]`);

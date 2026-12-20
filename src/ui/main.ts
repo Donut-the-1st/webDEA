@@ -65,6 +65,12 @@ interface LoadedFile {
   sheet: string;
 }
 
+interface Parked {
+  nonDiscretionary: boolean;
+  weaklyDisposable: boolean;
+  categorical: boolean;
+}
+
 interface Solution {
   sheets: OutputSheet[];
   params: Parameters;
@@ -76,8 +82,10 @@ const state = {
   grid: emptyGrid(20, 5),
   /** The In/Out box of each column; kept while a column can't be used, and applied again when it can (as pyDEA's tick variables). */
   roles: [] as (Role | null)[],
-  /** Each column's last valid category name, to rename it in the parameters. */
+  /** Each column's last valid category name, to rename it in the parameters (kept while the header is being retyped, as pyDEA's current_categories). */
   names: [] as (string | null)[],
+  /** The marks of a column's category while the column can't be used (e.g. while a cell is retyped), put back when it can be used again. */
+  parked: [] as (Parked | null)[],
   dataFile: null as LoadedFile | null,
   dataModified: false,
   params: defaultParameters(),
@@ -156,8 +164,7 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
   },
   role(column, role) {
     state.roles[column] = role;
-    syncRoles();
-    renderAfterCategories();
+    columnsChanged();
   },
 });
 
@@ -166,10 +173,8 @@ function onHeaderNamed(column: number): void {
   const valid = headerProblem(state.grid, column) === null;
   const name = pyStrip(state.grid.categories[column]!);
   const old = state.names[column] ?? null;
-  if (!valid) {
-    state.names[column] = null;
-    return;
-  }
+  // an invalid name (empty, a number, a duplicate) is a step in retyping: keep the last valid one
+  if (!valid) return;
   if (old !== null && old !== name) {
     state.params = renameCategory(state.params, old, name);
     for (const { name: kind } of RESTRICTION_KINDS) {
@@ -183,14 +188,41 @@ function onHeaderNamed(column: number): void {
   state.names[column] = name;
 }
 
-/** Makes the input and output parameters match the In/Out boxes of the usable columns. */
+/**
+ * Makes the input and output parameters match the In/Out boxes of the
+ * usable columns. A column that can't be used leaves the parameters, as in
+ * pyDEA; its non-discretionary, weakly disposable and categorical marks are
+ * kept aside and put back when it can be used again, so that retyping a
+ * cell or a header doesn't lose them.
+ */
 function syncRoles(): void {
   const usable = usableCategories(state.grid);
   state.grid.categories.forEach((header, c) => {
-    if (columnProblem(state.grid, c) !== null) return;
+    const p = state.params;
+    if (columnProblem(state.grid, c) !== null) {
+      const name = state.names[c];
+      const leaving = name && !usable.includes(name) && (roleOf(p, name) !== null || p.CATEGORICAL_CATEGORY === name);
+      if (leaving) {
+        state.parked[c] = {
+          nonDiscretionary: hasFlag(p, 'NON_DISCRETIONARY_CATEGORIES', name),
+          weaklyDisposable: hasFlag(p, 'WEAKLY_DISPOSAL_CATEGORIES', name),
+          categorical: p.CATEGORICAL_CATEGORY === name,
+        };
+      }
+      return;
+    }
     const name = pyStrip(header);
     const wanted = state.roles[c] ?? null;
-    if (roleOf(state.params, name) !== wanted) state.params = setRole(state.params, name, wanted);
+    const parked = state.parked[c];
+    if (roleOf(p, name) !== wanted) {
+      state.params = setRole(p, name, wanted);
+      if (wanted && parked) {
+        state.params = setFlag(state.params, 'NON_DISCRETIONARY_CATEGORIES', name, parked.nonDiscretionary);
+        state.params = setFlag(state.params, 'WEAKLY_DISPOSAL_CATEGORIES', name, parked.weaklyDisposable);
+      }
+    }
+    if (!wanted && parked?.categorical && !state.params.CATEGORICAL_CATEGORY) state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
+    state.parked[c] = null;
   });
   state.params = dropUnusable(state.params, usable);
 }
@@ -204,6 +236,7 @@ function columnsChanged(): void {
 function renderTable(): void {
   while (state.roles.length < state.grid.categories.length) state.roles.push(null);
   while (state.names.length < state.grid.categories.length) state.names.push(null);
+  while (state.parked.length < state.grid.categories.length) state.parked.push(null);
   table.render(state.grid, state.roles);
 }
 
@@ -221,6 +254,7 @@ function renderFileName(): void {
 function setGrid(grid: Grid, file: LoadedFile | null): void {
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
+  state.parked = grid.categories.map(() => null);
   state.names = grid.categories.map((_, c) => (headerProblem(grid, c) === null ? pyStrip(grid.categories[c]!) : null));
   state.dataFile = file;
   state.dataModified = false;
@@ -344,7 +378,7 @@ $('add-rows').addEventListener('click', () => {
 $('add-columns').addEventListener('click', () => {
   const n = countFrom('column-count');
   addColumns(state.grid, n);
-  for (let i = 0; i < n; i++) state.roles.push(null), state.names.push(null);
+  for (let i = 0; i < n; i++) state.roles.push(null), state.names.push(null), state.parked.push(null);
   renderTable();
 });
 $('remove-rows').addEventListener('click', () => {
@@ -365,6 +399,7 @@ $('remove-columns').addEventListener('click', () => {
   removeColumns(state.grid, removed);
   state.roles = state.roles.filter((_, c) => !removed.has(c));
   state.names = state.names.filter((_, c) => !removed.has(c));
+  state.parked = state.parked.filter((_, c) => !removed.has(c));
   table.selectedColumns.clear();
   markDataModified();
   renderTable();
@@ -673,7 +708,8 @@ async function run(): Promise<void> {
   if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
   if (hasDuplicateNames(state.grid)) return showMessage('error', 'Some DMUs have the same name');
   const input = gridToInput(state.grid);
-  const params: Parameters = { ...state.params, DATA_FILE: state.dataFile?.name ?? state.params.DATA_FILE };
+  const dataFile = state.dataFile?.name ?? '';
+  const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };
   state.running = true;
   runButton.disabled = true;
   cancelButton.disabled = false;
@@ -692,8 +728,8 @@ async function run(): Promise<void> {
       },
     );
     progress.value = 1;
-    state.params = params;
-    state.solution = { sheets: result.sheets, params, dataFile: state.dataFile?.name ?? '', saved: false };
+    // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
+    state.solution = { sheets: result.sheets, params, dataFile, saved: false };
     renderSolutionTab();
     mainTabs.select($('tab-solution'));
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;

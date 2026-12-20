@@ -1,0 +1,300 @@
+/**
+ * Reading data files as pyDEA's read_data and convert_to_dictionary do
+ * (pyDEA/core/data_processing/read_data.py). The expected values of csv
+ * parsing come from Python 3.12's csv module; the data of every reference
+ * case from pyDEA itself (reference.json).
+ */
+import fs from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import { beforeAll, describe, expect, test } from 'vitest';
+import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
+import { createHighs } from '../src/solver/index.ts';
+import type { Highs } from '../src/solver/index.ts';
+import { decodeText, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { loadReference, num, referenceCases } from './reference.ts';
+import { caseDataPath } from './io-reference.ts';
+
+let highs: Highs;
+beforeAll(async () => {
+  highs = await createHighs();
+});
+
+async function readCase(name: string) {
+  const file = caseDataPath(name);
+  return readDataFile(file, fs.readFileSync(file));
+}
+
+describe.each(referenceCases().filter((c) => !c.startsWith('error_')))('%s', (name) => {
+  test('reads the data pyDEA read, with the same types of names', async () => {
+    const reference = loadReference(name);
+    const { data, dmuNames } = tableToData(await readCase(name));
+    const want = reference.data!;
+    expect(dmuNames).toEqual(want.dmus);
+    expect(data.dmus).toEqual(want.dmus.map(String));
+    expect(data.categories).toEqual(want.categories.map(String));
+    expect(data.values).toEqual(want.values.map((row) => row.map(num)));
+  });
+});
+
+test('a header cell above the DMU names names the DMU column', async () => {
+  expect((await readCase('env_csv_header_example2')).dmuColumnName).toBe('TestName');
+  expect((await readCase('env_rts_page181')).dmuColumnName).toBeNull();
+});
+
+test('an xlsx number cell keeps its type as a DMU name', async () => {
+  // LBNL is csv: its numeric names are text, as in pyDEA
+  const lbnl = tableToData(await readCase('env_rts_lbnl'));
+  expect(typeof lbnl.dmuNames[0]).toBe('string');
+  const bytes = await writeXlsxFile([
+    ['', 'I', 'O'],
+    [1, 2, 3],
+    [2.5, 1, 4],
+    ['B', 3, 5],
+  ]).toArrayBuffer();
+  expect(tableToData(await readXlsxData(bytes)).dmuNames).toEqual([1, 2.5, 'B']);
+});
+
+describe('reading errors', () => {
+  test.each([
+    // pyDEA: ValueError: could not convert string to float: ''
+    ['error_empty_cell', 'DMU <B> (row 3) has no value for category <I1>. Every value must be a number'],
+    // pyDEA: ValueError: could not convert string to float: 'abc'
+    ['error_text_cell', 'DMU <B> (row 3) has <abc> for category <I1>, which is not a number'],
+  ])('%s: a clear message instead of pyDEA\'s crash', async (name, message) => {
+    const reference = loadReference(name);
+    expect(reference.crash?.type).toBe('ValueError');
+    const table = await readCase(name);
+    expect(() => tableToData(table)).toThrow(new DeaError(message));
+  });
+
+  test('the text nan is read as a number, and the run stops with a clear message', async () => {
+    const { data } = tableToData(await readCase('error_nan_cell'));
+    expect(data.values[1]![0]).toBeNaN();
+    const params = makeParameters(loadReference('error_nan_cell').parameters);
+    expect(() => runDea(highs, data, params)).toThrow(new DeaError('DMU <B> has the value nan for category <I1>. Values must be finite numbers'));
+  });
+
+  test('duplicate DMU names', async () => {
+    expect(loadReference('error_duplicate_names').errors).toEqual(['Some DMUs have the same name']);
+    const table = await readCase('error_duplicate_names');
+    expect(() => tableToData(table)).toThrow(new DeaError('Some DMUs have the same name'));
+    expect(() => tableToData(readCsvData('x,a\nA,1\nA,2\n'))).toThrow(new DeaError('Some DMUs have the same name'));
+    // names are stripped before they are compared
+    expect(() => tableToData(readCsvData('x,a\n1,1\n 1,2\n'))).toThrow(new DeaError('Some DMUs have the same name'));
+  });
+
+  test('as in Python, TRUE and 1 are the same DMU name', async () => {
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      [true, 1, 4],
+      [1, 3, 5],
+    ]).toArrayBuffer();
+    const table = await readXlsxData(bytes);
+    expect(() => tableToData(table)).toThrow(new DeaError('Some DMUs have the same name'));
+    expect(nameText(new Date(Number.NaN))).toBe('Invalid Date');
+  });
+
+  test('a category that appears twice', () => {
+    expect(() => tableToData(readCsvData(',a,b,a\nA,1,2,3\n'))).toThrow(new DeaError('Category <a> appears more than once in the data'));
+  });
+
+  test('a date cell in an xlsx file', async () => {
+    const bytes = await writeXlsxFile(
+      [
+        ['', 'I', 'O'],
+        ['A', { value: new Date(Date.UTC(2026, 0, 2)), type: Date, format: 'yyyy-mm-dd' }, 3],
+      ],
+      { sheet: 'Data' },
+    ).toArrayBuffer();
+    const table = await readXlsxData(bytes);
+    expect(() => tableToData(table)).toThrow(new DeaError('DMU <A> (row 2 of sheet <Data>) has a date for category <I>, which is not a number'));
+  });
+
+  test('TRUE and FALSE cells are 1 and 0, as Python\'s float() makes them', async () => {
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      ['A', true, false],
+    ]).toArrayBuffer();
+    expect(tableToData(await readXlsxData(bytes)).data.values).toEqual([[1, 0]]);
+  });
+
+  test('a date or TRUE/FALSE cell as a DMU name is text, and the solution can be written', async () => {
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      [{ value: new Date(Date.UTC(2020, 0, 1)), type: Date, format: 'yyyy-mm-dd' }, 2, 3],
+      [true, 1, 4],
+      ['B', 3, 5],
+    ]).toArrayBuffer();
+    const input = tableToData(await readXlsxData(bytes));
+    expect(input.dmuNames).toEqual(['2020-01-01 00:00:00', 'True', 'B']);
+    const params = makeParameters({ INPUT_CATEGORIES: 'I', OUTPUT_CATEGORIES: 'O', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' });
+    const outcome = runDea(highs, input.data, params);
+    const sheets = solutionSheets({ outcome, input, params, runDate: new Date(), seconds: 0 });
+    expect(sheets.find((s) => s.name === 'Targets')!.writes.length).toBeGreaterThan(0);
+  });
+
+  test('date names keep fractional seconds, as Python prints a datetime', async () => {
+    const date = (ms: number) => ({ value: new Date(Date.UTC(2020, 0, 1, 0, 0, 0, ms)), type: Date, format: 'yyyy-mm-dd hh:mm:ss' });
+    const bytes = await writeXlsxFile([
+      ['', 'I', 'O'],
+      [date(250), 2, 3],
+      [date(750), 1, 4],
+    ]).toArrayBuffer();
+    // Python: str(datetime(2020, 1, 1, 0, 0, 0, 250000)) is '2020-01-01 00:00:00.250000'
+    expect(tableToData(await readXlsxData(bytes)).dmuNames).toEqual(['2020-01-01 00:00:00.250000', '2020-01-01 00:00:00.750000']);
+  });
+
+  test('a whole number too large to keep exactly is refused as a name, accepted as a value', async () => {
+    // write-excel-file cannot write such a number: put its digits in the sheet's XML
+    const withDigits = async (rows: (string | number)[][]) => {
+      const zip = unzipSync(new Uint8Array(await writeXlsxFile(rows).toArrayBuffer()));
+      zip['xl/worksheets/sheet1.xml'] = strToU8(strFromU8(zip['xl/worksheets/sheet1.xml']!).replace('<v>1234567</v>', '<v>9007199254740993</v>'));
+      return zipSync(zip);
+    };
+    await expect(readXlsxData(await withDigits([['', 'I', 'O'], [1234567, 2, 3], ['B', 1, 4]]))).rejects.toThrow(
+      new DeaError('The DMU name in row 2 of sheet <Sheet1> is the whole number 9007199254740993, which is too large to keep exactly. Store it as text'),
+    );
+    await expect(readXlsxData(await withDigits([['', 1234567, 'O'], ['A', 2, 3]]))).rejects.toThrow(
+      new DeaError('The header in row 1 of sheet <Sheet1> is the whole number 9007199254740993, which is too large to keep exactly. Store it as text'),
+    );
+    // Python's float(9007199254740993) is 9007199254740992.0, as a value is used
+    expect(tableToData(await readXlsxData(await withDigits([['', 'I', 'O'], ['A', 1234567, 3]]))).data.values).toEqual([[9007199254740992, 3]]);
+  });
+
+  test('MODEL_TYPE is read with Python\'s strip, as pyDEA does, to leave out WeightedData for SBM', async () => {
+    const input = tableToData(readCsvData(',I,O\nA,1,2\nB,2,3\n'));
+    const params = makeParameters({ INPUT_CATEGORIES: 'I', OUTPUT_CATEGORIES: 'O', DEA_FORM: 'env', MODEL_TYPE: 'SBM\u0085', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' });
+    const outcome = runDea(highs, input.data, params);
+    expect(outcome.models[0]!.measure).toBe('SBM');
+    const sheets = solutionSheets({ outcome, input, params, runDate: new Date(), seconds: 0 });
+    expect(sheets.map((s) => s.name)).not.toContain('WeightedData');
+  });
+
+  test('a row with too few values is left for the run to reject', async () => {
+    const { data } = tableToData(readCsvData(',a,b\nA,1,2\nB,1\n'));
+    expect(data.values).toEqual([[1, 2], [1]]);
+    expect(() => runDea(highs, data, makeParameters({ INPUT_CATEGORIES: 'a', OUTPUT_CATEGORIES: 'b', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' }))).toThrow(
+      new DeaError('Some of the input data is not correct'),
+    );
+  });
+});
+
+describe('csv as Python reads it', () => {
+  // expected values printed by Python 3.12: list(csv.reader(io.StringIO(text, newline=None)))
+  test.each([
+    ['a,b\n1,2', [['a', 'b'], ['1', '2']]],
+    ['a,"b,c"\n"x""y",2', [['a', 'b,c'], ['x"y', '2']]],
+    ['a"b,c\n1,2', [['a"b', 'c'], ['1', '2']]],
+    ['"ab"c,d\n1,2', [['abc', 'd'], ['1', '2']]],
+    ['a,b\r\n1,2\r\n', [['a', 'b'], ['1', '2']]],
+    ['a,b\r1,2', [['a', 'b'], ['1', '2']]],
+    ['"a\nb",c\n1,2', [['a\nb', 'c'], ['1', '2']]],
+    ['a, "b"\n1,2', [['a', ' "b"'], ['1', '2']]],
+    ['a,b\n\n1,2\n', [['a', 'b'], [], ['1', '2']]],
+    ['"unterminated,x\n1,2', [['unterminated,x\n1,2']]],
+    ['a,\n,b', [['a', ''], ['', 'b']]],
+    ['"",""\n', [['', '']]],
+    ['', []],
+  ])('%j', (text, rows) => {
+    expect(readPythonCsv(text)).toEqual(rows);
+  });
+
+  test('text is UTF-8, or Windows-1252 if it is not valid UTF-8; a byte order mark is dropped', () => {
+    expect(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0xc3, 0xa9]))).toBe('aé');
+    expect(decodeText(new Uint8Array([0x61, 0xe9, 0x0d, 0x0a, 0x80]))).toBe('aé\n€');
+  });
+
+  test('header and names are stripped, values read with Python\'s float()', () => {
+    const table = readCsvData(' DMU , in ,out\n A ,1_000, 2e3 \nB,inf,.5\n');
+    expect(table.categories).toEqual(['in', 'out']);
+    expect(table.dmuColumnName).toBe(' DMU ');
+    expect(table.rows.map((r) => [r.dmu, ...r.values])).toEqual([
+      ['A', 1000, 2000],
+      ['B', Infinity, 0.5],
+    ]);
+  });
+
+  test('values in other scripts\' digits are numbers, as Python\'s float() reads them', () => {
+    // Python: float('１２.５') == 12.5, float('١٢') == 12.0, float('𝟗') == 9.0
+    expect(tableToData(readCsvData(',I,O\nA,１２.５,١٢\nB,𝟗,1_０\n')).data.values).toEqual([[12.5, 12], [9, 10]]);
+  });
+
+  test('empty rows and columns before the data are skipped', () => {
+    const table = readCsvData('\n,,\n,,a,b\n,A,1,2\n,,,\n,B,3,4\n');
+    expect(table.categories).toEqual(['a', 'b']);
+    expect(table.rows.map((r) => [r.dmu, r.line, ...r.values])).toEqual([
+      ['A', 4, 1, 2],
+      ['B', 6, 3, 4],
+    ]);
+  });
+
+  test('a header with only categories: the header cell above the DMU names is a category, so the first is dropped', () => {
+    // pyDEA's rule: the first data row's DMU column is column 0, and the header has a category there
+    const table = readCsvData('a,b\nA,1\n');
+    expect(table.dmuColumnName).toBe('a');
+    expect(table.categories).toEqual(['b']);
+  });
+
+  test('a file with only a header has no DMUs', () => {
+    const table = readCsvData(',a,b\n');
+    expect(table.rows).toEqual([]);
+    // CSVReader.get_cell_value(row, -1) is the header's last cell, so pyDEA drops a category
+    expect(table.categories).toEqual(['b']);
+  });
+
+  test('semicolon files with decimal commas (an addition to pyDEA, docs/differences.md)', () => {
+    const table = readCsvData('DMU;in;out\nA;1,5;2\nB;0,25;1e3\nC;,5;3,\n');
+    expect(table.delimiter).toBe(';');
+    expect(table.rows.map((r) => [r.dmu, ...r.values])).toEqual([
+      ['A', 1.5, 2],
+      ['B', 0.25, 1000],
+      ['C', 0.5, 3],
+    ]);
+    // a header with a comma is a comma file, as pyDEA reads it
+    expect(readCsvData('a;b,c\nA;1,2\n').delimiter).toBe(',');
+    // in a comma file, "1,5" is two cells
+    expect(readCsvData(',a,b\nA,1,5\n').rows[0]!.values).toEqual([1, 5]);
+    // thousands separators are not numbers
+    expect(readCsvData('DMU;a\nA;1.000,5\n').rows[0]!.values).toEqual(['1.000,5']);
+  });
+});
+
+describe('xlsx', () => {
+  test('the first sheet, or the named one', async () => {
+    const file = caseDataPath('env_abs_harish');
+    const bytes = fs.readFileSync(file);
+    expect(await xlsxSheetNames(bytes)).toEqual(['Sheet1', 'Sheet2']);
+    expect((await readXlsxData(bytes)).sheet).toBe('Sheet1');
+    const second = await readXlsxData(bytes, 'Sheet2');
+    expect(second.sheet).toBe('Sheet2');
+    expect(second.categories[1]).toBe('STE');
+    await expect(readXlsxData(bytes, 'Nope')).rejects.toThrow(new DeaError('The workbook has no sheet named <Nope>'));
+  });
+
+  test('whitespace text, as openpyxl and pyDEA treat it', async () => {
+    const bytes = await writeXlsxFile([
+      [' ', ' a ', 'b'],
+      ['A', 1, 2],
+    ]).toArrayBuffer();
+    const table = await readXlsxData(bytes);
+    // a whitespace cell counts as present but is not valid text, so it is not stripped
+    expect(table.dmuColumnName).toBe(' ');
+    expect(table.categories).toEqual(['a', 'b']);
+  });
+
+  test('a file that is not an xlsx workbook', async () => {
+    await expect(readXlsxData(new Uint8Array([1, 2, 3]))).rejects.toThrow(DeaError);
+    await expect(xlsxSheetNames(new Uint8Array([1, 2, 3]))).rejects.toThrow(DeaError);
+  });
+});
+
+test('the file type comes from the extension', async () => {
+  expect(fileExtension('C:\\data\\x.y.CSV')).toBe('.CSV');
+  expect(fileExtension('.hidden')).toBe('');
+  expect(fileExtension('dir.d/file')).toBe('');
+  // case is ignored (pyDEA reads only .xlsx and .csv in lower case)
+  expect((await readDataFile('DATA.CSV', new TextEncoder().encode(',a\nA,1\n'))).categories).toEqual(['a']);
+  await expect(readDataFile('data.xls', new Uint8Array())).rejects.toThrow(new DeaError('.xls format is not supported'));
+  await expect(readDataFile('data', new Uint8Array())).rejects.toThrow(new DeaError(' format is not supported'));
+});

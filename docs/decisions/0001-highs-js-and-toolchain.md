@@ -10,7 +10,7 @@
 2. Keep one HiGHS model per DEA model and edit it in place between DMUs (hot start), as pyDEA does. Port pyDEA's guard rails with it: max problems solved as min, certificate check of every hot-started solution, primal simplex retry on status "unknown".
 3. Build the LPs with **the same columns, rows and edit sequence as pyDEA**. Then HiGHS returns the same optimal vertex, and webDEA reproduces pyDEA's lambdas and duals bit for bit (shown for the envelopment form below).
 4. Toolchain: TypeScript 7, a browser-independent core (`src/core`) tested with Vitest 5 in Node, a Vite 8 page that solves in a module Web Worker, and a GitHub Actions workflow that tests, builds and deploys to GitHub Pages.
-5. For file I/O in phase 2: **read-excel-file + write-excel-file** for xlsx and **Papa Parse** for csv (section 6).
+5. For file I/O in phase 2: **read-excel-file + write-excel-file** for xlsx and **Papa Parse** for csv (section 6). Phase 4 kept the xlsx libraries and replaced Papa Parse with a port of Python's csv reader (decision 0002).
 
 Nothing found blocks highs-js. The workarounds needed are listed in section 7.
 

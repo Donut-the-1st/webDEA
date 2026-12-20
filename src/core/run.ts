@@ -15,6 +15,7 @@ import type { DeaContext, ModelOrientation, ModelRun, ModelSolution, ModelSpec, 
 import { DeaError, isOn, parameterList, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
 import type { Parameters, ReturnsToScale } from './params.ts';
 import { createBounds } from './restrictions.ts';
+import { formatFloat } from './pyformat.ts';
 
 export type SolutionType = 'Solution' | 'SolutionWithVRS' | 'SolutionWithSuperEfficiency';
 
@@ -41,6 +42,8 @@ export interface ModelOutcome {
   returnsToScale: ReturnsToScale;
   phase: 1 | 2;
   solutionType: SolutionType;
+  /** Whether scores above 1 are allowed (pyDEA's SolutionWithSuperEfficiency, also inside a SolutionWithVRS). */
+  superEfficiency: boolean;
   /** The label of the VRS dual column (the returns to scale of a non-CRS model). */
   rtsLabel?: ReturnsToScale;
   /** The model's options, as runDea derived them from the parameters. */
@@ -399,6 +402,7 @@ function outcome(ctx: DeaContext, plan: ModelPlan, solution: ModelSolution, phas
     returnsToScale: spec.rts,
     phase,
     solutionType: solution.vrsLabel ? 'SolutionWithVRS' : solution.superEfficiency ? 'SolutionWithSuperEfficiency' : 'Solution',
+    superEfficiency: solution.superEfficiency,
     ...(solution.vrsLabel ? { rtsLabel: solution.vrsLabel } : {}),
     spec,
     dmus: names.map((name, d) => {
@@ -447,10 +451,15 @@ function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOpt
   validateData(data);
   const { inputs, outputs } = inputAndOutputCategories(params, data, options);
   const plans = buildModels(params, data, inputs, outputs);
-  // the data must be finite where the LPs use it (PuLP refuses NaN and inf coefficients)
+  // the data must be finite where the LPs use it. pyDEA stops with PuLP's
+  // "Cannot multiply variables with NaN/inf values"; webDEA names the value
+  // (docs/differences.md)
   for (const c of [...inputs, ...outputs]) {
     const column = data.categories.indexOf(c);
-    if (data.values.some((row) => !Number.isFinite(row[column]!))) throw new DeaError('Cannot multiply variables with NaN/inf values');
+    const d = data.values.findIndex((row) => !Number.isFinite(row[column]!));
+    if (d >= 0) {
+      throw new DeaError(`DMU <${data.dmus[d]}> has the value ${formatFloat(data.values[d]![column]!)} for category <${c}>. Values must be finite numbers`);
+    }
   }
   const rtsValues = parseReturnsToScale(params.RETURN_TO_SCALE);
   const hasCrsAndVrs = rtsValues.includes('CRS') && rtsValues.includes('VRS');

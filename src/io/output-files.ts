@@ -19,15 +19,40 @@ import type { OutputSheet, OutputValue } from './solution-sheets.ts';
  * written with '%.6f' (also text such as a DMU named "1", which becomes
  * "1.000000", or "nan"); any other text as it is.
  */
-export function formatCsvValue(value: OutputValue): string {
+export function formatCsvValue(value: OutputValue, safe = false): string {
   if (typeof value === 'number') return formatFixed(value);
   try {
     return formatFixed(pyFloat(value));
   } catch (error) {
-    if (error instanceof DeaError) return value;
+    if (error instanceof DeaError) return safe ? safeCsvText(value) : value;
     throw error;
   }
 }
+
+/**
+ * Characters that make a spreadsheet read a csv cell as a formula (OWASP's
+ * list): `=`, `+`, `-`, `@`, tab and carriage return. Full-width forms are
+ * included because some spreadsheets fold them to ASCII.
+ */
+const FORMULA_START = /^[\s\u3000]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/u;
+
+/**
+ * Text for a "safe" csv file: text that a spreadsheet would run as a formula
+ * (such as a DMU named `=HYPERLINK(...)`) gets a leading `'`, so it is shown
+ * as text, and a value with a comma, quote or line break is quoted as RFC
+ * 4180 says, so it stays in one cell. Numbers are never changed. pyDEA's
+ * format does neither (docs/differences.md).
+ */
+export function safeCsvText(text: string): string {
+  const neutral = FORMULA_START.test(text) ? `'${text}` : text;
+  return /[",\r\n]/.test(neutral) ? `"${neutral.replace(/"/g, '""')}"` : neutral;
+}
+
+/**
+ * How csv files are written: `pydea` is pyDEA's text, unchanged; `safe`
+ * neutralises formulas and quotes text for spreadsheets (safeCsvText).
+ */
+export type CsvStyle = 'pydea' | 'safe';
 
 /**
  * pyDEA's SolutionTextWriter with ',' as the delimiter: each new row starts
@@ -35,7 +60,7 @@ export function formatCsvValue(value: OutputValue): string {
  * get no padding, a new row that starts after column 0 gets one leading
  * delimiter, and nothing is quoted.
  */
-export function sheetToCsv(sheet: OutputSheet): string {
+export function sheetToCsv(sheet: OutputSheet, style: CsvStyle = 'pydea'): string {
   let text = '';
   let currentRow = -1;
   let currentColumn = -1;
@@ -46,7 +71,7 @@ export function sheetToCsv(sheet: OutputSheet): string {
     } else text += ',';
     currentRow = row;
     currentColumn = column;
-    text += formatCsvValue(value);
+    text += formatCsvValue(value, style === 'safe');
   }
   return text;
 }
@@ -88,7 +113,7 @@ export async function sheetsToXlsx(sheets: readonly OutputSheet[]): Promise<Uint
  * output file holding `<sheet>.csv` for each sheet, as pyDEA's TxtWriter
  * writes them. Text is UTF-8 with '\n' line ends.
  */
-export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string): Uint8Array {
+export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string, style: CsvStyle = 'pydea'): Uint8Array {
   // the folder is one path part, so unzipping cannot write outside the chosen folder
   if (folder === '' || folder === '.' || folder === '..' || /[/\\]/.test(folder)) {
     throw new Error(`Not a folder name for the csv files: ${JSON.stringify(folder)}`);
@@ -98,7 +123,7 @@ export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string): 
     let name = `${folder}/${sheet.name}.csv`;
     // pyDEA renames a clashing file with _1, _2, ... (change_to_unique_name_if_needed)
     for (let i = 1; name in files; i++) name = `${folder}/${sheet.name}_${i}.csv`;
-    files[name] = strToU8(sheetToCsv(sheet));
+    files[name] = strToU8(sheetToCsv(sheet, style));
   }
   // a fixed time keeps the zip the same for the same results
   return zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) });
@@ -148,8 +173,13 @@ export interface SolutionFile extends OutputFileName {
 }
 
 /** The solution file for the sheets: xlsx, or a zip file of csv files. */
-export async function solutionFile(sheets: readonly OutputSheet[], params: Parameters, format: OutputFormat): Promise<SolutionFile> {
+export async function solutionFile(
+  sheets: readonly OutputSheet[],
+  params: Parameters,
+  format: OutputFormat,
+  csvStyle: CsvStyle = 'pydea',
+): Promise<SolutionFile> {
   const name = outputFileName(params, format);
-  const bytes = name.format === 'xlsx' ? await sheetsToXlsx(sheets) : sheetsToCsvZip(sheets, name.folder!);
+  const bytes = name.format === 'xlsx' ? await sheetsToXlsx(sheets) : sheetsToCsvZip(sheets, name.folder!, csvStyle);
   return { ...name, bytes };
 }

@@ -7,7 +7,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 import { DeaError, makeParameters } from '../src/core/index.ts';
 import { formatFixed, roundSignificant } from '../src/core/pyformat.ts';
-import { formatCalculationTime, formatCsvValue, formatRunDate, outputFileName, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
+import { formatCalculationTime, formatCsvValue, formatRunDate, outputFileName, safeCsvText, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
 
 describe('Python number formatting', () => {
   test.each([
@@ -88,6 +88,44 @@ describe('csv files', () => {
     for (const folder of ['', '.', '..', 'a/b', 'a\\b']) {
       expect(() => sheetsToCsvZip([{ name: 'A', writes: [] }], folder)).toThrow();
     }
+  });
+});
+
+describe('safe csv', () => {
+  test.each([
+    ['=1+1', "'=1+1"],
+    ['+A1', "'+A1"],
+    ['-2+3', "'-2+3"],
+    ['@SUM(A1)', "'@SUM(A1)"],
+    ['\t=1', "'\t=1"],
+    ['\r=1', '"\'\r=1"'],
+    ['  =1', "'  =1"],
+    ['\uFF1D1+1', "'\uFF1D1+1"],
+    ['=HYPERLINK("http://x","y")', '"\'=HYPERLINK(""http://x"",""y"")"'],
+    ['input orientation, CRS', '"input orientation, CRS"'],
+    ['say "hi"', '"say ""hi"""'],
+    ['a\nb', '"a\nb"'],
+    ['Hospital A', 'Hospital A'],
+    ['', ''],
+  ])('text %j is written as %j', (text, safe) => {
+    expect(safeCsvText(text)).toBe(safe);
+  });
+
+  test('numbers, and text Python reads as a number, are written as in pyDEA', () => {
+    for (const value of [-1.5, 0, Infinity, -Infinity, Number.NaN, '-1', '+2', '-inf', ' 1_0 ']) {
+      expect(formatCsvValue(value, true)).toBe(formatCsvValue(value));
+    }
+  });
+
+  test('the safe style changes only text cells', () => {
+    const sheet = {
+      name: 'S',
+      writes: [[0, 0, 'input orientation, CRS'], [1, 0, '=cmd'], [1, 1, -0.25], [2, 0, 'DMU 1'], [2, 1, '1']] as const,
+    };
+    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] })).toBe('\ninput orientation, CRS\n=cmd,-0.250000\nDMU 1,1.000000');
+    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe')).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1.000000');
+    const zip = unzipSync(sheetsToCsvZip([{ name: 'S', writes: [...sheet.writes] }], 'r', 'safe'));
+    expect(strFromU8(zip['r/S.csv']!)).toBe(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe'));
   });
 });
 

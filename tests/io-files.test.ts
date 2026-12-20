@@ -106,6 +106,8 @@ describe('safe csv', () => {
     ['say "hi"', '"say ""hi"""'],
     ['a\nb', '"a\nb"'],
     ['Hospital A', 'Hospital A'],
+    ['-', '-'],
+    ['=', '='],
     ['', ''],
   ])('text %j is written as %j', (text, safe) => {
     expect(safeCsvText(text)).toBe(safe);

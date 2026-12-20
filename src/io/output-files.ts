@@ -63,7 +63,8 @@ const FORMULA_START = /^[\s\u3000]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/u;
  * full-width character (docs/differences.md).
  */
 export function safeCsvText(text: string): string {
-  const neutral = FORMULA_START.test(text) ? `'${text}` : text;
+  // one character is not a formula: the Peers sheet writes '-' for a DMU that is not a peer (pyDEA 4d4cec2)
+  const neutral = text.length > 1 && FORMULA_START.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(neutral) ? `"${neutral.replace(/"/g, '""')}"` : neutral;
 }
 

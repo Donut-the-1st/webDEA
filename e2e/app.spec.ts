@@ -1,0 +1,232 @@
+/**
+ * The page in real browsers (Chromium, Firefox, WebKit), on the production
+ * build under the GitHub Pages base path: loading files, editing the table,
+ * the options' rules, the weights editor, runs with progress and cancel, and
+ * the downloaded files. A reference case from pyDEA checks that the scores
+ * in the downloaded xlsx file match pyDEA's.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import type { Download, Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
+import readXlsxFile from 'read-excel-file/universal-single-thread';
+
+const root = path.resolve(import.meta.dirname, '..');
+const pydeaData = (name: string) => path.join(root, 'tests/reference/data/pydea-tests', name);
+const caseFile = (name: string) => path.join(root, 'tests/reference/cases', `${name}.txt`);
+
+async function open(page: Page): Promise<void> {
+  await page.goto('./');
+  await expect(page.locator('#status')).toHaveText('Ready.', { timeout: 60_000 });
+}
+
+async function bytesOf(download: Download): Promise<Uint8Array> {
+  return new Uint8Array(fs.readFileSync((await download.path())!));
+}
+
+async function runAndWait(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#status')).toHaveText(/^Solved \d+ models? in/, { timeout: 90_000 });
+}
+
+function csvFile(rows: string): { name: string; mimeType: string; buffer: Buffer } {
+  return { name: 'data.csv', mimeType: 'text/csv', buffer: Buffer.from(rows) };
+}
+
+test('HiGHS loads in the worker under the Pages base path', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\.\d+\.\d+ \(ae2dc9e/);
+});
+
+test('a reference case loaded with its data matches pyDEA', async ({ page }) => {
+  const name = 'env_abs_example2';
+  const reference = JSON.parse(fs.readFileSync(path.join(root, 'tests/reference/pydea', name, 'reference.json'), 'utf8')) as {
+    models: { model: string; dmus: { name: string; efficiency?: number }[] }[];
+  };
+  await open(page);
+  await page.locator('#params-file').setInputFiles([caseFile(name), pydeaData('DEA_example2_data.csv')]);
+  await expect(page.locator('#status')).toHaveText(`Loaded parameters from ${name}.txt.`);
+  await expect(page.locator('#data-file-name')).toHaveText('File: DEA_example2_data.csv');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', 'I2', 'I3']);
+  await expect(page.locator('#output-categories th[scope="row"]')).toHaveText(['O1', 'O2']);
+  await expect(page.locator('input[name="rts"][value="CRS"]')).toBeChecked();
+  await expect(page.locator('input[name="orientation"][value="both"]')).toBeChecked();
+  await expect(page.getByRole('tab', { name: 'Weights editor*' })).toBeVisible();
+
+  await runAndWait(page);
+  await expect(page.getByRole('tab', { name: 'Solution*' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toBeVisible();
+  await expect(page.locator('#solution-data-file')).toHaveText('Data from file: DEA_example2_data.csv');
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save solution' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('DEA_example2_data_result.xlsx');
+  await expect(page.getByRole('tab', { name: 'Solution', exact: true })).toBeVisible();
+  const sheets = await readXlsxFile(await bytesOf(download));
+  expect(sheets.map((s) => s.sheet)).toContain('EfficiencyScores');
+  // EfficiencyScores: each model's block starts with its label
+  const scores = new Map<string, Map<string, number>>();
+  let model: Map<string, number> | undefined;
+  for (const row of sheets.find((s) => s.sheet === 'EfficiencyScores')!.data) {
+    const [first, second] = row;
+    if (typeof first === 'string' && reference.models.some((m) => m.model === first)) scores.set(first, (model = new Map()));
+    else if (model && typeof first === 'string' && typeof second === 'number') model.set(first, second);
+  }
+  expect([...scores.keys()]).toEqual(reference.models.map((m) => m.model));
+  for (const m of reference.models) {
+    for (const dmu of m.dmus) expect(Math.abs(scores.get(m.model)!.get(dmu.name)! - dmu.efficiency!)).toBeLessThanOrEqual(1e-9);
+  }
+});
+
+test('editing the table: names, highlighting and usable columns', async ({ page }) => {
+  await open(page);
+  const cellInput = (r: number, c: number) => page.locator(`input[data-kind="cell"][data-row="${r}"][data-column="${c}"]`);
+  await cellInput(0, 0).fill('3');
+  // pyDEA names an unnamed row and column
+  await expect(page.locator('input[data-kind="name"][data-row="0"]')).toHaveValue('DMU1');
+  await expect(page.locator('input[data-kind="header"][data-column="0"]')).toHaveValue('Category1');
+  await cellInput(1, 0).fill('0');
+  await expect(cellInput(1, 0).locator('..')).toHaveClass('zero');
+  const useAsInput = page.getByRole('checkbox', { name: 'Use Category1 as an input' });
+  await expect(useAsInput).toBeEnabled();
+  await useAsInput.check();
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
+  // a negative value makes the column unusable, and it leaves the inputs
+  await cellInput(1, 0).fill('-1');
+  await expect(cellInput(1, 0)).toHaveAttribute('aria-invalid', 'true');
+  await expect(useAsInput).toBeDisabled();
+  await expect(page.locator('#input-categories')).toContainText('None.');
+  // a valid value again: the column is an input again (its box stayed ticked)
+  await cellInput(1, 0).fill('2');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
+  // renaming the column renames the input category
+  await page.locator('input[data-kind="header"][data-column="0"]').fill('Labour');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Labour']);
+  // a number is not a valid category name
+  await page.locator('input[data-kind="header"][data-column="0"]').fill('12');
+  await expect(page.locator('input[data-kind="header"][data-column="0"]')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#data-file-name')).toHaveText('File: *');
+});
+
+test('options follow pyDEA\'s rules', async ({ page }) => {
+  await open(page);
+  const option = (name: string, value: string) => page.locator(`input[name="${name}"][value="${value}"]`);
+  await expect(option('rts', 'VRS')).toBeChecked();
+  await expect(option('orientation', 'non')).toBeDisabled();
+  // the last returns to scale stays ticked
+  await option('rts', 'VRS').click();
+  await expect(option('rts', 'VRS')).toBeChecked();
+  await option('form', 'multi').check();
+  await expect(option('flag', 'MAXIMIZE_SLACKS')).toBeDisabled();
+  await option('measure', 'SBM').check();
+  await expect(option('form', 'env')).toBeChecked();
+  await expect(option('form', 'multi')).toBeDisabled();
+  await expect(option('flag', 'USE_SUPER_EFFICIENCY')).toBeDisabled();
+  await expect(option('orientation', 'non')).toBeEnabled();
+  await option('orientation', 'non').check();
+  await option('measure', 'radial').check();
+  await expect(option('orientation', 'input')).toBeChecked();
+  await expect(option('flag', 'MAXIMIZE_SLACKS')).toBeEnabled();
+});
+
+test('the weights editor shows bad lines, and the parameters file keeps the good ones', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(pydeaData('DEA_example2_data.csv'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded DEA_example2_data\.csv/);
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await page.getByLabel('Enter absolute weight restrictions:').fill('I1 <= 0.6\nNope >= 1\nI1/I2 <= 5');
+  await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+  const errors = page.locator('#weights-ABS_WEIGHT_RESTRICTIONS-errors li');
+  await expect(errors).toHaveText([
+    'Line 2: Incorrect constraint, category does not exist: Nope >= 1',
+    'Line 3: Constraint I1/I2 <= 5 is a price ratio constraint. Use absolute weight restriction type constraint instead.',
+  ]);
+  await expect(page.locator('#weights-warning')).toContainText('Some of the weight restrictions cannot be parsed');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save parameters' }).click();
+  const text = strFromU8(await bytesOf(await downloading));
+  expect(text).toContain('<ABS_WEIGHT_RESTRICTIONS> {I1 <= 0.6}\n');
+  expect(text).toContain('<DATA_FILE> {DEA_example2_data.csv}\n');
+});
+
+test('an xlsx file with several sheets asks which sheet to read', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(pydeaData('DEA_example_data.xlsx'));
+  const dialog = page.getByRole('dialog', { name: 'Choose a sheet' });
+  await expect(dialog).toBeVisible();
+  const options = await dialog.locator('option').allTextContents();
+  expect(options.length).toBeGreaterThan(1);
+  await dialog.getByLabel('Choose sheet name where data is stored:').selectOption(options[0]!);
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  await expect(page.locator('#status')).toHaveText(new RegExp(`^Loaded DEA_example_data\\.xlsx, sheet ${options[0]}`));
+});
+
+test('safe csv neutralises formulas; pyDEA format keeps the text', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\n"=HYPERLINK(""http://example.invalid"",""x"")",2,3\n"B, Ltd",4,1\n@SUM,1,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv: 3 DMUs/);
+  await page.getByRole('checkbox', { name: 'Use I1 as an input' }).check();
+  await page.getByRole('checkbox', { name: 'Use O1 as an output' }).check();
+  await runAndWait(page);
+  await page.locator('input[name="solution-format"][value="csv"]').check();
+  const save = async (style: string) => {
+    await page.locator('#csv-style').selectOption(style);
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save solution' }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('data_result.zip');
+    return strFromU8(unzipSync(await bytesOf(download))['data_result/EfficiencyScores.csv']!);
+  };
+  const safe = await save('safe');
+  expect(safe).toContain('\n"\'=HYPERLINK(""http://example.invalid"",""x"")",');
+  expect(safe).toContain('\n"B, Ltd",');
+  expect(safe).toContain("\n'@SUM,");
+  expect(safe).toContain('\n"input orientation, VRS"');
+  const pydea = await save('pydea');
+  expect(pydea).toContain('\n=HYPERLINK("http://example.invalid","x"),');
+  expect(pydea).toContain('\ninput orientation, VRS');
+});
+
+test('saving the edited data as csv', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,0.1234567,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.locator('input[data-kind="cell"][data-row="1"][data-column="1"]').fill('9.5');
+  await expect(page.locator('#data-file-name')).toHaveText('File: data.csv*');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save data', exact: true }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('data.csv');
+  expect(strFromU8(await bytesOf(download))).toBe('DMU,I1,O1\nA,0.1234567,3\nB,4,9.5\n');
+  await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+});
+
+test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Both input and output categories must be specified' })).toBeVisible();
+});
+
+test('a large run shows progress and can be cancelled, and the next run works', async ({ page }) => {
+  await open(page);
+  await page.locator('#sample').selectOption('book1');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+  await page.locator('input[name="orientation"][value="both"]').check();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#status')).toHaveText(/^Solving: \d+ of 8000 LPs$/, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#status')).toHaveText('Cancelled.');
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).uncheck();
+  await page.locator('input[name="orientation"][value="input"]').check();
+  await page.locator('#sample').selectOption('page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  await runAndWait(page);
+  await expect(page.getByRole('tab', { name: 'Peers' })).toBeVisible();
+});

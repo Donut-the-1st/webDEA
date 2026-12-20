@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is done: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. Phase 5 (the page) is in review: every function of pyDEA's GUI, the worker, a safe csv style, and browser tests in Chromium, Firefox and WebKit. The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is done: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. Phase 5 (the page) is done: every function of pyDEA's GUI, the worker, a safe csv style, and browser tests in Chromium, Firefox and WebKit. Phase 6 (hardening) is in review: the page's files compared with pyDEA's for every reference case in three browsers and on the live site, the reference set cross-checked on Windows, and runs of 1,500 DMUs and more (`docs/research/phase6/`). A known problem shared with pyDEA: on large, wide-ranging data the envelopment form can return a non-optimal score (pyDEA fork issue 13, `tests/large.test.ts`). The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).
@@ -38,6 +38,9 @@ npm run dev         # Vite dev server
 npm run build       # typecheck + production build into dist/
 npm test            # Vitest (core, I/O and the page's model, in Node); ~30 s, mostly the 1000-DMU Book1 data
 npm run e2e         # Playwright: the production build under /webDEA/ in Chromium, Firefox and WebKit
+E2E_BASE_URL=https://donut-the-1st.github.io/webDEA/ npx playwright test   # the same tests against the live site
+E2E_LARGE_DIR=<folder> npx playwright test e2e/large.spec.ts --project=chromium   # time large runs in the page
+node scripts/make_large_data.ts 1500 large1500.xlsx   # synthetic data of any size (tests/large-data.ts)
 npx playwright test --project=webkit   # one browser
 npx vitest run tests/lp.test.ts -t "statuses"   # one file / one test
 npm run typecheck   # tsc --noEmit
@@ -50,6 +53,7 @@ node scripts/bench.ts env_book1 3               # timing on Book1
 - Node runs `.ts` files directly (type stripping), so code must use erasable TypeScript only (`erasableSyntaxOnly`: no enums, namespaces or parameter properties).
 - `tests/io-output.test.ts` compares webDEA's xlsx and csv files with pyDEA's for every reference case. The cases' data files from pyDEA's tests are copied in `tests/reference/data/pydea-tests/` (pyDEA 3fee3af), so the tests don't need pyDEA.
 - The reference set (`tests/reference/`, described in its README) comes from pyDEA through `scripts/make_reference.py`, which runs pyDEA's own CLI routine on each parameter file in `tests/reference/cases/` and keeps every solution at full precision (the CLI's csv output has 6 decimals) plus the xlsx and csv files the CLI writes. Run it with pyDEA's environment, `PYTHONHASHSEED=0` and `PYTHONDONTWRITEBYTECODE=1`, with pyDEA on `PYTHONPATH`; it works in a temp directory, so nothing is written inside the pyDEA folder. Each `reference.json` records the pyDEA commit in `source`. The phase 1 fixtures (`tests/reference/*.json`) were written by `scripts/make_fixtures.py` from `docs/research/phase1/cases/`.
+- `scripts/compare_reference.py` compares two copies of the reference set (for example one made on Windows with the user's pyDEA environment) value by value; on pyDEA 3fee3af the Windows and Linux sets are identical (phase 6).
 - `docs/research/phase1/capture.py` and `replay.mjs` record every HiGHS call pyDEA makes and replay it in highs-js. Use them to find out why a result differs from pyDEA.
 
 ## Architecture
@@ -72,7 +76,7 @@ node scripts/bench.ts env_book1 3               # timing on Book1
 - `src/ui/`: the page, pyDEA's GUI. It talks to the worker by messages only (`solver-client.ts`) and calls no solver; it uses the pure helpers of `core` and `io` (parameters, names, formatting).
   - `grid.ts` and `settings.ts` have no DOM and are tested in Node (`tests/ui-model.test.ts`): the data table with pyDEA's rules (zero and invalid cells, usable columns, automatic names), and each option as a change to the parameters (input/output exclusivity, SBM and multiplier rules, loading a parameters file, the weights editor's check).
   - `main.ts` is the controller. The parameters are the single source of truth for the options, as in pyDEA. `data-table.ts` draws the paged table, `solution-view.ts` the sheet tabs, `dom.ts` has the helpers (tabs, dialogs, messages, downloads).
-- `e2e/`: Playwright browser tests of the page (`npm run e2e`).
+- `e2e/`: Playwright browser tests of the page (`npm run e2e`). `pydea-parity.spec.ts` loads every solved reference case in the page from its parameters and data files, runs it and compares the downloaded xlsx and csv files with pyDEA's (rules in `compare-output.ts`, itself tested by `tests/compare-output.test.ts`) and with what the core writes in Node, which must be identical. `pydea-errors.spec.ts` checks the error cases, where the page does what pyDEA's GUI does. `large.spec.ts` measures large runs (only with `E2E_LARGE_DIR`).
 - `tests/`: Vitest tests. `tests/reference/` holds the reference results generated from pyDEA. `tests/fixtures.ts` loads them.
 - `docs/decisions/`: decision records. `docs/research/`: scripts and raw results behind them. `docs/differences.md`: intentional differences from pyDEA.
 

@@ -89,8 +89,8 @@
             <span id="solution-status" class="muted" role="status"></span>
           </div>
           <p class="muted" id="csv-style-help" hidden>
-            “Safe for spreadsheets” stops a spreadsheet from running text such as a DMU named <code>=1+1</code> as a formula, and keeps text with commas in one cell.
-            “pyDEA format” writes the files exactly as pyDEA does.
+            Both styles stop a spreadsheet from running text such as a DMU named <code>=1+1</code> as a formula, and keep text with commas in one cell.
+            “pyDEA format” writes the files exactly as pyDEA does. “Safe for spreadsheets” also catches a formula after spaces or in full-width characters, which pyDEA's format misses.
           </p>
           <p class="file-name" id="solution-data-file"></p>
           <div id="solution-view"><p class="muted">Run a model to see its solution here.</p></div>

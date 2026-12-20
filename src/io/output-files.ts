@@ -10,7 +10,7 @@ import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import { formatFixed, roundSignificant } from '../core/pyformat.ts';
 import { baseName } from './params-file.ts';
-import { fileExtension } from './read-data.ts';
+import { detectFileFormat, fileExtension } from './read-data.ts';
 import { sheetCells } from './solution-sheets.ts';
 import type { OutputSheet, OutputValue } from './solution-sheets.ts';
 
@@ -162,8 +162,8 @@ export interface OutputFileName {
  * pyDEA's auto_name_if_needed and the format choice of its run routine:
  * when OUTPUT_FILE is empty or "auto" (case ignored), the name is
  * `<data file name without extension>_result` and the format is the one
- * asked for; otherwise OUTPUT_FILE's file name decides, and it must end in
- * .xlsx or .csv. The browser saves to the user's downloads, so the folder
+ * asked for; otherwise OUTPUT_FILE's file name decides: .xlsx or .csv (case
+ * ignored), or the format asked for when it has no extension. The browser saves to the user's downloads, so the folder
  * part of OUTPUT_FILE is ignored, and pyDEA's `_1`, `_2` suffixes for an
  * existing file are left to the browser (docs/differences.md).
  */
@@ -176,15 +176,23 @@ export function outputFileName(params: Parameters, format: OutputFormat): Output
     const stem = dot > 0 && data.slice(0, dot).replace(/\./g, '') !== '' ? data.slice(0, dot) : data;
     name = `${stem}_result.${format}`;
   } else name = baseName(output);
-  if (name.endsWith('.xlsx')) return { format: 'xlsx', fileName: name };
-  if (name.endsWith('.csv')) {
-    // TxtWriter's folder is os.path.splitext(name)[0], which keeps leading
-    // dots: ".csv" and "...csv" have no extension, so the folder is the whole
-    // name (never "", "." or "..")
-    const folder = fileExtension(name) === '.csv' ? name.slice(0, -'.csv'.length) : name;
-    return { format: 'csv', fileName: `${folder}.zip`, folder };
+  // pyDEA's detect_file_format: the extension (case ignored), or for a name
+  // with no extension the format asked for (a download is always a new file)
+  let chosen: OutputFormat;
+  try {
+    chosen = detectFileFormat(name, undefined, format);
+  } catch (error) {
+    if (error instanceof DeaError) throw new DeaError(`File ${output} has unsupported output format`);
+    throw error;
   }
-  throw new DeaError(`File ${output} has unsupported output format`);
+  // TxtWriter's folder is os.path.splitext(name)[0], which keeps leading
+  // dots: ".csv" and "...csv" have no extension, so the folder is the whole
+  // name (never "", "." or "..")
+  const extension = fileExtension(name);
+  const stem = extension ? name.slice(0, -extension.length) : name;
+  // a name with no extension gets one, so the browser and the system know the file
+  if (chosen === 'xlsx') return { format: 'xlsx', fileName: extension ? name : `${name}.xlsx` };
+  return { format: 'csv', fileName: `${stem}.zip`, folder: stem };
 }
 
 export interface SolutionFile extends OutputFileName {

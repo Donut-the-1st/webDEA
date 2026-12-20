@@ -12,6 +12,7 @@
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
+import { unzipSync } from 'fflate';
 import { decodeText, readPythonCsv } from './text.ts';
 
 /** A DMU or category name: text, or a number when an xlsx cell holds one (pyDEA keeps its type). */
@@ -283,21 +284,56 @@ export function fileExtension(fileName: string): string {
   return dot > 0 && base.slice(0, dot).replace(/\./g, '') !== '' ? base.slice(dot) : '';
 }
 
+export type FileFormat = 'xlsx' | 'csv';
+
+/** Whether bytes are a zip file holding xl/workbook.xml: an xlsx workbook (pyDEA's _format_from_content). */
+function zipHasWorkbook(bytes: Uint8Array): boolean {
+  let found = false;
+  try {
+    unzipSync(bytes, {
+      filter: (file) => {
+        if (file.name === 'xl/workbook.xml') found = true;
+        return false;
+      },
+    });
+  } catch {
+    return false;
+  }
+  return found;
+}
+
 /**
- * Reads a data file chosen by its extension, .xlsx or .csv (case ignored,
- * see docs/differences.md). pyDEA refuses any other with "<ext> format is
- * not supported".
+ * pyDEA's file_format.detect_file_format: a .xlsx or .csv extension (case
+ * ignored) decides the format; with no extension, an existing file's bytes
+ * do (a zip file holding xl/workbook.xml is xlsx, anything else csv) and a
+ * new file gets `defaultFormat`. Any other extension is refused with
+ * "<ext> format is not supported".
+ */
+export function detectFileFormat(fileName: string, bytes?: Uint8Array | ArrayBuffer, defaultFormat?: FileFormat): FileFormat {
+  const extension = fileExtension(fileName);
+  if (extension) {
+    const format = extension.slice(1).toLowerCase();
+    if (format === 'xlsx' || format === 'csv') return format;
+    throw new DeaError(`.${format} format is not supported`);
+  }
+  if (bytes !== undefined) {
+    const input = toUint8Array(bytes);
+    const zip = input.length >= 4 && input[0] === 0x50 && input[1] === 0x4b && input[2] === 0x03 && input[3] === 0x04;
+    if (!zip) return 'csv';
+    if (zipHasWorkbook(input)) return 'xlsx';
+    throw new DeaError(`File ${fileName} is an archive but not an xlsx workbook`);
+  }
+  if (defaultFormat) return defaultFormat;
+  throw new DeaError(`Cannot determine format of ${fileName}: it has no extension and does not exist`);
+}
+
+/**
+ * Reads a data file as pyDEA's read_data does: .xlsx or .csv by its
+ * extension (case ignored, see docs/differences.md), or by its content when
+ * the name has no extension (detectFileFormat).
  */
 export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBuffer, sheet = ''): Promise<DataTable> {
-  const extension = fileExtension(fileName);
-  switch (extension.toLowerCase()) {
-    case '.xlsx':
-      return readXlsxData(bytes, sheet);
-    case '.csv':
-      return readCsvData(decodeText(bytes));
-    default:
-      throw new DeaError(`${extension} format is not supported`);
-  }
+  return detectFileFormat(fileName, bytes) === 'xlsx' ? readXlsxData(bytes, sheet) : readCsvData(decodeText(bytes));
 }
 
 /**

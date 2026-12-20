@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { decodeText, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { decodeText, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 
@@ -301,5 +301,15 @@ test('the file type comes from the extension', async () => {
   // case is ignored (pyDEA reads only .xlsx and .csv in lower case)
   expect((await readDataFile('DATA.CSV', new TextEncoder().encode(',a\nA,1\n'))).categories).toEqual(['a']);
   await expect(readDataFile('data.xls', new Uint8Array())).rejects.toThrow(new DeaError('.xls format is not supported'));
-  await expect(readDataFile('data', new Uint8Array())).rejects.toThrow(new DeaError(' format is not supported'));
+});
+
+test('a data file with no extension is read by its content, as pyDEA b3d7870 does', async () => {
+  expect((await readDataFile('data', new TextEncoder().encode(',a\nA,1\n'))).categories).toEqual(['a']);
+  const xlsx = new Uint8Array(await writeXlsxFile([['', 'a'], ['A', 1]]).toArrayBuffer());
+  expect((await readDataFile('data', xlsx)).categories).toEqual(['a']);
+  expect(detectFileFormat('data', xlsx)).toBe('xlsx');
+  expect(detectFileFormat('data', new Uint8Array())).toBe('csv');
+  expect(detectFileFormat('new', undefined, 'xlsx')).toBe('xlsx');
+  expect(() => detectFileFormat('data', zipSync({ 'a.txt': new Uint8Array([1]) }))).toThrow(new DeaError('File data is an archive but not an xlsx workbook'));
+  expect(() => detectFileFormat('new')).toThrow(new DeaError('Cannot determine format of new: it has no extension and does not exist'));
 });

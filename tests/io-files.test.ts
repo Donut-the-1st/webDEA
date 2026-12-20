@@ -167,9 +167,14 @@ describe('output file name', () => {
     [{ DATA_FILE: 'a.b.csv', OUTPUT_FILE: '  ' }, 'xlsx', { format: 'xlsx', fileName: 'a.b_result.xlsx' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '/tmp/out/res.csv' }, 'xlsx', { format: 'csv', fileName: 'res.zip', folder: 'res' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'res.xlsx' }, 'csv', { format: 'xlsx', fileName: 'res.xlsx' }],
-    // pyDEA's folder is os.path.splitext(name)[0], which keeps a name of leading dots whole
-    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '.csv' }, 'xlsx', { format: 'csv', fileName: '.csv.zip', folder: '.csv' }],
-    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '...csv' }, 'xlsx', { format: 'csv', fileName: '...csv.zip', folder: '...csv' }],
+    // os.path.splitext finds no extension in a name of leading dots, so pyDEA
+    // b3d7870 writes it in the format asked for (detect_file_format)
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '.csv' }, 'xlsx', { format: 'xlsx', fileName: '.csv.xlsx' }],
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '...csv' }, 'csv', { format: 'csv', fileName: '...csv.zip', folder: '...csv' }],
+    // a name with no extension: the format asked for, and the browser gets an extension
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'results' }, 'xlsx', { format: 'xlsx', fileName: 'results.xlsx' }],
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'results' }, 'csv', { format: 'csv', fileName: 'results.zip', folder: 'results' }],
+    [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'RES.XLSX' }, 'csv', { format: 'xlsx', fileName: 'RES.XLSX' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'a..csv' }, 'xlsx', { format: 'csv', fileName: 'a..zip', folder: 'a.' }],
   ] as const)('%j as %s', (params, format, name) => {
     expect(outputFileName(makeParameters(params), format)).toEqual(name);

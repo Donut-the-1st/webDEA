@@ -7,7 +7,7 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { formatParameters, matchDataFile, dataFileName, readParametersFile, fileExtension } from '../io/index.ts';
+import { formatParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, OutputSheet } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
@@ -306,7 +306,7 @@ async function readDataFile(file: File, askSheet = true): Promise<{ table: FileT
   const buffer = await readFile(file);
   const bytes = new Uint8Array(buffer);
   let sheet = '';
-  if (fileExtension(file.name).toLowerCase() === '.xlsx') {
+  if (detectFileFormat(file.name, bytes) === 'xlsx') {
     const names = await client.request('sheetNames', { bytes: buffer.slice(0) });
     if (names.length === 0) {
       showMessage('error', 'The workbook has no sheets');
@@ -439,7 +439,8 @@ $('clear-all').addEventListener('click', () => {
 async function saveData(fileName: string, sheet: string, existing?: Uint8Array): Promise<void> {
   try {
     const bytes = await client.request('dataFile', { fileName, table: gridToSave(state.grid), sheet, existing });
-    const isXlsx = fileExtension(fileName).toLowerCase() === '.xlsx';
+    // a name with no extension keeps the format of the file it replaces, else xlsx (dataFileBytes)
+    const isXlsx = detectFileFormat(fileName, fileExtension(fileName) ? undefined : existing, 'xlsx') === 'xlsx';
     download(fileName, bytes, isXlsx ? MIME.xlsx : MIME.csv);
     state.dataFile = { name: fileName, bytes: isXlsx ? bytes : undefined, sheet: isXlsx ? sheet : '' };
     state.params = { ...state.params, DATA_FILE: fileName };
@@ -594,7 +595,10 @@ $<HTMLInputElement>('params-file').addEventListener('change', async (event) => {
 
 async function loadParameters(files: File[]): Promise<void> {
   const isData = (f: File) => ['.xlsx', '.csv'].includes(fileExtension(f.name).toLowerCase());
-  const paramsFile = files.find((f) => !isData(f));
+  // a data file can have no extension (pyDEA reads it by its content), so a
+  // .txt file is taken as the parameters file first
+  const others = files.filter((f) => !isData(f));
+  const paramsFile = others.find((f) => fileExtension(f.name).toLowerCase() === '.txt') ?? others[0];
   if (!paramsFile) return showMessage('error', 'Choose a parameters file (a text file), with its data file if you want to load both.');
   let loaded: Parameters;
   try {
@@ -607,7 +611,7 @@ async function loadParameters(files: File[]): Promise<void> {
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
     const wanted = dataFileName(loaded);
-    const chosen = matchDataFile(loaded, files.filter(isData));
+    const chosen = matchDataFile(loaded, files.filter((f) => f !== paramsFile));
     const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
     if (chosen) {
       if (!(await loadData(chosen))) return;

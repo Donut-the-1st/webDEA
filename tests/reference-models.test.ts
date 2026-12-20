@@ -1,6 +1,6 @@
 /**
  * webDEA's runs against pyDEA's, for every case of the reference set
- * (tests/reference, pyDEA 3fee3af, PYTHONHASHSEED=0).
+ * (tests/reference, pyDEA b3d7870, PYTHONHASHSEED=0).
  *
  * - Statuses, efficiency scores (within 1e-9), efficiency flags,
  *   returns-to-scale labels, peel-the-onion ranks and numerical warnings

@@ -8,8 +8,8 @@
  * pydea-parity.spec.ts.
  *
  * For each case it records how long loading, the run and saving take, how
- * late the page answers while the worker solves (the worst delay of a
- * timer on the page's main thread), the sizes of the files, and the
+ * late the page answers while the worker solves and while it saves (the
+ * worst delay of a timer on the page's main thread), the sizes of the files, and the
  * differences from pyDEA, in `<folder>/browser-<browser>.json`.
  */
 import fs from 'node:fs';
@@ -80,8 +80,24 @@ for (const name of cases) {
       return Math.round(w.worstDelay);
     });
 
+    // the same probe while the two files are saved
+    await page.evaluate(() => {
+      const w = window as unknown as { worstDelay: number; probe: number };
+      w.worstDelay = 0;
+      let last = performance.now();
+      w.probe = window.setInterval(() => {
+        const now = performance.now();
+        w.worstDelay = Math.max(w.worstDelay, now - last - 50);
+        last = now;
+      }, 50);
+    });
     const xlsx = await save(page, 'xlsx');
     const csv = await save(page, 'csv');
+    const worstSaveDelayMs = await page.evaluate(() => {
+      const w = window as unknown as { worstDelay: number; probe: number };
+      clearInterval(w.probe);
+      return Math.round(w.worstDelay);
+    });
     const result: Record<string, unknown> = {
       case: name,
       browser: info.project.name,
@@ -89,14 +105,25 @@ for (const name of cases) {
       runMs,
       status,
       worstMainThreadDelayMs: worstDelayMs,
+      worstMainThreadDelayWhileSavingMs: worstSaveDelayMs,
       xlsx: { bytes: xlsx.bytes.length, saveMs: xlsx.ms },
       csvZip: { bytes: csv.bytes.length, saveMs: csv.ms },
     };
 
     const pydea = path.join(folder!, 'pydea', name);
     if (fs.existsSync(path.join(pydea, 'result.xlsx'))) {
-      const got = (await readXlsxFile(xlsx.bytes, { trim: false })) as Sheet[];
-      const want = (await readXlsxFile(new Uint8Array(fs.readFileSync(path.join(pydea, 'result.xlsx'))), { trim: false })) as { sheet: string; data: XlsxCell[][] }[];
+      // read-excel-file reads a sheet's XML as one string, which Node limits
+      // to 512 MiB: larger files are compared by their csv files only
+      let got: Sheet[] | undefined;
+      let want: Sheet[] | undefined;
+      try {
+        got = (await readXlsxFile(xlsx.bytes, { trim: false })) as Sheet[];
+        want = (await readXlsxFile(new Uint8Array(fs.readFileSync(path.join(pydea, 'result.xlsx'))), { trim: false })) as { sheet: string; data: XlsxCell[][] }[];
+      } catch (e) {
+        if (!(e instanceof Error && /string longer than/.test(e.message))) throw e;
+        result.xlsxCompared = 'no: too large to read in Node; csv files compared';
+        got = want = undefined;
+      }
       const gotCsv = new Map(Object.entries(unzipSync(csv.bytes)).map(([f, b]) => [path.basename(f, '.csv'), strFromU8(b)]));
       const wantCsv = new Map(fs.readdirSync(path.join(pydea, 'result')).map((f) => [f.slice(0, -4), fs.readFileSync(path.join(pydea, 'result', f), 'utf8')]));
       // with the categories in another order than pyDEA's, degenerate LPs can
@@ -111,7 +138,7 @@ for (const name of cases) {
         outputFile: params.OUTPUT_FILE,
         dmus: tableToData(await readDataFile(path.basename(dataPath), fs.readFileSync(dataPath))).data.dmus.length,
       };
-      const differences = [...compareXlsx(got, want, options), ...compareCsv(gotCsv, wantCsv, options)];
+      const differences = [...(got && want ? compareXlsx(got, want, options) : []), ...compareCsv(gotCsv, wantCsv, options)];
       result.differencesFromPyDEA = differences.length;
       result.firstDifferences = differences.slice(0, 20);
       fs.writeFileSync(path.join(folder!, `differences-${name}-${info.project.name}.log`), differences.join("\n"));

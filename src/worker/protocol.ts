@@ -1,15 +1,38 @@
-/** Messages between the page and the solver worker. */
-import type { DeaData, ModelResult, RadialModelSpec } from '../core/index.ts';
+/** Messages between the page and the worker that reads files, runs models and writes files. */
+import type { Parameters } from '../core/params.ts';
+import type { CsvStyle, DataTable, DataTableToSave, InputData, OutputFormat, OutputSheet, SolutionFile } from '../io/index.ts';
 
-export interface RunRequest {
-  type: 'run';
-  data: DeaData;
-  form: 'envelopment' | 'multiplier';
-  specs: RadialModelSpec[];
+/** What the page asks for, and what each request answers with. */
+export interface Requests {
+  /** The sheet names of an xlsx file. */
+  sheetNames: { request: { bytes: ArrayBuffer }; response: string[] };
+  /** A data file read as pyDEA reads it. */
+  readData: { request: { fileName: string; bytes: ArrayBuffer; sheet: string }; response: DataTable };
+  /** A run of every model the parameters ask for, and its solution sheets. */
+  run: { request: { input: InputData; params: Parameters }; response: RunResult };
+  /** A solution file: xlsx, or a zip file of csv files. */
+  solutionFile: { request: { sheets: OutputSheet[]; params: Parameters; format: OutputFormat; csvStyle: CsvStyle }; response: SolutionFile };
+  /** The edited data as an xlsx or csv file. */
+  dataFile: { request: { fileName: string; table: DataTableToSave; sheet: string; existing?: Uint8Array }; response: Uint8Array };
 }
+
+export type RequestType = keyof Requests;
+
+export interface RunResult {
+  sheets: OutputSheet[];
+  /** Errors pyDEA reports after the results (peel the onion stopped early). */
+  errors: string[];
+  milliseconds: number;
+  /** Number of models solved (with second phases). */
+  models: number;
+}
+
+export type WorkerRequest = { [T in RequestType]: { id: number; type: T } & Requests[T]['request'] }[RequestType];
 
 export type WorkerMessage =
   | { type: 'ready'; highsVersion: string }
-  | { type: 'progress'; model: number; models: number; done: number; total: number }
-  | { type: 'result'; results: ModelResult[]; milliseconds: number }
-  | { type: 'error'; message: string };
+  | { type: 'loadError'; message: string }
+  | { type: 'progress'; id: number; done: number; total: number }
+  | { type: 'done'; id: number; response: unknown }
+  /** `user`: an error pyDEA reports to the user (a DeaError), not a bug. */
+  | { type: 'failed'; id: number; message: string; user: boolean };

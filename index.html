@@ -3,53 +3,215 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Data envelopment analysis in your browser. Your data stays on your computer." />
     <title>webDEA</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M2 14 L6 6 L10 9 L14 2%22 stroke=%22%230969da%22 stroke-width=%222%22 fill=%22none%22/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
+    <a class="skip-link" href="#run">Skip to Run</a>
     <header>
       <h1>webDEA</h1>
-      <p class="tagline">Data envelopment analysis in your browser. Toolchain preview: the data stays on your computer.</p>
+      <p class="tagline">Data envelopment analysis in your browser. Your data is read, solved and saved on your computer, and is never sent anywhere.</p>
     </header>
-    <main>
-      <form id="run-form">
-        <fieldset>
-          <legend>Data</legend>
-          <label>Sample data set
-            <select id="sample">
-              <option value="page181">Hospitals (14 DMUs)</option>
-              <option value="issue2">Issue #2 example (5 DMUs)</option>
-              <option value="book1">Book1 (1000 DMUs)</option>
-            </select>
-          </label>
-          <p id="sample-info" class="muted"></p>
-        </fieldset>
-        <fieldset>
-          <legend>Model</legend>
-          <label><input type="radio" name="form" value="envelopment" checked /> Envelopment</label>
-          <label><input type="radio" name="form" value="multiplier" /> Multiplier</label>
-          <div class="row">
-            <label><input type="checkbox" name="rts" value="CRS" checked /> CRS</label>
-            <label><input type="checkbox" name="rts" value="VRS" checked /> VRS</label>
-            <span class="sep"></span>
-            <label><input type="checkbox" name="orientation" value="input" checked /> Input oriented</label>
-            <label><input type="checkbox" name="orientation" value="output" checked /> Output oriented</label>
-          </div>
-        </fieldset>
-        <div class="actions">
-          <button type="submit" id="run">Run</button>
-          <button type="button" id="cancel" disabled>Cancel</button>
-          <progress id="progress" max="1" value="0"></progress>
-          <span id="status" role="status" class="muted">Loading solver…</span>
+
+    <div id="messages" class="messages" aria-live="assertive"></div>
+
+    <main class="layout">
+      <!-- Data and Solution -->
+      <section class="panel" aria-label="Data and solution">
+        <div class="tabs" role="tablist" aria-label="Data and solution">
+          <button type="button" role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true">Data</button>
+          <button type="button" role="tab" id="tab-solution" aria-controls="panel-solution" aria-selected="false" tabindex="-1">Solution</button>
         </div>
-      </form>
-      <section id="results"></section>
+
+        <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
+          <div class="toolbar">
+            <label class="button">Load data…<input type="file" id="data-file" accept=".xlsx,.csv" class="visually-hidden" /></label>
+            <button type="button" id="data-save">Save data</button>
+            <button type="button" id="data-save-as">Save data as…</button>
+            <span class="sep" aria-hidden="true"></span>
+            <label>Example data
+              <select id="sample">
+                <option value="">Choose…</option>
+                <option value="page181">Hospitals (14 DMUs)</option>
+                <option value="issue2">Issue #2 example (5 DMUs)</option>
+                <option value="book1">Book1 (1000 DMUs)</option>
+              </select>
+            </label>
+          </div>
+          <p class="file-name"><span id="data-file-name">File: none (type data into the table, or load a file)</span></p>
+
+          <details class="modifier">
+            <summary>Add or remove rows and columns</summary>
+            <div class="toolbar">
+              <label>Rows <input type="number" id="row-count" min="1" max="100" value="1" inputmode="numeric" /></label>
+              <button type="button" id="add-rows">Add rows</button>
+              <button type="button" id="remove-rows">Remove selected rows</button>
+              <span class="sep" aria-hidden="true"></span>
+              <label>Columns <input type="number" id="column-count" min="1" max="100" value="1" inputmode="numeric" /></label>
+              <button type="button" id="add-columns">Add columns</button>
+              <button type="button" id="remove-columns">Remove selected columns</button>
+              <span class="sep" aria-hidden="true"></span>
+              <button type="button" id="clear-all">Clear all</button>
+            </div>
+          </details>
+
+          <p class="legend" id="table-legend">
+            <span class="swatch zero" aria-hidden="true">0</span> zero value
+            <span class="swatch invalid" aria-hidden="true">!</span> negative, empty or not a number: the column can't be an input or output.
+            Tick <strong>In</strong> or <strong>Out</strong> above a column to use it.
+          </p>
+          <div class="table-wrap" id="data-table-wrap"></div>
+          <nav class="pager" id="data-pager" aria-label="Data table pages"></nav>
+        </div>
+
+        <div role="tabpanel" id="panel-solution" aria-labelledby="tab-solution" hidden>
+          <div class="toolbar">
+            <fieldset class="inline">
+              <legend>Save solution as</legend>
+              <label><input type="radio" name="solution-format" value="xlsx" checked /> xlsx</label>
+              <label><input type="radio" name="solution-format" value="csv" /> csv (zip file)</label>
+            </fieldset>
+            <label id="csv-style-label" hidden>csv style
+              <select id="csv-style">
+                <option value="safe">Safe for spreadsheets</option>
+                <option value="pydea">pyDEA format (unchanged)</option>
+              </select>
+            </label>
+            <button type="button" id="solution-save" disabled>Save solution</button>
+            <span id="solution-status" class="muted" role="status"></span>
+          </div>
+          <p class="muted" id="csv-style-help" hidden>
+            “Safe for spreadsheets” stops a spreadsheet from running text such as a DMU named <code>=1+1</code> as a formula, and keeps text with commas in one cell.
+            “pyDEA format” writes the files exactly as pyDEA does.
+          </p>
+          <p class="file-name" id="solution-data-file"></p>
+          <div id="solution-view"><p class="muted">Run a model to see its solution here.</p></div>
+        </div>
+      </section>
+
+      <!-- Parameters and Weights editor -->
+      <section class="panel" aria-label="Parameters">
+        <div class="tabs" role="tablist" aria-label="Parameters">
+          <button type="button" role="tab" id="tab-params" aria-controls="panel-params" aria-selected="true">Parameters</button>
+          <button type="button" role="tab" id="tab-weights" aria-controls="panel-weights" aria-selected="false" tabindex="-1">Weights editor</button>
+        </div>
+
+        <div role="tabpanel" id="panel-params" aria-labelledby="tab-params">
+          <div class="toolbar">
+            <label class="button">Load parameters…<input type="file" id="params-file" accept=".txt,.xlsx,.csv,text/plain" multiple class="visually-hidden" aria-describedby="params-help" /></label>
+            <label><input type="checkbox" id="load-without-data" /> Load without data</label>
+            <button type="button" id="params-save">Save parameters</button>
+          </div>
+          <p class="muted small" id="params-help">To load a parameters file with its data, select both files together.</p>
+          <p class="file-name" id="params-file-name">Parameters loaded from file: none</p>
+
+          <fieldset>
+            <legend>Input categories</legend>
+            <div id="input-categories"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Output categories</legend>
+            <div id="output-categories"></div>
+          </fieldset>
+
+          <fieldset id="options">
+            <legend>Options</legend>
+            <fieldset class="inline">
+              <legend>Returns to scale</legend>
+              <label><input type="checkbox" name="rts" value="CRS" /> CRS</label>
+              <label><input type="checkbox" name="rts" value="VRS" /> VRS</label>
+              <label><input type="checkbox" name="rts" value="NIRS" /> NIRS</label>
+              <label><input type="checkbox" name="rts" value="NDRS" /> NDRS</label>
+            </fieldset>
+            <fieldset class="inline">
+              <legend>Orientation</legend>
+              <label><input type="radio" name="orientation" value="input" /> Input</label>
+              <label><input type="radio" name="orientation" value="output" /> Output</label>
+              <label><input type="radio" name="orientation" value="both" /> Both</label>
+              <label><input type="radio" name="orientation" value="non" /> Non-oriented</label>
+            </fieldset>
+            <fieldset class="inline">
+              <legend>Model</legend>
+              <label><input type="radio" name="form" value="env" /> Envelopment</label>
+              <label><input type="radio" name="form" value="multi" /> Multiplier</label>
+            </fieldset>
+            <fieldset class="inline">
+              <legend>Others</legend>
+              <label><input type="checkbox" name="flag" value="MAXIMIZE_SLACKS" /> Two phase</label>
+              <label><input type="checkbox" name="flag" value="USE_SUPER_EFFICIENCY" /> Super efficiency</label>
+              <label><input type="checkbox" name="flag" value="PEEL_THE_ONION" /> Peel the onion</label>
+            </fieldset>
+            <fieldset class="inline">
+              <legend>Measure</legend>
+              <label><input type="radio" name="measure" value="radial" /> Radial</label>
+              <label><input type="radio" name="measure" value="SBM" /> SBM</label>
+            </fieldset>
+            <div class="field">
+              <label for="tolerance">Multiplier model tolerance</label>
+              <input type="text" id="tolerance" size="8" inputmode="decimal" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="categorical">Categorical</label>
+              <select id="categorical"></select>
+            </div>
+          </fieldset>
+        </div>
+
+        <div role="tabpanel" id="panel-weights" aria-labelledby="tab-weights" hidden>
+          <p class="muted small">One restriction per line. Restrictions are checked when you press the button and before every run; lines that can't be read are left out of the run.</p>
+          <button type="button" id="validate-weights">Validate weight restrictions</button>
+          <div id="weights"></div>
+        </div>
+      </section>
     </main>
+
+    <section class="run-bar" aria-label="Run">
+      <button type="button" id="run" class="primary">Run</button>
+      <button type="button" id="cancel" disabled>Cancel</button>
+      <progress id="progress" max="1" value="0" aria-label="Progress"></progress>
+      <span id="status" role="status" class="muted">Loading solver…</span>
+      <span id="weights-warning" class="warning" role="alert"></span>
+    </section>
+
     <footer class="muted">
       Solver: <span id="highs-version">HiGHS (loading)</span> via highs-js, in a Web Worker.
       Results follow <a href="https://github.com/Donut-the-1st/pyDEA">pyDEA</a>.
+      Source: <a href="https://github.com/Donut-the-1st/webDEA">webDEA on GitHub</a>.
     </footer>
+
+    <dialog id="sheet-dialog" aria-labelledby="sheet-dialog-title">
+      <form method="dialog">
+        <h2 id="sheet-dialog-title">Choose a sheet</h2>
+        <label for="sheet-select">Choose sheet name where data is stored:</label>
+        <select id="sheet-select"></select>
+        <div class="toolbar">
+          <button value="ok" class="primary">OK</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="save-dialog" aria-labelledby="save-dialog-title">
+      <form method="dialog">
+        <h2 id="save-dialog-title">Save data as</h2>
+        <div class="field">
+          <label for="save-name">File name</label>
+          <input type="text" id="save-name" required autocomplete="off" />
+        </div>
+        <fieldset class="inline">
+          <legend>Format</legend>
+          <label><input type="radio" name="save-format" value=".xlsx" checked /> xlsx (sheet “Data”)</label>
+          <label><input type="radio" name="save-format" value=".csv" /> csv</label>
+        </fieldset>
+        <div class="toolbar">
+          <button value="ok" class="primary">Save</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

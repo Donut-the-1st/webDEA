@@ -146,6 +146,31 @@ test('a column is an input or an output, and retyping keeps a category\'s marks 
   await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('Labour <= 0.5');
 });
 
+test('one column can be the categorical variable', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  const useAs = (name: string) => page.getByRole('combobox', { name: `Use ${name} as` });
+  await expect(page.locator('#categorical')).toHaveText('none');
+  await useAs('C1').selectOption('Categorical');
+  await expect(page.locator('#categorical')).toHaveText('C1');
+  // choosing another column moves it
+  await useAs('C2').selectOption('Categorical');
+  await expect(page.locator('#categorical')).toHaveText('C2');
+  await expect(useAs('C1')).toHaveValue('');
+  // an input or output can't be the categorical variable
+  await useAs('C2').selectOption('Input');
+  await expect(page.locator('#categorical')).toHaveText('none');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['C2']);
+  // retyping a cell keeps the choice
+  await useAs('C1').selectOption('Categorical');
+  const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="2"]');
+  await cellInput.fill('');
+  await expect(page.locator('#categorical')).toHaveText('none');
+  await cellInput.fill('3');
+  await expect(page.locator('#categorical')).toHaveText('C1');
+});
+
 test('the boxes to select rows and columns show with the Remove buttons', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,O1\nA,1,2,3\nB,4,5,1\nC,2,2,2\n'));

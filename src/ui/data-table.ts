@@ -2,7 +2,7 @@
  * The Data tab's table (pyDEA's TableFrameWithInputOutputBox and
  * NavigationForTableFrame): one page of rows at a time, editable cells,
  * zero and invalid values highlighted, and above each column a "Use as"
- * list to make it an input or an output (pyDEA's In and Out boxes). The
+ * list to make it an input, an output or the categorical variable. The
  * boxes that select rows and columns for removal are shown only while the
  * "Add or remove rows and columns" panel is open. The table holds no state of its own beyond the page and the
  * selection: the controller owns the grid and is told about every edit.
@@ -10,14 +10,14 @@
 import { el } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, pageCount } from './grid.ts';
 import type { Grid } from './grid.ts';
-import type { Role } from './settings.ts';
+import type { ColumnUse } from './settings.ts';
 
 export interface TableEvents {
   cell(row: number, column: number, text: string): void;
   name(row: number, text: string): void;
   header(column: number, text: string): void;
   dmuHeader(text: string): void;
-  role(column: number, role: Role | null): void;
+  role(column: number, role: ColumnUse | null): void;
 }
 
 /** A few words for the column's problem, under its "Use as" list; the full text is its tooltip and description. */
@@ -34,7 +34,7 @@ export class DataTable {
   readonly selectedRows = new Set<number>();
   readonly selectedColumns = new Set<number>();
   private grid!: Grid;
-  private roles: (Role | null)[] = [];
+  private roles: (ColumnUse | null)[] = [];
 
   private readonly wrap: HTMLElement;
   private readonly pager: HTMLElement;
@@ -54,7 +54,7 @@ export class DataTable {
   }
 
   /** Draws the current page of the grid. */
-  render(grid: Grid, roles: (Role | null)[]): void {
+  render(grid: Grid, roles: (ColumnUse | null)[]): void {
     this.grid = grid;
     this.roles = roles;
     this.page = Math.min(Math.max(this.page, 1), this.pages);
@@ -132,7 +132,11 @@ export class DataTable {
     );
   }
 
-  /** The "Use as" list of a column: not used, input or output (pyDEA's In and Out boxes, which exclude each other). */
+  /**
+   * The "Use as" list of a column: not used, input, output or the categorical
+   * variable (pyDEA's In and Out boxes, which exclude each other, and its
+   * Categorical list, which offers only columns that are neither).
+   */
   private roleControl(c: number): Node[] {
     const label = this.categoryLabel(c);
     const problem = columnProblem(this.grid, c);
@@ -153,6 +157,7 @@ export class DataTable {
       option('', 'Not used'),
       option('input', 'Input'),
       option('output', 'Output'),
+      option('categorical', 'Categorical'),
     );
     const nodes: Node[] = [select];
     // the reason is visible, not only in a tooltip; a ticked role comes back when the column is usable again
@@ -191,7 +196,7 @@ export class DataTable {
   }
 
   /** Updates the boxes and marks above the columns after the data changed (pyDEA's change_state_based_on_data). */
-  refreshColumns(roles: (Role | null)[]): void {
+  refreshColumns(roles: (ColumnUse | null)[]): void {
     this.roles = roles;
     for (let c = 0; c < this.grid.categories.length; c++) {
       const controls = this.wrap.querySelector<HTMLElement>(`tr.column-controls td[data-column="${c}"]`);
@@ -236,7 +241,7 @@ export class DataTable {
       else this.selectedColumns.delete(c);
     } else if (kind === 'role') {
       const column = Number(input.dataset.column);
-      this.events.role(column, (input.value || null) as Role | null);
+      this.events.role(column, (input.value || null) as ColumnUse | null);
       // the controls are redrawn: keep the keyboard focus on this column's list
       if (!input.isConnected) this.wrap.querySelector<HTMLSelectElement>(`select[data-kind="role"][data-column="${column}"]`)?.focus();
     }

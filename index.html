@@ -64,6 +64,7 @@
           <p class="hint" id="table-hint">
             Each row is a decision-making unit (DMU) and each column a category. To use a column in the model,
             choose <strong>Input</strong> or <strong>Output</strong> in the <strong>Use column as</strong> row above its name.
+            One column can be the <strong>Categorical</strong> variable.
             To remove rows or columns, open <strong>Add or remove rows and columns</strong>: boxes to select them appear in the table.
           </p>
           <div class="table-wrap" id="data-table-wrap"></div>
@@ -156,10 +157,10 @@
               <label for="tolerance">Multiplier model tolerance</label>
               <input type="text" id="tolerance" size="8" inputmode="decimal" autocomplete="off" />
             </div>
-            <div class="field">
-              <label for="categorical">Categorical</label>
-              <select id="categorical"></select>
-            </div>
+            <p class="field" id="categorical-note">
+              Categorical variable: <strong id="categorical">none</strong>.
+              <span class="muted">Choose Categorical in a column's Use column as list in the data table.</span>
+            </p>
           </fieldset>
         </div>
 

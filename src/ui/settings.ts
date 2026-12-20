@@ -22,6 +22,8 @@ export function defaultParameters(): Parameters {
 }
 
 export type Role = 'input' | 'output';
+/** What a column is used as in the data table's "Use column as" list: an input, an output or the categorical variable (one column at most). */
+export type ColumnUse = Role | 'categorical';
 const ROLE_PARAMETER = { input: 'INPUT_CATEGORIES', output: 'OUTPUT_CATEGORIES' } as const;
 
 export function roleOf(params: Parameters, category: string): Role | null {

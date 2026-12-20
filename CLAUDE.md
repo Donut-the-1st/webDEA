@@ -120,12 +120,15 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 ## Working rules
 
 ### Git and GitHub
+- Work locally on the user's machine, in Windows or WSL, rather than in a cloud environment whenever possible. Use a cloud environment only when local work can't be done (for example, the machine is unreachable or can't reach GitHub), and say so in the pull request.
 - Do each piece of work in its own git worktree, on a branch with a descriptive name based on the work (e.g. `check-highs-js`), never a random or generated name.
-- Never push, force-push, or rewrite published history unless asked.
+- Every change reaches `main` through a pull request, so the user can review it by hand. Never push to `main` directly.
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.
-- When you're done, list the commits you made (hash and subject) so the user can review them before pushing.
-- Before a branch is merged, run `code-review` on its changes and fix what it finds. The project coordinator does the merging.
-- Don't post anything to GitHub (comments, reviews, issues, PRs) and don't change repo settings, Pages configuration or Actions secrets. Tell the user what to set up instead. The exception is issues about pyDEA problems on the fork `Donut-the-1st/pyDEA` (see "Reference implementation").
+- Before asking for review, run `code-review` on the branch's changes and fix what it finds.
+- When the work is ready, push the branch and open a pull request. Its description says what changed and why, how it was verified (the tests run and their results, and any browser checks), anything left failing or unverified, and lists the commits (hash and subject).
+- Don't force-push or rewrite history that has been pushed, unless asked.
+- A pull request is merged only after the user has approved it. The project coordinator does the merging. Don't approve your own pull requests.
+- Claude may post comments, reviews and pull requests on this repository (`Donut-the-1st/webDEA`), such as replying to review comments or reviewing another branch's pull request. Issues about pyDEA problems go on the fork `Donut-the-1st/pyDEA` (see "Reference implementation"). Don't post anything else to GitHub, and don't change repo settings, branch protection, Pages configuration or Actions secrets. Tell the user what to set up instead.
 
 ### Approach
 - For bugs, find the root cause with evidence before fixing: reproduce the problem, measure it, recompute values. Don't settle on the first plausible hypothesis.

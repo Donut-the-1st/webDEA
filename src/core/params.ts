@@ -149,3 +149,102 @@ export function pyRepr(text: string): string {
   const escaped = text.replace(/\\/g, '\\\\').replace(quote === "'" ? /'/g : /"/g, `\\${quote}`);
   return quote + escaped + quote;
 }
+
+/** pyDEA's CATEGORICAL_AND_DATA_FIELDS: the parameters that name data columns or files. */
+export const CATEGORY_AND_DATA_PARAMETERS = [
+  'DATA_FILE',
+  'INPUT_CATEGORIES',
+  'OUTPUT_CATEGORIES',
+  'NON_DISCRETIONARY_CATEGORIES',
+  'WEAKLY_DISPOSAL_CATEGORIES',
+  'ABS_WEIGHT_RESTRICTIONS',
+  'VIRTUAL_WEIGHT_RESTRICTIONS',
+  'PRICE_RATIO_RESTRICTIONS',
+  'OUTPUT_FILE',
+  'CATEGORICAL_CATEGORY',
+] as const satisfies readonly ParameterName[];
+
+/** Whether Python's float() reads the text as a number. */
+export function isPyFloat(text: string): boolean {
+  try {
+    pyFloat(text);
+    return true;
+  } catch (error) {
+    if (error instanceof DeaError) return false;
+    throw error;
+  }
+}
+
+/**
+ * pyDEA's dea_utils.validate_category_name: a category name is valid unless
+ * Python reads it as a number, it contains ';', or another category has it.
+ * The GUI also treats an empty name as no category. Returns the reason a
+ * name is not valid, or null if it is.
+ */
+export function categoryNameProblem(name: string, index: number, categories: readonly string[]): string | null {
+  if (name === '') return 'A category needs a name';
+  if (isPyFloat(name)) return 'A category name cannot be a number';
+  if (name.includes(';')) return 'A category name cannot contain ";"';
+  if (categories.some((c, i) => i !== index && c === name)) return 'Another category has this name';
+  return null;
+}
+
+/**
+ * The category in a weight restriction (pyDEA's
+ * find_category_name_in_restrictions): the side of `<=` or `>=` that is not
+ * a number. Returns its text and position, or null if neither side is a
+ * category.
+ */
+function restrictionCategory(constraint: string): { name: string; start: number } | null {
+  const match = /<=|>=/.exec(constraint);
+  if (!match) return null;
+  const left = constraint.slice(0, match.index);
+  const right = constraint.slice(match.index + 2);
+  const side = isPyFloat(left) ? { text: right, offset: match.index + 2 } : { text: left, offset: 0 };
+  const name = pyStrip(side.text);
+  if (!name) return null;
+  return { name, start: side.offset + side.text.indexOf(name) };
+}
+
+/**
+ * pyDEA's Parameters.change_category_name: renames a category in every
+ * parameter that names categories, also inside weight restrictions and in
+ * either part of a price ratio. List values are written back joined by
+ * '; ', in their order (pyDEA uses set order, see docs/differences.md).
+ */
+export function renameCategory(params: Parameters, oldName: string, newName: string): Parameters {
+  const result = { ...params };
+  if (oldName === newName) return result;
+  for (const name of CATEGORY_AND_DATA_PARAMETERS) {
+    if (name === 'DATA_FILE' || name === 'OUTPUT_FILE') continue;
+    if (name === 'CATEGORICAL_CATEGORY') {
+      if (params[name] === oldName) result[name] = newName;
+      continue;
+    }
+    const items = parameterList(params[name]);
+    let changed = false;
+    const renamed = items.map((item) => {
+      if (name === 'INPUT_CATEGORIES' || name === 'OUTPUT_CATEGORIES' || name === 'NON_DISCRETIONARY_CATEGORIES' || name === 'WEAKLY_DISPOSAL_CATEGORIES') {
+        if (item !== oldName) return item;
+        changed = true;
+        return newName;
+      }
+      const found = restrictionCategory(item);
+      if (!found) return item;
+      let replacement: string;
+      if (name === 'PRICE_RATIO_RESTRICTIONS') {
+        const parts = found.name.split('/');
+        if (parts.length !== 2) return item;
+        const [a, b] = parts.map(pyStrip) as [string, string];
+        if (a === oldName) replacement = `${newName}/${b}`;
+        else if (b === oldName) replacement = `${a}/${newName}`;
+        else return item;
+      } else if (found.name === oldName) replacement = newName;
+      else return item;
+      changed = true;
+      return item.slice(0, found.start) + replacement + item.slice(found.start + found.name.length);
+    });
+    if (changed) result[name] = renamed.join('; ');
+  }
+  return result;
+}

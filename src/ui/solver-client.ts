@@ -1,18 +1,26 @@
 /**
- * Owns the solver worker. Cancelling terminates the worker (HiGHS solves
- * synchronously, so a busy worker cannot read a cancel message) and starts a
- * fresh one, which reloads HiGHS from the browser cache.
+ * Owns the worker. Requests are answered by id. Cancelling terminates the
+ * worker (HiGHS solves synchronously, so a busy worker cannot read a cancel
+ * message), rejects what was pending, and starts a fresh worker, which
+ * reloads HiGHS from the browser cache.
  */
-import type { ModelResult } from '../core/index.ts';
-import type { RunRequest, WorkerMessage } from '../worker/protocol.ts';
+import type { Requests, RequestType, WorkerMessage, WorkerRequest } from '../worker/protocol.ts';
 
-export interface RunHandlers {
-  onProgress(fraction: number, label: string): void;
+/** An error pyDEA would report to the user (bad data or parameters), as opposed to a bug. */
+export class UserError extends Error {
+  override name = 'UserError';
+}
+
+interface Pending {
+  resolve: (response: unknown) => void;
+  reject: (error: Error) => void;
+  onProgress?: (done: number, total: number) => void;
 }
 
 export class SolverClient {
   private worker!: Worker;
-  private pending: { resolve: (r: { results: ModelResult[]; milliseconds: number }) => void; reject: (e: Error) => void; handlers: RunHandlers } | undefined;
+  private nextId = 1;
+  private pending = new Map<number, Pending>();
   /** Resolves with the HiGHS version once the first worker has loaded it; rejects if it can't. */
   readonly ready: Promise<string>;
   private resolveReady!: (version: string) => void;
@@ -27,32 +35,39 @@ export class SolverClient {
     this.start();
   }
 
-  run(request: Omit<RunRequest, 'type'>, handlers: RunHandlers): Promise<{ results: ModelResult[]; milliseconds: number }> {
-    if (this.pending) return Promise.reject(new Error('A run is already in progress'));
+  request<T extends RequestType>(
+    type: T,
+    request: Requests[T]['request'],
+    options: { onProgress?: (done: number, total: number) => void; transfer?: Transferable[] } = {},
+  ): Promise<Requests[T]['response']> {
+    const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending = { resolve, reject, handlers };
-      this.worker.postMessage({ type: 'run', ...request } satisfies RunRequest);
+      this.pending.set(id, { resolve: resolve as (r: unknown) => void, reject, onProgress: options.onProgress });
+      this.worker.postMessage({ id, type, ...request } as WorkerRequest, { transfer: options.transfer ?? [] });
     });
   }
 
+  /** Stops everything the worker is doing. Pending requests reject with an AbortError. */
   cancel(): void {
     this.worker.terminate();
-    const pending = this.pending;
-    this.pending = undefined;
-    pending?.reject(new DOMException('Run cancelled', 'AbortError'));
+    this.rejectAll(new DOMException('Cancelled', 'AbortError'));
     this.start();
+  }
+
+  private rejectAll(error: Error): void {
+    const pending = [...this.pending.values()];
+    this.pending.clear();
+    for (const p of pending) p.reject(error);
   }
 
   private start(): void {
     this.worker = new Worker(new URL('../worker/solver.worker.ts', import.meta.url), { type: 'module' });
     this.worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => this.handle(event.data));
     this.worker.addEventListener('error', (event) => {
-      const error = new Error(event.message || 'Solver worker failed to start');
-      const pending = this.pending;
-      this.pending = undefined;
-      pending?.reject(error);
+      const error = new Error(event.message || 'The solver worker failed to start');
+      this.rejectAll(error);
       this.rejectReady(error);
-      // a worker whose script failed is dead: replace it for the next run
+      // a worker whose script failed is dead: replace it for the next request
       this.worker.terminate();
       this.start();
     });
@@ -63,23 +78,22 @@ export class SolverClient {
       case 'ready':
         this.resolveReady(message.highsVersion);
         break;
-      case 'progress':
-        this.pending?.handlers.onProgress(
-          (message.model + message.done / message.total) / message.models,
-          `Model ${message.model + 1} of ${message.models}: DMU ${message.done} of ${message.total}`,
-        );
+      case 'loadError':
+        this.rejectReady(new Error(message.message));
         break;
-      case 'result': {
-        const pending = this.pending;
-        this.pending = undefined;
-        pending?.resolve(message);
+      case 'progress':
+        this.pending.get(message.id)?.onProgress?.(message.done, message.total);
+        break;
+      case 'done': {
+        const p = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        p?.resolve(message.response);
         break;
       }
-      case 'error': {
-        const pending = this.pending;
-        this.pending = undefined;
-        if (pending) pending.reject(new Error(message.message));
-        else this.rejectReady(new Error(message.message)); // HiGHS failed to load
+      case 'failed': {
+        const p = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        p?.reject(message.user ? new UserError(message.message) : new Error(message.message));
         break;
       }
     }

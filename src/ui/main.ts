@@ -1,5 +1,346 @@
-import type { DeaData, ModelResult, RadialModelSpec } from '../core/index.ts';
-import { SolverClient } from './solver-client.ts';
+/**
+ * The page: pyDEA's GUI (main_gui.py and gui_modules/) in a browser. The
+ * Data and Solution tabs on the left, the Parameters and Weights editor tabs
+ * on the right, and the Run bar below. Files are read, models run and files
+ * written in a Web Worker (solver-client.ts); nothing leaves the computer.
+ *
+ * The parameters are the single source of truth for the options, as in
+ * pyDEA: every control changes them, and the page shows them.
+ */
+import { formatParameters, matchDataFile, dataFileName, readParametersFile, fileExtension } from '../io/index.ts';
+import type { CsvStyle, DataTable as FileTable, OutputSheet } from '../io/index.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
+import type { DeaData } from '../core/data.ts';
+import type { Parameters, ReturnsToScale } from '../core/params.ts';
+import { DataTable } from './data-table.ts';
+import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
+import {
+  addColumns,
+  addRows,
+  columnProblem,
+  emptyGrid,
+  gridFromDeaData,
+  gridFromTable,
+  gridToInput,
+  gridToSave,
+  hasDuplicateNames,
+  headerProblem,
+  removeColumns,
+  removeRows,
+  setCell,
+  setName,
+  usableCategories,
+} from './grid.ts';
+import type { Grid } from './grid.ts';
+import {
+  categoricalChoices,
+  checkRestrictions,
+  defaultParameters,
+  dropUnusable,
+  fitToData,
+  hasFlag,
+  keepDataFields,
+  normalizeLoaded,
+  RESTRICTION_KINDS,
+  restrictionsText,
+  returnsToScale,
+  roleOf,
+  setFlag,
+  setForm,
+  setMeasure,
+  setReturnsToScale,
+  setRole,
+  unavailable,
+} from './settings.ts';
+import type { CategoryFlag, CheckedLine, RestrictionKind, Role } from './settings.ts';
+import { SolverClient, UserError } from './solver-client.ts';
+import { renderSolution } from './solution-view.ts';
+
+// ---------------------------------------------------------------- state
+
+interface LoadedFile {
+  name: string;
+  /** The file as loaded (xlsx), so Save keeps its other sheets. */
+  bytes?: Uint8Array;
+  sheet: string;
+}
+
+interface Parked {
+  nonDiscretionary: boolean;
+  weaklyDisposable: boolean;
+  categorical: boolean;
+}
+
+interface Solution {
+  sheets: OutputSheet[];
+  params: Parameters;
+  dataFile: string;
+  saved: boolean;
+}
+
+const state = {
+  grid: emptyGrid(20, 5),
+  /** The In/Out box of each column; kept while a column can't be used, and applied again when it can (as pyDEA's tick variables). */
+  roles: [] as (Role | null)[],
+  /** Each column's last valid category name, to rename it in the parameters (kept while the header is being retyped, as pyDEA's current_categories). */
+  names: [] as (string | null)[],
+  /** The marks of a column's category while the column can't be used (e.g. while a cell is retyped), put back when it can be used again. */
+  parked: [] as (Parked | null)[],
+  dataFile: null as LoadedFile | null,
+  dataModified: false,
+  params: defaultParameters(),
+  paramsFile: null as string | null,
+  weightTexts: { ABS_WEIGHT_RESTRICTIONS: '', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' } as Record<RestrictionKind, string>,
+  weightLines: null as Record<RestrictionKind, CheckedLine[]> | null,
+  solution: null as Solution | null,
+  running: false,
+};
+
+const client = new SolverClient();
+
+// ---------------------------------------------------------------- elements
+
+const runButton = $<HTMLButtonElement>('run');
+const cancelButton = $<HTMLButtonElement>('cancel');
+const progress = $<HTMLProgressElement>('progress');
+const status = $<HTMLSpanElement>('status');
+
+const mainTabs = setUpTabs($('tab-data').parentElement!);
+setUpTabs($('tab-params').parentElement!);
+
+client.ready.then(
+  (version) => {
+    $('highs-version').textContent = `HiGHS ${version}`;
+    if (!state.running) status.textContent = 'Ready.';
+  },
+  (error: Error) => {
+    status.textContent = `Error: ${error.message}`;
+    showMessage('error', `The solver could not be loaded: ${error.message}`);
+  },
+);
+
+// ---------------------------------------------------------------- errors
+
+function reportError(error: unknown, what: string): void {
+  if (error instanceof DOMException && error.name === 'AbortError') return;
+  if (error instanceof UserError) showMessage('error', error.message);
+  else showMessage('error', `${what}: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+// ---------------------------------------------------------------- data table
+
+const table = new DataTable($('data-table-wrap'), $('data-pager'), {
+  cell(row, column, text) {
+    const before = columnProblem(state.grid, column) === null;
+    const edit = setCell(state.grid, row, column, text);
+    if (edit.namedColumn !== undefined) onHeaderNamed(column);
+    markDataModified();
+    if (edit.namedRow !== undefined || edit.namedColumn !== undefined) {
+      // pyDEA names the row and the column; show the names
+      const focused = document.activeElement as HTMLInputElement | null;
+      const selection = focused?.selectionStart ?? null;
+      renderTable();
+      const again = document.querySelector<HTMLInputElement>(`input[data-kind="cell"][data-row="${row}"][data-column="${column}"]`);
+      again?.focus();
+      if (again && selection !== null) again.setSelectionRange(selection, selection);
+    }
+    if (before !== (columnProblem(state.grid, column) === null)) columnsChanged();
+    else if (row >= 0) table.refreshColumns(state.roles);
+  },
+  name(row, text) {
+    setName(state.grid, row, text);
+    markDataModified();
+    columnsChanged();
+  },
+  header(column, text) {
+    state.grid.categories[column] = text;
+    onHeaderNamed(column);
+    markDataModified();
+    columnsChanged();
+  },
+  dmuHeader(text) {
+    state.grid.dmuHeader = text;
+    markDataModified();
+  },
+  role(column, role) {
+    state.roles[column] = role;
+    columnsChanged();
+  },
+});
+
+/** A column's header changed: rename the category in the parameters if it was and is a valid name (pyDEA's change_category_name). */
+function onHeaderNamed(column: number): void {
+  const valid = headerProblem(state.grid, column) === null;
+  const name = pyStrip(state.grid.categories[column]!);
+  const old = state.names[column] ?? null;
+  // an invalid name (empty, a number, a duplicate) is a step in retyping: keep the last valid one
+  if (!valid) return;
+  // the name now belongs to this column: no other column may rename or clear it as its old name
+  state.names.forEach((n, d) => {
+    if (d !== column && n === name) {
+      state.names[d] = null;
+      state.parked[d] = null;
+    }
+  });
+  // an old name that another column's header now has is that column's category
+  const oldTaken = state.grid.categories.some((h, d) => d !== column && pyStrip(h) === old && headerProblem(state.grid, d) === null);
+  if (old !== null && old !== name && !oldTaken) {
+    state.params = renameCategory(state.params, old, name);
+    for (const { name: kind } of RESTRICTION_KINDS) {
+      state.weightTexts[kind] = state.weightTexts[kind]
+        .split('\n')
+        .map((line) => (pyStrip(line) ? renameCategory(makeParameters({ [kind]: line }), old, name)[kind] : line))
+        .join('\n');
+    }
+    renderWeights();
+  }
+  state.names[column] = name;
+}
+
+/**
+ * Makes the input and output parameters match the In/Out boxes of the
+ * usable columns. A column that can't be used leaves the parameters, as in
+ * pyDEA; its non-discretionary, weakly disposable and categorical marks are
+ * kept aside and put back when it can be used again, so that retyping a
+ * cell or a header doesn't lose them.
+ */
+function syncRoles(): void {
+  const usable = usableCategories(state.grid);
+  state.grid.categories.forEach((header, c) => {
+    const p = state.params;
+    if (columnProblem(state.grid, c) !== null) {
+      const name = state.names[c];
+      const leaving = name && !usable.includes(name) && (roleOf(p, name) !== null || p.CATEGORICAL_CATEGORY === name);
+      if (leaving) {
+        state.parked[c] = {
+          nonDiscretionary: hasFlag(p, 'NON_DISCRETIONARY_CATEGORIES', name),
+          weaklyDisposable: hasFlag(p, 'WEAKLY_DISPOSAL_CATEGORIES', name),
+          categorical: p.CATEGORICAL_CATEGORY === name,
+        };
+      }
+      return;
+    }
+    const name = pyStrip(header);
+    const wanted = state.roles[c] ?? null;
+    const parked = state.parked[c];
+    if (roleOf(p, name) !== wanted) state.params = setRole(p, name, wanted);
+    // a usable column's name is unique, so the marks go to this column's category
+    if (wanted && parked) {
+      state.params = setFlag(state.params, 'NON_DISCRETIONARY_CATEGORIES', name, parked.nonDiscretionary);
+      state.params = setFlag(state.params, 'WEAKLY_DISPOSAL_CATEGORIES', name, parked.weaklyDisposable);
+    }
+    if (!wanted && parked?.categorical && !state.params.CATEGORICAL_CATEGORY) state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
+    state.parked[c] = null;
+  });
+  state.params = dropUnusable(state.params, usable);
+}
+
+function columnsChanged(): void {
+  syncRoles();
+  table.refreshColumns(state.roles);
+  renderAfterCategories();
+}
+
+function renderTable(): void {
+  while (state.roles.length < state.grid.categories.length) state.roles.push(null);
+  while (state.names.length < state.grid.categories.length) state.names.push(null);
+  while (state.parked.length < state.grid.categories.length) state.parked.push(null);
+  table.render(state.grid, state.roles);
+}
+
+function markDataModified(): void {
+  state.dataModified = true;
+  renderFileName();
+}
+
+function renderFileName(): void {
+  const name = state.dataFile?.name ?? '';
+  $('data-file-name').textContent = name || state.dataModified ? `File: ${name}${state.dataModified ? '*' : ''}` : 'File: none (type data into the table, or load a file)';
+}
+
+/** Replaces the data (pyDEA's clear_all, then show_data): the category parameters start empty. */
+function setGrid(grid: Grid, file: LoadedFile | null): void {
+  state.grid = grid;
+  state.roles = grid.categories.map(() => null);
+  state.parked = grid.categories.map(() => null);
+  state.names = grid.categories.map((_, c) => (headerProblem(grid, c) === null ? pyStrip(grid.categories[c]!) : null));
+  state.dataFile = file;
+  state.dataModified = false;
+  const cleared = { ...state.params };
+  for (const name of CATEGORY_AND_DATA_PARAMETERS) cleared[name] = '';
+  cleared.DATA_FILE = file?.name ?? '';
+  state.params = cleared;
+  state.weightLines = null;
+  table.page = 1;
+  table.selectedRows.clear();
+  table.selectedColumns.clear();
+  progress.value = 0;
+  renderTable();
+  renderFileName();
+  renderAfterCategories();
+}
+
+/** Ticks the In/Out boxes to match the parameters (pyDEA's on_load_categories). */
+function rolesFromParams(): void {
+  state.roles = state.grid.categories.map((header, c) => (columnProblem(state.grid, c) === null ? roleOf(state.params, pyStrip(header)) : null));
+}
+
+async function readDataFile(file: File, askSheet = true): Promise<{ table: FileTable; bytes: Uint8Array } | null> {
+  const buffer = await readFile(file);
+  const bytes = new Uint8Array(buffer);
+  let sheet = '';
+  if (fileExtension(file.name).toLowerCase() === '.xlsx') {
+    const names = await client.request('sheetNames', { bytes: buffer.slice(0) });
+    if (names.length === 0) {
+      showMessage('error', 'The workbook has no sheets');
+      return null;
+    }
+    if (names.length > 1 && askSheet) {
+      const chosen = await chooseSheet(names);
+      if (!chosen) return null;
+      sheet = chosen;
+    } else sheet = names[0]!;
+  }
+  const table = await client.request('readData', { fileName: file.name, bytes: buffer.slice(0), sheet });
+  return { table, bytes };
+}
+
+async function chooseSheet(names: string[]): Promise<string | null> {
+  const dialog = $<HTMLDialogElement>('sheet-dialog');
+  const select = $<HTMLSelectElement>('sheet-select');
+  select.replaceChildren(...names.map((name) => el('option', { value: name }, name)));
+  return (await openDialog(dialog)) === 'ok' ? select.value : null;
+}
+
+async function loadData(file: File): Promise<boolean> {
+  if (!confirmDiscardData()) return false;
+  status.textContent = `Reading ${file.name}…`;
+  try {
+    const read = await readDataFile(file);
+    if (!read) {
+      status.textContent = 'Ready.';
+      return false;
+    }
+    setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
+    status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${read.table.rows.length} DMUs.`;
+    return true;
+  } catch (error) {
+    status.textContent = 'Ready.';
+    reportError(error, `Could not read ${file.name}`);
+    return false;
+  }
+}
+
+function confirmDiscardData(): boolean {
+  return !state.dataModified || window.confirm('The data has changes that are not saved. Discard them?');
+}
+
+$<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (file) await loadData(file);
+});
 
 interface Sample {
   title: string;
@@ -8,135 +349,462 @@ interface Sample {
   data: DeaData;
 }
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const form = $<HTMLFormElement>('run-form');
-const runButton = $<HTMLButtonElement>('run');
-const cancelButton = $<HTMLButtonElement>('cancel');
-const progress = $<HTMLProgressElement>('progress');
-const status = $<HTMLSpanElement>('status');
-const results = $<HTMLElement>('results');
-const sampleSelect = $<HTMLSelectElement>('sample');
-
-const client = new SolverClient();
-client.ready.then(
-  (version) => {
-    $('highs-version').textContent = `HiGHS ${version}`;
-    status.textContent = 'Ready.';
-  },
-  (error: Error) => {
-    status.textContent = `Error: ${error.message}`;
-  },
-);
-
-const samples = new Map<string, Promise<Sample>>();
-function loadSample(name: string): Promise<Sample> {
-  if (!samples.has(name)) {
+$<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
+  const select = event.target as HTMLSelectElement;
+  const key = select.value;
+  select.value = '';
+  if (!key || !confirmDiscardData()) return;
+  try {
     // BASE_URL is the GitHub Pages base path in production builds
-    const loading = fetch(`${import.meta.env.BASE_URL}samples/${name}.json`).then((r) => {
-      if (!r.ok) throw new Error(`Could not load sample ${name}: ${r.status}`);
-      return r.json() as Promise<Sample>;
-    });
-    // forget a failed load, so that the next attempt fetches again
-    loading.catch(() => samples.delete(name));
-    samples.set(name, loading);
-  }
-  return samples.get(name)!;
-}
-
-async function showSampleInfo() {
-  try {
-    const sample = await loadSample(sampleSelect.value);
-    $('sample-info').textContent =
-      `${sample.title}. Inputs: ${sample.inputs.join(', ')}. Outputs: ${sample.outputs.join(', ')}.`;
+    const response = await fetch(`${import.meta.env.BASE_URL}samples/${key}.json`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const sample = (await response.json()) as Sample;
+    setGrid(gridFromDeaData(sample.data), { name: `${key}.csv`, sheet: '' });
+    for (const c of sample.inputs) state.params = setRole(state.params, c, 'input');
+    for (const c of sample.outputs) state.params = setRole(state.params, c, 'output');
+    rolesFromParams();
+    renderTable();
+    renderAfterCategories();
+    status.textContent = `Loaded the example ${sample.title}.`;
   } catch (error) {
-    $('sample-info').textContent = (error as Error).message;
-  }
-}
-sampleSelect.addEventListener('change', showSampleInfo);
-void showSampleInfo();
-
-function checked(name: string): string[] {
-  return [...form.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((i) => i.value);
-}
-
-let running = false;
-
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (running) return;
-  running = true;
-  runButton.disabled = true;
-  try {
-    await runSelected();
-  } finally {
-    running = false;
-    runButton.disabled = false;
-    cancelButton.disabled = true;
+    reportError(error, 'Could not load the example');
   }
 });
 
-async function runSelected() {
-  let sample: Sample;
-  try {
-    sample = await loadSample(sampleSelect.value);
-  } catch (error) {
-    status.textContent = `Error: ${(error as Error).message}`;
-    return;
+// add and remove rows and columns, clear all (pyDEA's TableModifierFrame)
+
+function countFrom(id: string): number {
+  const n = Math.trunc(Number($<HTMLInputElement>(id).value));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 100) : 1;
+}
+
+$('add-rows').addEventListener('click', () => {
+  addRows(state.grid, countFrom('row-count'));
+  renderTable();
+  table.goTo(Number.MAX_SAFE_INTEGER);
+});
+$('add-columns').addEventListener('click', () => {
+  const n = countFrom('column-count');
+  addColumns(state.grid, n);
+  for (let i = 0; i < n; i++) state.roles.push(null), state.names.push(null), state.parked.push(null);
+  renderTable();
+});
+$('remove-rows').addEventListener('click', () => {
+  if (!table.selectedRows.size) return showMessage('info', 'Tick the box at the start of each row to remove, then press Remove selected rows.');
+  removeRows(state.grid, table.selectedRows);
+  table.selectedRows.clear();
+  markDataModified();
+  renderTable();
+  columnsChanged();
+});
+$('remove-columns').addEventListener('click', () => {
+  if (!table.selectedColumns.size) return showMessage('info', 'Tick the box above each column to remove, then press Remove selected columns.');
+  const removed = table.selectedColumns;
+  for (const c of removed) {
+    const name = state.names[c];
+    if (name) state.params = setRole(state.params, name, null);
   }
-  const formValue = checked('form')[0] as 'envelopment' | 'multiplier';
-  const specs: RadialModelSpec[] = [];
-  // pyDEA's model order: CRS before VRS, input before output
-  for (const rts of checked('rts') as RadialModelSpec['returnsToScale'][]) {
-    for (const orientation of checked('orientation') as RadialModelSpec['orientation'][]) {
-      specs.push({ orientation, returnsToScale: rts, inputs: sample.inputs, outputs: sample.outputs });
+  removeColumns(state.grid, removed);
+  state.roles = state.roles.filter((_, c) => !removed.has(c));
+  state.names = state.names.filter((_, c) => !removed.has(c));
+  state.parked = state.parked.filter((_, c) => !removed.has(c));
+  table.selectedColumns.clear();
+  markDataModified();
+  renderTable();
+  columnsChanged();
+});
+$('clear-all').addEventListener('click', () => {
+  if (window.confirm('Are you sure you want to delete all input data?')) setGrid(emptyGrid(20, 5), null);
+});
+
+// saving the data (pyDEA's Save and Save as...)
+
+async function saveData(fileName: string, sheet: string, existing?: Uint8Array): Promise<void> {
+  try {
+    const bytes = await client.request('dataFile', { fileName, table: gridToSave(state.grid), sheet, existing });
+    const isXlsx = fileExtension(fileName).toLowerCase() === '.xlsx';
+    download(fileName, bytes, isXlsx ? MIME.xlsx : MIME.csv);
+    state.dataFile = { name: fileName, bytes: isXlsx ? bytes : undefined, sheet: isXlsx ? sheet : '' };
+    state.params = { ...state.params, DATA_FILE: fileName };
+    state.dataModified = false;
+    renderFileName();
+    status.textContent = `Saved the data as ${fileName}.`;
+  } catch (error) {
+    reportError(error, 'Could not save the data');
+  }
+}
+
+$('data-save').addEventListener('click', () => {
+  const file = state.dataFile;
+  if (!file) return void saveDataAs();
+  void saveData(file.name, file.sheet || 'Data', file.bytes);
+});
+
+async function saveDataAs(): Promise<void> {
+  const dialog = $<HTMLDialogElement>('save-dialog');
+  const nameInput = $<HTMLInputElement>('save-name');
+  const current = state.dataFile?.name ?? 'data.xlsx';
+  const extension = fileExtension(current);
+  nameInput.value = extension ? current.slice(0, -extension.length) : current;
+  const format = extension.toLowerCase() === '.csv' ? '.csv' : '.xlsx';
+  dialog.querySelector<HTMLInputElement>(`input[name="save-format"][value="${format}"]`)!.checked = true;
+  if ((await openDialog(dialog)) !== 'ok') return;
+  const chosen = dialog.querySelector<HTMLInputElement>('input[name="save-format"]:checked')!.value;
+  let name = pyStrip(nameInput.value) || 'data';
+  if (fileExtension(name).toLowerCase() !== chosen) name += chosen;
+  await saveData(name, 'Data');
+}
+$('data-save-as').addEventListener('click', () => void saveDataAs());
+
+// ---------------------------------------------------------------- parameters tab
+
+function renderCategoryLists(): void {
+  for (const role of ['input', 'output'] as const) {
+    const container = $(role === 'input' ? 'input-categories' : 'output-categories');
+    const names = parameterList(state.params[role === 'input' ? 'INPUT_CATEGORIES' : 'OUTPUT_CATEGORIES']);
+    if (!names.length) {
+      container.replaceChildren(el('p', { className: 'muted small' }, `None. Tick ${role === 'input' ? 'In' : 'Out'} above a column of the data table.`));
+      continue;
+    }
+    const rows = names.map((name) =>
+      el(
+        'tr',
+        {},
+        el('th', { scope: 'row' }, name),
+        ...(['NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES'] as const).map((flag) =>
+          el(
+            'td',
+            {},
+            el('input', {
+              type: 'checkbox',
+              'data-flag': flag,
+              'data-category': name,
+              checked: hasFlag(state.params, flag, name),
+              'aria-label': `${name} is ${flag === 'NON_DISCRETIONARY_CATEGORIES' ? 'non-discretionary' : 'weakly disposable'}`,
+            }),
+          ),
+        ),
+      ),
+    );
+    container.replaceChildren(
+      el(
+        'table',
+        { className: 'categories' },
+        el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Category'), el('th', { scope: 'col' }, 'Non-discretionary'), el('th', { scope: 'col' }, 'Weakly disposable'))),
+        el('tbody', {}, ...rows),
+      ),
+    );
+  }
+}
+
+for (const id of ['input-categories', 'output-categories']) {
+  $(id).addEventListener('change', (event) => {
+    const input = event.target as HTMLInputElement;
+    if (!input.dataset.flag) return;
+    state.params = setFlag(state.params, input.dataset.flag as CategoryFlag, input.dataset.category!, input.checked);
+  });
+}
+
+const options = $('options');
+
+function renderOptions(): void {
+  const p = state.params;
+  const rts = returnsToScale(p);
+  const off = unavailable(p);
+  for (const box of options.querySelectorAll<HTMLInputElement>('input[name="rts"]')) box.checked = rts.includes(box.value as ReturnsToScale);
+  for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="orientation"]')) {
+    radio.checked = radio.value === p.ORIENTATION;
+    if (radio.value === 'non') radio.disabled = off.nonOriented;
+  }
+  for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="form"]')) {
+    radio.checked = radio.value === p.DEA_FORM;
+    if (radio.value === 'multi') radio.disabled = off.multiplier;
+  }
+  for (const box of options.querySelectorAll<HTMLInputElement>('input[name="flag"]')) {
+    const name = box.value as 'MAXIMIZE_SLACKS' | 'USE_SUPER_EFFICIENCY' | 'PEEL_THE_ONION';
+    box.checked = p[name] !== '';
+    box.disabled = name === 'MAXIMIZE_SLACKS' ? off.twoPhase : name === 'USE_SUPER_EFFICIENCY' ? off.superEfficiency : false;
+  }
+  for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="measure"]')) radio.checked = radio.value === (pyStrip(p.MODEL_TYPE) || 'radial');
+  const tolerance = $<HTMLInputElement>('tolerance');
+  if (tolerance.value !== p.MULTIPLIER_MODEL_TOLERANCE) tolerance.value = p.MULTIPLIER_MODEL_TOLERANCE;
+  const categorical = $<HTMLSelectElement>('categorical');
+  const choices = categoricalChoices(p, usableCategories(state.grid));
+  categorical.replaceChildren(el('option', { value: '' }, '(none)'), ...choices.map((c) => el('option', { value: c }, c)));
+  categorical.value = choices.includes(p.CATEGORICAL_CATEGORY) ? p.CATEGORICAL_CATEGORY : '';
+}
+
+options.addEventListener('change', (event) => {
+  const input = event.target as HTMLInputElement | HTMLSelectElement;
+  let p = state.params;
+  switch (input.name || input.id) {
+    case 'rts':
+      p = setReturnsToScale(p, input.value as ReturnsToScale, (input as HTMLInputElement).checked);
+      break;
+    case 'orientation':
+      p = { ...p, ORIENTATION: input.value };
+      break;
+    case 'form':
+      p = setForm(p, input.value as 'env' | 'multi');
+      break;
+    case 'flag':
+      p = { ...p, [input.value]: (input as HTMLInputElement).checked ? 'yes' : '' };
+      break;
+    case 'measure':
+      p = setMeasure(p, input.value as 'radial' | 'SBM');
+      break;
+    case 'categorical':
+      p = { ...p, CATEGORICAL_CATEGORY: input.value };
+      break;
+    default:
+      return;
+  }
+  state.params = p;
+  renderOptions();
+});
+// pyDEA stores the tolerance as typed, on every keystroke; the run checks it
+$<HTMLInputElement>('tolerance').addEventListener('input', (event) => {
+  state.params = { ...state.params, MULTIPLIER_MODEL_TOLERANCE: (event.target as HTMLInputElement).value };
+});
+
+function renderAfterCategories(): void {
+  renderCategoryLists();
+  renderOptions();
+}
+
+// loading and saving parameters (pyDEA's ParamsFrame)
+
+$<HTMLInputElement>('params-file').addEventListener('change', async (event) => {
+  const input = event.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = '';
+  if (files.length) await loadParameters(files);
+});
+
+async function loadParameters(files: File[]): Promise<void> {
+  const isData = (f: File) => ['.xlsx', '.csv'].includes(fileExtension(f.name).toLowerCase());
+  const paramsFile = files.find((f) => !isData(f));
+  if (!paramsFile) return showMessage('error', 'Choose a parameters file (a text file), with its data file if you want to load both.');
+  let loaded: Parameters;
+  try {
+    loaded = readParametersFile(paramsFile.name, await readFile(paramsFile));
+  } catch (error) {
+    return reportError(error, `Could not read ${paramsFile.name}`);
+  }
+  const withoutData = $<HTMLInputElement>('load-without-data').checked;
+  let params: Parameters;
+  if (withoutData) params = keepDataFields(loaded, state.params);
+  else {
+    const wanted = dataFileName(loaded);
+    const chosen = matchDataFile(loaded, files.filter(isData));
+    const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
+    if (chosen) {
+      if (!(await loadData(chosen))) return;
+      params = { ...fitToData(loaded, usableCategories(state.grid)), DATA_FILE: chosen.name };
+    } else if (current) {
+      params = { ...fitToData(loaded, usableCategories(state.grid)), DATA_FILE: state.dataFile!.name };
+    } else {
+      showMessage(
+        'warning',
+        `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. To load both, select the parameters file and ${wanted || 'its data file'} together.`,
+      );
+      params = keepDataFields(loaded, state.params);
     }
   }
-  if (!specs.length) {
-    status.textContent = 'Choose at least one returns-to-scale option and one orientation.';
-    return;
+  const usable = usableCategories(state.grid);
+  // the weights editor keeps only restrictions it can read (pyDEA's WeightFrame)
+  for (const { name } of RESTRICTION_KINDS) {
+    const checked = checkRestrictions(restrictionsText(params[name]), name, usable);
+    params[name] = checked.value;
+    state.weightTexts[name] = restrictionsText(checked.value);
   }
+  state.weightLines = null;
+  const normalized = normalizeLoaded(params, usable);
+  for (const warning of normalized.warnings) showMessage('warning', warning);
+  state.params = normalized.params;
+  state.paramsFile = paramsFile.name;
+  // marks kept aside belong to the parameters before this file
+  state.parked = state.grid.categories.map(() => null);
+  rolesFromParams();
+  syncRoles();
+  $('params-file-name').textContent = `Parameters loaded from file: ${paramsFile.name}`;
+  renderTable();
+  renderAfterCategories();
+  renderWeights();
+  status.textContent = `Loaded parameters from ${paramsFile.name}.`;
+}
+
+$('params-save').addEventListener('click', () => {
+  validateWeights();
+  const params = { ...state.params, DATA_FILE: state.dataFile?.name ?? state.params.DATA_FILE };
+  download(state.paramsFile ?? 'parameters.txt', formatParameters(params), MIME.text);
+});
+
+// ---------------------------------------------------------------- weights editor
+
+function renderWeights(): void {
+  const container = $('weights');
+  container.replaceChildren(
+    ...RESTRICTION_KINDS.map(({ name, label, example }) => {
+      const id = `weights-${name}`;
+      const lines = state.weightLines?.[name] ?? [];
+      const errors = lines.flatMap((line, i) => (line.error ? [el('li', {}, `Line ${i + 1}: ${line.error}`)] : []));
+      const textarea = el('textarea', {
+        id,
+        rows: 5,
+        spellcheck: 'false',
+        wrap: 'off',
+        'data-kind': name,
+        'aria-describedby': `${id}-example ${id}-errors`,
+        'aria-invalid': String(errors.length > 0),
+      });
+      textarea.value = state.weightTexts[name];
+      return el(
+        'div',
+        { className: 'field weights' },
+        el('label', { for: id }, `Enter ${label} weight restrictions:`),
+        el('span', { id: `${id}-example`, className: 'muted small' }, `e.g. ${example}`),
+        textarea,
+        el('ul', { id: `${id}-errors`, className: 'errors' }, ...errors),
+      );
+    }),
+  );
+  const tab = $('tab-weights');
+  const anySet = RESTRICTION_KINDS.some(({ name }) => state.params[name] !== '');
+  tab.textContent = anySet ? 'Weights editor*' : 'Weights editor';
+  const hasErrors = state.weightLines && Object.values(state.weightLines).some((lines) => lines.some((l) => l.error));
+  $('weights-warning').textContent = hasErrors ? 'Some of the weight restrictions cannot be parsed. For details, see the Weights editor tab.' : '';
+}
+
+$('weights').addEventListener('input', (event) => {
+  const textarea = event.target as HTMLTextAreaElement;
+  state.weightTexts[textarea.dataset.kind as RestrictionKind] = textarea.value;
+});
+
+/** pyDEA's on_validate_weights: the parameters get the valid lines, and invalid ones are shown. Returns whether all were valid. */
+function validateWeights(): boolean {
+  const usable = usableCategories(state.grid);
+  const lines = {} as Record<RestrictionKind, CheckedLine[]>;
+  for (const { name } of RESTRICTION_KINDS) {
+    const checked = checkRestrictions(state.weightTexts[name], name, usable);
+    lines[name] = checked.lines;
+    state.params = { ...state.params, [name]: checked.value };
+  }
+  state.weightLines = lines;
+  const active = document.activeElement as HTMLTextAreaElement | null;
+  const focusedKind = active?.dataset.kind;
+  renderWeights();
+  if (focusedKind) document.querySelector<HTMLTextAreaElement>(`textarea[data-kind="${focusedKind}"]`)?.focus();
+  return !Object.values(lines).some((l) => l.some((line) => line.error));
+}
+
+$('validate-weights').addEventListener('click', () => {
+  const ok = validateWeights();
+  status.textContent = ok ? 'The weight restrictions are valid.' : 'Some weight restrictions cannot be parsed.';
+});
+
+// ---------------------------------------------------------------- run
+
+runButton.addEventListener('click', () => void run());
+cancelButton.addEventListener('click', () => {
+  client.cancel();
+  status.textContent = 'Cancelled.';
+});
+
+async function run(): Promise<void> {
+  if (state.running) return;
+  clearMessages();
+  const weightsOk = validateWeights();
+  if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
+  if (hasDuplicateNames(state.grid)) return showMessage('error', 'Some DMUs have the same name');
+  const input = gridToInput(state.grid);
+  const dataFile = state.dataFile?.name ?? '';
+  const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };
+  state.running = true;
+  runButton.disabled = true;
   cancelButton.disabled = false;
   progress.value = 0;
   status.textContent = 'Solving…';
+  const started = performance.now();
   try {
-    const { results: modelResults, milliseconds } = await client.run(
-      { data: sample.data, form: formValue, specs },
-      { onProgress: (fraction, label) => ((progress.value = fraction), (status.textContent = label)) },
+    const result = await client.request(
+      'run',
+      { input, params },
+      {
+        onProgress: (done, total) => {
+          progress.value = done / total;
+          status.textContent = `Solving: ${done} of ${total} LPs`;
+        },
+      },
     );
     progress.value = 1;
-    const solves = specs.length * sample.data.dmus.length;
-    status.textContent = `Solved ${solves} LPs in ${milliseconds.toFixed(0)} ms.`;
-    renderResults(sample, modelResults);
+    // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
+    state.solution = { sheets: result.sheets, params, dataFile, saved: false };
+    renderSolutionTab();
+    mainTabs.select($('tab-solution'));
+    status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+    for (const error of result.errors) showMessage('error', error);
   } catch (error) {
-    status.textContent = error instanceof DOMException && error.name === 'AbortError' ? 'Cancelled.' : `Error: ${(error as Error).message}`;
-  }
-}
-
-cancelButton.addEventListener('click', () => client.cancel());
-
-function renderResults(sample: Sample, modelResults: ModelResult[]) {
-  const table = document.createElement('table');
-  const head = table.createTHead().insertRow();
-  const th = (row: HTMLTableRowElement, text: string) => {
-    const cell = document.createElement('th');
-    cell.textContent = text;
-    row.append(cell);
-  };
-  th(head, 'DMU');
-  for (const r of modelResults) th(head, `${r.spec.orientation} ${r.spec.returnsToScale}`);
-  const body = table.createTBody();
-  const shown = sample.data.dmus.slice(0, 200);
-  for (const dmu of shown) {
-    const row = body.insertRow();
-    row.insertCell().textContent = dmu;
-    for (const r of modelResults) {
-      const d = r.dmus[dmu];
-      row.insertCell().textContent = d?.efficiency !== undefined ? d.efficiency.toFixed(6) : (d?.status ?? '');
+    progress.value = 0;
+    if (error instanceof DOMException && error.name === 'AbortError') status.textContent = 'Cancelled.';
+    else {
+      status.textContent = 'The run stopped with an error.';
+      reportError(error, 'The run failed');
     }
+  } finally {
+    state.running = false;
+    runButton.disabled = false;
+    cancelButton.disabled = true;
   }
-  const caption = table.createCaption();
-  caption.textContent =
-    `Efficiency scores, ${modelResults[0]?.form} form` +
-    (shown.length < sample.data.dmus.length ? ` (first ${shown.length} of ${sample.data.dmus.length} DMUs)` : '');
-  results.replaceChildren(table);
 }
+
+// ---------------------------------------------------------------- solution tab
+
+function renderSolutionTab(): void {
+  const solution = state.solution;
+  renderSolution($('solution-view'), solution?.sheets ?? []);
+  $<HTMLButtonElement>('solution-save').disabled = !solution;
+  $('solution-data-file').textContent = solution ? `Data from file: ${solution.dataFile || '(typed in the table)'}` : '';
+  $('tab-solution').textContent = solution && !solution.saved ? 'Solution*' : 'Solution';
+  $('solution-status').textContent = solution ? (solution.saved ? 'Solution saved' : 'Solution loaded') : '';
+}
+
+const solutionFormat = () => document.querySelector<HTMLInputElement>('input[name="solution-format"]:checked')!.value as 'xlsx' | 'csv';
+function renderCsvStyle(): void {
+  const csv = solutionFormat() === 'csv';
+  $('csv-style-label').hidden = !csv;
+  $('csv-style-help').hidden = !csv;
+}
+for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="solution-format"]')) radio.addEventListener('change', renderCsvStyle);
+
+$('solution-save').addEventListener('click', async () => {
+  const solution = state.solution;
+  if (!solution) return;
+  const format = solutionFormat();
+  const csvStyle = $<HTMLSelectElement>('csv-style').value as CsvStyle;
+  $('solution-status').textContent = 'Saving solution to file...';
+  try {
+    // the GUI names the file after the data file (OUTPUT_FILE is for the command line)
+    const file = await client.request('solutionFile', { sheets: solution.sheets, params: { ...solution.params, OUTPUT_FILE: '' }, format, csvStyle });
+    download(file.fileName, file.bytes, file.format === 'xlsx' ? MIME.xlsx : MIME.zip);
+    solution.saved = true;
+    renderSolutionTab();
+  } catch (error) {
+    $('solution-status').textContent = '';
+    reportError(error, 'Could not save the solution');
+  }
+});
+
+// pyDEA asks before quitting with an unsaved solution
+window.addEventListener('beforeunload', (event) => {
+  if (state.dataModified || (state.solution && !state.solution.saved)) event.preventDefault();
+});
+
+// ---------------------------------------------------------------- start
+
+renderTable();
+renderFileName();
+renderAfterCategories();
+renderWeights();
+renderSolutionTab();
+renderCsvStyle();

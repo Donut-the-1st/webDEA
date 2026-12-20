@@ -89,16 +89,20 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   await expect(page.locator('input[data-kind="header"][data-column="0"]')).toHaveValue('Category1');
   await cellInput(1, 0).fill('0');
   await expect(cellInput(1, 0).locator('..')).toHaveClass('zero');
-  const useAsInput = page.getByRole('checkbox', { name: 'Use Category1 as an input' });
-  await expect(useAsInput).toBeEnabled();
-  await useAsInput.check();
+  const useAs = page.getByRole('combobox', { name: 'Use Category1 as' });
+  await expect(useAs).toBeEnabled();
+  await useAs.selectOption('Input');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
   // a negative value makes the column unusable, and it leaves the inputs
   await cellInput(1, 0).fill('-1');
   await expect(cellInput(1, 0)).toHaveAttribute('aria-invalid', 'true');
-  await expect(useAsInput).toBeDisabled();
+  await expect(useAs).toBeDisabled();
+  // the kept choice is not shown as in effect
+  await expect(useAs).toHaveAttribute('class', 'role');
+  // the reason is shown in words under the list
+  await expect(page.locator('tr.column-controls td[data-column="0"]')).toContainText("Can't use: check its cells");
   await expect(page.locator('#input-categories')).toContainText('None.');
-  // a valid value again: the column is an input again (its box stayed ticked)
+  // a valid value again: the column is an input again (its choice was kept)
   await cellInput(1, 0).fill('2');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
   // renaming the column renames the input category
@@ -110,19 +114,19 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   await expect(page.locator('#data-file-name')).toHaveText('File: *');
 });
 
-test('In and Out are exclusive, and retyping keeps a category\'s marks and restrictions', async ({ page }) => {
+test('a column is an input or an output, and retyping keeps a category\'s marks and restrictions', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
-  const asInput = page.getByRole('checkbox', { name: 'Use I1 as an input' });
-  const asOutput = page.getByRole('checkbox', { name: 'Use I1 as an output' });
-  await asOutput.check();
-  // by keyboard: the boxes are redrawn, and the focus stays on the box
-  await asInput.focus();
-  await page.keyboard.press('Space');
-  await expect(asInput).toBeChecked();
-  await expect(asInput).toBeFocused();
-  await expect(asOutput).not.toBeChecked();
+  const useAs = page.getByRole('combobox', { name: 'Use I1 as' });
+  await expect(useAs).toHaveValue('');
+  await useAs.selectOption('Output');
+  await expect(page.locator('#output-categories th[scope="row"]')).toHaveText(['I1']);
+  // the controls are redrawn, and the focus stays on the list
+  await useAs.focus();
+  await useAs.selectOption('Input');
+  await expect(useAs).toHaveValue('input');
+  await expect(useAs).toBeFocused();
   await expect(page.locator('#output-categories')).toContainText('None.');
   await page.getByRole('checkbox', { name: 'I1 is non-discretionary' }).check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
@@ -131,7 +135,7 @@ test('In and Out are exclusive, and retyping keeps a category\'s marks and restr
   // retyping a cell passes through an empty cell, and a header through an empty name
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
   await cellInput.fill('');
-  await expect(asInput).toBeDisabled();
+  await expect(useAs).toBeDisabled();
   await cellInput.fill('2');
   const header = page.locator('input[data-kind="header"][data-column="0"]');
   await header.fill('');
@@ -140,6 +144,35 @@ test('In and Out are exclusive, and retyping keeps a category\'s marks and restr
   await expect(page.getByRole('checkbox', { name: 'Labour is non-discretionary' })).toBeChecked();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('Labour <= 0.5');
+});
+
+test('the boxes to select rows and columns show with the Remove buttons', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,O1\nA,1,2,3\nB,4,5,1\nC,2,2,2\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  const rowBox = page.getByRole('checkbox', { name: 'Select B for removal' });
+  const columnBox = page.getByRole('checkbox', { name: 'Select I2 for removal' });
+  await expect(rowBox).toBeHidden();
+  await expect(columnBox).toBeHidden();
+  await page.locator('#modify-table > summary').click();
+  await expect(rowBox).toBeVisible();
+  await rowBox.check();
+  await columnBox.check();
+  await page.getByRole('button', { name: 'Remove selected rows' }).click();
+  await page.getByRole('button', { name: 'Remove selected columns' }).click();
+  await expect(page.locator('input[data-kind="name"]').first()).toHaveValue('A');
+  await expect(page.locator('input[data-kind="name"]').nth(1)).toHaveValue('C');
+  await expect(page.locator('input[data-kind="header"]')).toHaveCount(2);
+  // the box above the row boxes selects every row on the page
+  await page.getByRole('checkbox', { name: 'Select all rows on this page for removal' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Select C for removal' })).toBeChecked();
+  await page.locator('#modify-table > summary').click();
+  await expect(page.getByRole('checkbox', { name: 'Select C for removal' })).toBeHidden();
+  // closing the panel clears the selection
+  await page.locator('#modify-table > summary').click();
+  await expect(page.getByRole('checkbox', { name: 'Select C for removal' })).not.toBeChecked();
+  // the Parameters tab points to the list, not to boxes
+  await expect(page.locator('#input-categories')).toContainText('Choose Input in the Use column as row');
 });
 
 test('options follow pyDEA\'s rules', async ({ page }) => {
@@ -200,8 +233,8 @@ test('safe csv neutralises formulas; pyDEA format keeps the text', async ({ page
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\n"=HYPERLINK(""http://example.invalid"",""x"")",2,3\n"B, Ltd",4,1\n@SUM,1,1\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv: 3 DMUs/);
-  await page.getByRole('checkbox', { name: 'Use I1 as an input' }).check();
-  await page.getByRole('checkbox', { name: 'Use O1 as an output' }).check();
+  await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+  await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
   await runAndWait(page);
   await page.locator('input[name="solution-format"][value="csv"]').check();
   const save = async (style: string) => {

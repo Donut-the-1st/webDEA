@@ -42,7 +42,7 @@
           </div>
           <p class="file-name"><span id="data-file-name">File: none (type data into the table, or load a file)</span></p>
 
-          <details class="modifier">
+          <details class="modifier" id="modify-table">
             <summary>Add or remove rows and columns</summary>
             <div class="toolbar">
               <label>Rows <input type="number" id="row-count" min="1" max="100" value="1" inputmode="numeric" /></label>
@@ -60,7 +60,11 @@
           <p class="legend" id="table-legend">
             <span class="swatch zero" aria-hidden="true">0</span> zero value
             <span class="swatch invalid" aria-hidden="true">!</span> negative, empty or not a number: the column can't be an input or output.
-            Tick <strong>In</strong> or <strong>Out</strong> above a column to use it.
+          </p>
+          <p class="hint" id="table-hint">
+            Each row is a decision-making unit (DMU) and each column a category. To use a column in the model,
+            choose <strong>Input</strong> or <strong>Output</strong> in the <strong>Use column as</strong> row above its name.
+            To remove rows or columns, open <strong>Add or remove rows and columns</strong>: boxes to select them appear in the table.
           </p>
           <div class="table-wrap" id="data-table-wrap"></div>
           <nav class="pager" id="data-pager" aria-label="Data table pages"></nav>

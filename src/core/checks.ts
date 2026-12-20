@@ -40,6 +40,8 @@ export function checkRadialResult(data: DeaData, result: ModelResult, options: C
   const outCols = spec.outputs.map((c) => columnOf(data, c));
   const inCols = spec.inputs.map((c) => columnOf(data, c));
   const index = new Map(data.dmus.map((d, i) => [d, i]));
+  // the largest value of each category, for measuring a weight's sign
+  const largest = data.categories.map((_, c) => data.values.reduce((m, row) => Math.max(m, Math.abs(row[c]!)), 0));
   const issues: CheckIssue[] = [];
   const report = (dmu: string, check: string, value: number, size: number) => {
     const violation = value / (1 + size);
@@ -53,7 +55,10 @@ export function checkRadialResult(data: DeaData, result: ModelResult, options: C
     const u = spec.outputs.map((c) => r.outputDuals?.[c] ?? Number.NaN);
     const v = spec.inputs.map((c) => r.inputDuals?.[c] ?? Number.NaN);
     const w = spec.returnsToScale === 'VRS' ? (r.vrsDual ?? Number.NaN) : 0;
-    [...u, ...v].forEach((x) => report(name, 'weight sign', -x, 0));
+    // a weight's sign, measured by its largest term in a DMU's row: with
+    // large data a tiny negative weight can carry much of the normalisation
+    u.forEach((x, k) => report(name, `weight sign of ${spec.outputs[k]}`, -x * largest[outCols[k]!]!, 0));
+    v.forEach((x, k) => report(name, `weight sign of ${spec.inputs[k]}`, -x * largest[inCols[k]!]!, 0));
 
     // weights: every DMU on or below the hyperplane
     const plane = (j: number) => {
@@ -205,13 +210,15 @@ export function checkMultiplierWeights(
   const w = model.returnsToScale === 'CRS' ? 0 : (result.vrsDual ?? Number.NaN);
   const sideCategories = input ? model.inputs : model.outputs;
 
-  // bounds
+  // bounds, measured by the weight's largest term in a row of the reference
+  // set: with large data a tiny violation can carry much of a row
   for (const [c, value] of [...v, ...u]) {
     if (model.weaklyDisposable.has(c)) {
       report(`weight of ${c} is a number`, Number.isFinite(value) ? 0 : Infinity, 0);
     } else {
       const lower = model.nonDiscretionary.has(c) && sideCategories.includes(c) ? 0 : model.tolerance;
-      report(`weight bound of ${c}`, lower - value, Math.abs(lower));
+      const scale = Math.max(1, ...referenceSet.map((j) => Math.abs(x(j, c))));
+      report(`weight bound of ${c}`, (lower - value) * scale, Math.abs(lower) * scale);
     }
   }
   if (model.returnsToScale === 'NIRS' || model.returnsToScale === 'NDRS') {

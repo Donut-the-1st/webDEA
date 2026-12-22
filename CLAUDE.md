@@ -150,6 +150,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 - Use subagents for broad read-only work, such as mapping pyDEA's code, searching, reviewing by area, or researching libraries. Verify their findings yourself before relying on them. Make the edits in the main session, especially when several items touch the same files.
 - Keep to the agreed scope. List other bugs or improvements you notice as optional extras, and don't fold them in silently.
 - Plans should name the files to change, the risks, and how each change will be verified. Don't include time estimates.
+- Start each session in plan mode.
 
 ### Testing and verification
 - Record a baseline of the test suite before editing. Compare against it afterwards, and report the results honestly, including failures.

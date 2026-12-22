@@ -28,6 +28,12 @@ describe('statuses', () => {
       rows: [{ lower: 2, upper: Infinity, cols: [0], values: [1] }, { lower: -Infinity, upper: 1, cols: [0], values: [1] }] });
     expect(s.status).toBe('infeasible');
   });
+  test('error: HiGHS fails to solve an LP with a cost it treats as infinite', () => {
+    // pyDEA gets "Not solved: solver error" for such an LP; its run now refuses bounds of 1e20 or more first
+    const s = solveOnce({ sense: 'maximize', cost: [1e25], colLower: [0], colUpper: [Infinity],
+      rows: [{ lower: -Infinity, upper: 1, cols: [0], values: [1] }] });
+    expect(s.status).toBe('error');
+  });
   test('unbounded', () => {
     const s = solveOnce({ sense: 'maximize', cost: [1, 0], colLower: [0, 0], colUpper: [Infinity, Infinity],
       rows: [{ lower: -Infinity, upper: 1, cols: [0, 1], values: [1, -1] }] });

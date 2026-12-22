@@ -1,6 +1,6 @@
 
-Run date and time:,Sat Dec 19 06:01:16 2026
-Calculation time:,140.151947 seconds
+Run date and time:,Mon Dec 21 01:46:20 2026
+Calculation time:,155.134993 seconds
 Parameter name,Value
 DATA_FILE,Book1.xlsx
 INPUT_CATEGORIES,I1; I2; I3
@@ -20,3 +20,4 @@ OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,
 PEEL_THE_ONION,
 MODEL_TYPE,
+MISSING_VALUES,

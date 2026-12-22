@@ -94,9 +94,17 @@ export function createContext(highs: Highs, data: DeaData): DeaContext {
   return { highs, data, columns, codes, codeOrder, position };
 }
 
+/**
+ * A DMU's status: the LP's status, or pyDEA's LP_STATUS_NEGATIVE_SCORE
+ * ('negativeScore'): the LP is optimal but its value is negative, which is not
+ * an efficiency score (VRS with weight restrictions that allow free
+ * production, Podinovski and Bouzdine-Chameeva 2013).
+ */
+export type DmuStatus = LpStatus | 'notSolved' | 'negativeScore';
+
 /** Per-DMU solution, as pyDEA's Solution holds it. */
 export interface DmuSolution {
-  status: LpStatus | 'notSolved';
+  status: DmuStatus;
   efficiency?: number;
   /** Non-zero lambdas by DMU index. */
   lambdas?: Map<number, number>;
@@ -154,10 +162,35 @@ function entry(solution: ModelSolution, dmu: number): DmuSolution {
   return s;
 }
 
+/** pyDEA's Solution._snap_roundoff: solver roundoff at 0 and 1 removed. */
+function snapRoundoff(score: number): number {
+  if (Math.abs(score - 1) <= SCORE_ROUNDOFF_TOLERANCE) return 1;
+  if (score >= -SCORE_ROUNDOFF_TOLERANCE && score < 0) return 0;
+  return score;
+}
+
+/**
+ * pyDEA's Solution.add_efficiency_score_if_valid: a negative score gives the
+ * DMU the status 'negativeScore' and a warning with the LP's value instead.
+ * Returns false then, and nothing else of the DMU is stored.
+ */
+function addEfficiencyScoreIfValid(solution: ModelSolution, s: DmuSolution, score: number): boolean {
+  if (snapRoundoff(score) >= 0) {
+    addEfficiencyScore(solution, s, score);
+    return true;
+  }
+  s.status = 'negativeScore';
+  addWarning(
+    s,
+    `the optimal value of the LP is ${formatG(score, 6)}, which is not a valid efficiency score: the weight restrictions are ` +
+      'inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
+  );
+  return false;
+}
+
 /** pyDEA's Solution.add_efficiency_score: roundoff at 0 and 1, then the range check. */
 function addEfficiencyScore(solution: ModelSolution, s: DmuSolution, score: number): void {
-  if (Math.abs(score - 1) <= SCORE_ROUNDOFF_TOLERANCE) score = 1;
-  else if (score >= -SCORE_ROUNDOFF_TOLERANCE && score < 0) score = 0;
+  score = snapRoundoff(score);
   if (solution.superEfficiency) {
     if (score < 0) throw new DeaError('Efficiency score must be >= 0');
   } else if (score < 0 || score > 1) throw new DeaError('Efficiency score must be within [0, 1]');
@@ -234,38 +267,33 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
     if (!row) throw new DeaError(pyRepr(bound.key.category));
     return [bound.key.category, row];
   };
-  // absolute and virtual weight restrictions: one variable per bound
+  // absolute and virtual weight restrictions: one variable per bound. The
+  // variables are the duals of the multiplier form's bounds on w (absolute)
+  // or on x * w (virtual, x the DMU's value), so their coefficient in the
+  // category's row is 1 or x, set for each DMU, and their objective
+  // coefficient the bound (EnvelopmentModelWithAbsoluteWeightRestrictions)
   const multiplier = input ? 1 : -1;
-  // EnvelopmentModelWithVirtualWeightRestrictions._get_multiplier divides by
-  // the DMU's value. pyDEA stops on a zero value with Python's "float
-  // division by zero", and on a value so close to 0 that the coefficient is
-  // infinite with PuLP's "Cannot multiply variables with NaN/inf values";
-  // webDEA names the category and the DMU (docs/differences.md)
-  const virtualCoefficient = (dmu: number, c: string, bound: number) => {
-    const x = value(dmu, c);
-    const coefficient = x === 0 ? Infinity : (multiplier / x) * bound;
-    if (!Number.isFinite(coefficient)) throw new DeaError(virtualZeroMessage(c, data.dmus[dmu]!, x));
-    return coefficient;
-  };
-  const restrictionVars: { variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
+  const restrictionVars: { variable: Variable; row: Constraint; category: string; bound: number; virtual: boolean }[] = [];
+  const restrictionCoefficient = (dmu: number, r: { category: string; virtual: boolean }) => (r.virtual ? value(dmu, r.category) : 1);
   const addRestrictions = (bounds: Bound[], prefix: 'abs' | 'virtual') => {
     if (!bounds.length) return;
     p.setBounds(objVar, null, null);
     const virtual = prefix === 'virtual';
-    const coefficient = (dmu: number, c: string, bound: number) => (virtual ? virtualCoefficient(dmu, c, bound) : multiplier * bound);
     for (const bound of bounds) {
       const [c, row] = categoryRow(bound);
       if (isSet(bound.lower)) {
         const v = p.addVariable(pulp(`${prefix}_category_${c}_lb`), null, 0);
-        p.addToConstraint(row, v, 1);
-        p.addToObjective(v, coefficient(first, c, bound.lower));
-        restrictionVars.push({ variable: v, category: c, bound: bound.lower, virtual });
+        const r = { variable: v, row, category: c, bound: bound.lower, virtual };
+        p.setCoefficient(row, v, restrictionCoefficient(first, r));
+        p.addToObjective(v, multiplier * bound.lower);
+        restrictionVars.push(r);
       }
       if (isSet(bound.upper)) {
         const v = p.addVariable(pulp(`${prefix}_category_${c}_ub`), 0, null);
-        p.setCoefficient(row, v, 1);
-        p.addToObjective(v, coefficient(first, c, bound.upper));
-        restrictionVars.push({ variable: v, category: c, bound: bound.upper, virtual });
+        const r = { variable: v, row, category: c, bound: bound.upper, virtual };
+        p.setCoefficient(row, v, restrictionCoefficient(first, r));
+        p.addToObjective(v, multiplier * bound.upper);
+        restrictionVars.push(r);
       }
     }
   };
@@ -306,18 +334,27 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
         if (input && !isNdInput(c)) p.setCoefficient(row, objVar, value(dmu, c));
         else p.setRhs(row, -value(dmu, c));
       }
-      // absolute restrictions keep their coefficients, virtual ones depend on the DMU
       for (const r of restrictionVars) {
-        if (r.virtual) p.setObjectiveCoefficient(r.variable, virtualCoefficient(dmu, r.category, r.bound));
+        p.setCoefficient(r.row, r.variable, restrictionCoefficient(dmu, r));
+        p.setObjectiveCoefficient(r.variable, multiplier * r.bound);
       }
     },
     fill(dmu, solution) {
       const s = entry(solution, dmu);
       s.status = p.status;
-      if (p.status !== 'optimal') return;
+      if (p.status !== 'optimal') {
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
+        return;
+      }
+      // a negative score (VRS with inconsistent weight restrictions) gives the
+      // DMU its own status; nothing else of it is stored
+      if (!addEfficiencyScoreIfValid(solution, s, processObjective(spec.orientation, p.objectiveValue()!))) {
+        // pyDEA explains virtual restrictions for every status but optimal
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
+        return;
+      }
       const lambdaValues = new Map<number, number>();
       for (const [d, v] of lambdas) if (v.value !== undefined && Math.abs(v.value) > ZERO_TOLERANCE) lambdaValues.set(d, v.value);
-      addEfficiencyScore(solution, s, processObjective(spec.orientation, p.objectiveValue()!));
       s.lambdas = lambdaValues;
       s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, processDual(spec.orientation, rowOf.get(c)!.pi!)]));
       s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, processDual(spec.orientation, rowOf.get(c)!.pi!)]));
@@ -345,10 +382,42 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   };
 }
 
-/** The error for a virtual weight restriction on a category in which a DMU's value is 0 or too close to 0 (envelopment form). */
-export function virtualZeroMessage(category: string, dmu: string, value: number): string {
-  const problem = value === 0 ? 'the value 0' : `a value too close to 0 (${formatFloat(value)})`;
-  return `Virtual weight restriction on category <${category}> cannot be used with the envelopment form: DMU <${dmu}> has ${problem} in this category`;
+/**
+ * pyDEA's NEGLIGIBLE_VALUE_RATIO: a value at or below this fraction of the
+ * largest absolute value of its category is taken as 0 when explaining
+ * results (HiGHS drops matrix entries of 1e-9 or less).
+ */
+export const NEGLIGIBLE_VALUE_RATIO = 1e-9;
+
+/**
+ * pyDEA's is_negligible_value: the DMU's value is 0, or at most
+ * NEGLIGIBLE_VALUE_RATIO times the largest absolute value of the category
+ * among the DMUs of the model (`members`, pyDEA's input_data.DMU_codes, which
+ * peel the onion shrinks tier by tier) and the DMU itself (not a member of
+ * its super efficiency model).
+ */
+export function isNegligibleValue(ctx: DeaContext, dmu: number, category: string, members: readonly number[]): boolean {
+  const column = ctx.columns.get(category)!;
+  const v = Math.abs(ctx.data.values[dmu]![column]!);
+  if (v === 0) return true;
+  let largest = v;
+  for (const d of members) largest = Math.max(largest, Math.abs(ctx.data.values[d]![column]!));
+  return v <= NEGLIGIBLE_VALUE_RATIO * largest;
+}
+
+/**
+ * pyDEA's add_virtual_restriction_warnings: a DMU with no optimal solution
+ * under virtual weight restrictions is told which lower bound it cannot meet
+ * because its value of the category is 0 (or negligible).
+ */
+function addVirtualRestrictionWarnings(ctx: DeaContext, spec: ModelSpec, dmu: number, s: DmuSolution, members: readonly number[]): void {
+  for (const bound of spec.virtualBounds) {
+    if (bound.key.kind !== 'category' || !isSet(bound.lower)) continue;
+    const c = bound.key.category;
+    if (isNegligibleValue(ctx, dmu, c, members)) {
+      addWarning(s, `Virtual weight restriction ${c} >= ${formatFloat(bound.lower)} cannot be met: the value of ${c} is 0 or close to 0 for this DMU`);
+    }
+  }
 }
 
 /** The error for an SBM coefficient 1 / value that is infinite because a DMU's value is too close to 0. */
@@ -483,7 +552,10 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
       const s = entry(solution, dmu);
       if (p.status === 'optimal') resolveIfInaccurate(p);
       s.status = p.status;
-      if (p.status !== 'optimal') return;
+      if (p.status !== 'optimal') {
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
+        return;
+      }
       // duals are read before ensureValidWeights, which may change the variable values
       const lambdaValues = new Map<number, number>();
       for (const [d, row] of dmuRows) {
@@ -492,8 +564,6 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
       }
       const ownLambda = lambdaValues.get(dmu) ?? 0;
       const objValue = ensureValidWeights(p, s, variableScales);
-      s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, eta.get(c)!.value!]));
-      s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, mu.get(c)!.value!]));
       const raw = rawScore(objValue);
       const inRows = dmuRows.has(dmu);
       if (inRows) {
@@ -505,8 +575,16 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
           );
         }
       }
-      // super efficiency: the DMU's own row is removed, so scores above 1 are kept
-      addEfficiencyScore(solution, s, inRows && isEfficientScore(raw, ownLambda) ? 1 : raw);
+      // super efficiency: the DMU's own row is removed, so scores above 1 are
+      // kept. A negative score (VRS with inconsistent weight restrictions)
+      // gives the DMU its own status; nothing else of it is stored
+      if (!addEfficiencyScoreIfValid(solution, s, inRows && isEfficientScore(raw, ownLambda) ? 1 : raw)) {
+        // pyDEA explains virtual restrictions for every status but optimal
+        addVirtualRestrictionWarnings(ctx, spec, dmu, s, members);
+        return;
+      }
+      s.inputDuals = Object.fromEntries(spec.inputs.map((c) => [c, eta.get(c)!.value!]));
+      s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, mu.get(c)!.value!]));
       s.lambdas = lambdaValues;
       if (vrsVar) s.vrsDual = vrsVar.value!;
     },
@@ -598,15 +676,15 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
     const zero: string[] = [];
     for (const c of categories) {
       if (!hasSlack(c) || spec.nonDiscretionary.has(c)) continue;
-      if (value(dmu, c) === 0) zero.push(c);
+      // a value that acts as 0 in the LP is treated as zero (is_negligible_value)
+      if (isNegligibleValue(ctx, dmu, c, members)) zero.push(c);
       else averaged.push(c);
     }
     return { averaged, zero };
   };
-  // A positive value below about 1e-308 makes 1 / value infinite. pyDEA
-  // then reports the DMU as "Not solved: solver error" and gives other DMUs
-  // wrong scores (0, nan); webDEA stops with a clear message instead
-  // (docs/differences.md).
+  // Negligible values are left out of the averages, so 1 / value can only be
+  // infinite when every value of the category is below about 1e-299; webDEA
+  // then stops with a clear message (docs/differences.md).
   const sbmCoefficient = (dmu: number, c: string, coefficient: number) => {
     if (!Number.isFinite(coefficient)) throw new DeaError(sbmTinyValueMessage(c, data.dmus[dmu]!, value(dmu, c)));
     return coefficient;
@@ -664,7 +742,9 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
       s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, rowOf.get(c)!.pi!]));
       if (vrsRow) s.vrsDual = vrsRow.pi!;
       for (const c of zeroCategories.get(dmu) ?? []) {
-        addWarning(s, `SBM: ${c} is zero and is left out of the average of slack ratios of this DMU`);
+        const x = value(dmu, c);
+        const description = x === 0 ? 'is zero' : `is close to 0 (${formatFloat(x)})`;
+        addWarning(s, `SBM: ${c} ${description} and is left out of the average of slack ratios of this DMU`);
       }
     },
   };
@@ -714,7 +794,9 @@ export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number
     if (second) {
       // phase-1 status, score, lambdas and duals, then phase-2 status and lambdas
       lp.fill(dmu, second);
-      if (lp.problem.status === 'optimal') {
+      // the status in the solution, not in the LP: an optimal phase-1 LP with
+      // a negative score has no score to fix in phase 2
+      if (entry(second, dmu).status === 'optimal') {
         const { problem, lambdas } = lp.phaseTwo!();
         try {
           const status = problem.solve();

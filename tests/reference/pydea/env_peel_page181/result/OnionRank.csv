@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 Tier / Rank is the run in which DMU became efficient
 DMU,Efficiency,Tier / Rank
 H1,0.954560,2.000000
@@ -16,7 +16,7 @@ H11,0.912515,3.000000
 H12,0.968954,2.000000
 H13,0.785919,4.000000
 H14,0.974226,2.000000
-output orientation, CRS
+"output orientation, CRS"
 Tier / Rank is the run in which DMU became efficient
 DMU,Efficiency,Tier / Rank
 H1,0.954560,2.000000
@@ -33,7 +33,7 @@ H11,0.912515,3.000000
 H12,0.968954,2.000000
 H13,0.785919,4.000000
 H14,0.974226,2.000000
-input orientation, VRS
+"input orientation, VRS"
 Tier / Rank is the run in which DMU became efficient
 DMU,Efficiency,Tier / Rank
 H1,1.000000,1.000000
@@ -50,7 +50,7 @@ H11,0.918927,2.000000
 H12,1.000000,1.000000
 H13,0.794119,2.000000
 H14,1.000000,1.000000
-output orientation, VRS
+"output orientation, VRS"
 Tier / Rank is the run in which DMU became efficient
 DMU,Efficiency,Tier / Rank
 H1,1.000000,1.000000

@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Efficiency
 H1,0.942222
 H2,1.000000
@@ -15,7 +15,7 @@ H11,0.885088
 H12,0.910741
 H13,0.677824
 H14,0.888254
-output orientation, CRS
+"output orientation, CRS"
 DMU,Efficiency
 H1,0.943066
 H2,1.000000
@@ -31,7 +31,7 @@ H11,0.888175
 H12,0.915651
 H13,0.709252
 H14,0.897101
-input orientation, VRS
+"input orientation, VRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -47,7 +47,7 @@ H11,0.897013
 H12,1.000000
 H13,0.702752
 H14,1.000000
-output orientation, VRS
+"output orientation, VRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000

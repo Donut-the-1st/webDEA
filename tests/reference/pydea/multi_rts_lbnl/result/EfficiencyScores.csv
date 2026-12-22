@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,0.897367
@@ -24,7 +24,7 @@ DMU,Efficiency
 109.000000,0.998030
 94.000000,0.994114
 97.000000,0.991520
-output orientation, CRS
+"output orientation, CRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,0.897367
@@ -49,7 +49,7 @@ DMU,Efficiency
 109.000000,0.998030
 94.000000,0.994114
 97.000000,0.991520
-input orientation, VRS
+"input orientation, VRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,1.000000
@@ -74,7 +74,7 @@ DMU,Efficiency
 109.000000,1.000000
 94.000000,1.000000
 97.000000,1.000000
-output orientation, VRS
+"output orientation, VRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,1.000000
@@ -99,7 +99,7 @@ DMU,Efficiency
 109.000000,1.000000
 94.000000,1.000000
 97.000000,1.000000
-input orientation, NIRS
+"input orientation, NIRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,0.897367
@@ -124,7 +124,7 @@ DMU,Efficiency
 109.000000,1.000000
 94.000000,1.000000
 97.000000,1.000000
-output orientation, NIRS
+"output orientation, NIRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,0.897367
@@ -149,7 +149,7 @@ DMU,Efficiency
 109.000000,1.000000
 94.000000,1.000000
 97.000000,1.000000
-input orientation, NDRS
+"input orientation, NDRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,1.000000
@@ -174,7 +174,7 @@ DMU,Efficiency
 109.000000,0.998030
 94.000000,0.994114
 97.000000,0.991520
-output orientation, NDRS
+"output orientation, NDRS"
 DMU,Efficiency
 734.000000,1.000000
 59.000000,1.000000

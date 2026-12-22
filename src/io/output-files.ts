@@ -6,11 +6,11 @@
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import type { Row } from 'write-excel-file/universal-single-thread';
 import { strToU8, zipSync } from 'fflate';
-import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
+import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import { formatFixed, roundSignificant } from '../core/pyformat.ts';
 import { baseName } from './params-file.ts';
-import { fileExtension } from './read-data.ts';
+import { detectFileFormat, fileExtension } from './read-data.ts';
 import { sheetCells } from './solution-sheets.ts';
 import type { OutputSheet, OutputValue } from './solution-sheets.ts';
 
@@ -19,14 +19,32 @@ import type { OutputSheet, OutputValue } from './solution-sheets.ts';
  * written with '%.6f' (also text such as a DMU named "1", which becomes
  * "1.000000", or "nan"); any other text as it is.
  */
-export function formatCsvValue(value: OutputValue, safe = false): string {
+export function formatData(value: OutputValue): string {
   if (typeof value === 'number') return formatFixed(value);
-  try {
-    return formatFixed(pyFloat(value));
-  } catch (error) {
-    if (error instanceof DeaError) return safe ? safeCsvText(value) : value;
-    throw error;
+  return isPyFloat(value) ? formatFixed(pyFloat(value)) : value;
+}
+
+/** The characters pyDEA's FORMULA_PREFIXES lists: text starting with one is a formula to a spreadsheet. */
+const PYDEA_FORMULA_PREFIXES = ['=', '+', '-', '@', '\t', '\r'];
+
+/**
+ * pyDEA's SolutionTextWriter.format_field for a csv file: format_data's
+ * text; text that is not a number, longer than one character and starting
+ * with a formula character gets a leading `'`; a field with a comma, a
+ * double quote or a line break is quoted, with quotes doubled (RFC 4180).
+ */
+export function pyDeaCsvField(value: OutputValue): string {
+  let text = formatData(value);
+  if (typeof value === 'string' && !isPyFloat(value) && text.length > 1 && PYDEA_FORMULA_PREFIXES.some((p) => text.startsWith(p))) {
+    text = `'${text}`;
   }
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** One csv field in the given style (see CsvStyle). */
+export function formatCsvValue(value: OutputValue, safe = false): string {
+  if (!safe) return pyDeaCsvField(value);
+  return typeof value === 'string' && !isPyFloat(value) ? safeCsvText(value) : formatData(value);
 }
 
 /**
@@ -41,24 +59,26 @@ const FORMULA_START = /^[\s\u3000]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/u;
  * (such as a DMU named `=HYPERLINK(...)`) gets a leading `'`, so it is shown
  * as text, and a value with a comma, quote or line break is quoted as RFC
  * 4180 says, so it stays in one cell. Numbers are never changed. pyDEA's
- * format does neither (docs/differences.md).
+ * format does the same, except that it misses a formula behind spaces or a
+ * full-width character (docs/differences.md).
  */
 export function safeCsvText(text: string): string {
-  const neutral = FORMULA_START.test(text) ? `'${text}` : text;
+  // one character is not a formula: the Peers sheet writes '-' for a DMU that is not a peer (pyDEA 4d4cec2)
+  const neutral = text.length > 1 && FORMULA_START.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(neutral) ? `"${neutral.replace(/"/g, '""')}"` : neutral;
 }
 
 /**
- * How csv files are written: `pydea` is pyDEA's text, unchanged; `safe`
- * neutralises formulas and quotes text for spreadsheets (safeCsvText).
+ * How csv files are written: `pydea` is pyDEA's text (pyDeaCsvField);
+ * `safe` also catches formulas pyDEA misses (safeCsvText).
  */
 export type CsvStyle = 'pydea' | 'safe';
 
 /**
  * pyDEA's SolutionTextWriter with ',' as the delimiter: each new row starts
  * with a newline (so the file starts with an empty line), skipped columns
- * get no padding, a new row that starts after column 0 gets one leading
- * delimiter, and nothing is quoted.
+ * get no padding, and a new row that starts after column 0 gets one leading
+ * delimiter.
  */
 export function sheetToCsv(sheet: OutputSheet, style: CsvStyle = 'pydea'): string {
   let text = '';
@@ -143,8 +163,8 @@ export interface OutputFileName {
  * pyDEA's auto_name_if_needed and the format choice of its run routine:
  * when OUTPUT_FILE is empty or "auto" (case ignored), the name is
  * `<data file name without extension>_result` and the format is the one
- * asked for; otherwise OUTPUT_FILE's file name decides, and it must end in
- * .xlsx or .csv. The browser saves to the user's downloads, so the folder
+ * asked for; otherwise OUTPUT_FILE's file name decides: .xlsx or .csv (case
+ * ignored), or the format asked for when it has no extension. The browser saves to the user's downloads, so the folder
  * part of OUTPUT_FILE is ignored, and pyDEA's `_1`, `_2` suffixes for an
  * existing file are left to the browser (docs/differences.md).
  */
@@ -157,15 +177,23 @@ export function outputFileName(params: Parameters, format: OutputFormat): Output
     const stem = dot > 0 && data.slice(0, dot).replace(/\./g, '') !== '' ? data.slice(0, dot) : data;
     name = `${stem}_result.${format}`;
   } else name = baseName(output);
-  if (name.endsWith('.xlsx')) return { format: 'xlsx', fileName: name };
-  if (name.endsWith('.csv')) {
-    // TxtWriter's folder is os.path.splitext(name)[0], which keeps leading
-    // dots: ".csv" and "...csv" have no extension, so the folder is the whole
-    // name (never "", "." or "..")
-    const folder = fileExtension(name) === '.csv' ? name.slice(0, -'.csv'.length) : name;
-    return { format: 'csv', fileName: `${folder}.zip`, folder };
+  // pyDEA's detect_file_format: the extension (case ignored), or for a name
+  // with no extension the format asked for (a download is always a new file)
+  let chosen: OutputFormat;
+  try {
+    chosen = detectFileFormat(name, undefined, format);
+  } catch (error) {
+    if (error instanceof DeaError) throw new DeaError(`File ${output} has unsupported output format`);
+    throw error;
   }
-  throw new DeaError(`File ${output} has unsupported output format`);
+  // TxtWriter's folder is os.path.splitext(name)[0], which keeps leading
+  // dots: ".csv" and "...csv" have no extension, so the folder is the whole
+  // name (never "", "." or "..")
+  const extension = fileExtension(name);
+  const stem = extension ? name.slice(0, -extension.length) : name;
+  // a name with no extension gets one, so the browser and the system know the file
+  if (chosen === 'xlsx') return { format: 'xlsx', fileName: extension ? name : `${name}.xlsx` };
+  return { format: 'csv', fileName: `${stem}.zip`, folder: stem };
 }
 
 export interface SolutionFile extends OutputFileName {

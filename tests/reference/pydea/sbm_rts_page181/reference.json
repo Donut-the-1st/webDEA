@@ -1,6 +1,6 @@
 {
- "format": 2,
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "sbm_rts_page181",
  "parameters": {
@@ -21,7 +21,8 @@
   "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
-  "MODEL_TYPE": "SBM"
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": ""
  },
  "overrides": {
   "DATA_FILE": "dataFromDEAbook_page181.xlsx",
@@ -31,6 +32,7 @@
   ]
  },
  "errors": [],
+ "warnings": [],
  "crash": null,
  "data": {
   "dmus": [
@@ -142,6 +144,7 @@
    ]
   ]
  },
+ "leftOutDmus": [],
  "pyDEACategoryOrder": {
   "inputs": [
    "Doctors",
@@ -394,8 +397,8 @@
       "H3": 2.893870234399578
      },
      "inputDuals": {
-      "Doctors": 2.2927366104181956e-05,
-      "Nurses": 6.385532936578888e-06
+      "Doctors": 2.2927366104181953e-05,
+      "Nurses": 6.385532936578887e-06
      },
      "outputDuals": {
       "Outpatients": -0.0,
@@ -913,14 +916,14 @@
       "H14": 1.0000000000000007
      },
      "inputDuals": {
-      "Doctors": 2.2927366104181956e-05,
-      "Nurses": 6.385532936578888e-06
+      "Doctors": 2.2927366104181953e-05,
+      "Nurses": 6.385532936578887e-06
      },
      "outputDuals": {
       "Outpatients": -0.0,
-      "Inpatients": 2.812721401533297e-06
+      "Inpatients": 2.8127214015332947e-06
      },
-     "vrsDual": -0.3713113793821403,
+     "vrsDual": -0.37131137938214015,
      "efficient": true
     }
    ]
@@ -1452,14 +1455,14 @@
       "H14": 1.0
      },
      "inputDuals": {
-      "Doctors": 2.2927366104181956e-05,
-      "Nurses": 6.385532936578888e-06
+      "Doctors": 2.2927366104181953e-05,
+      "Nurses": 6.385532936578887e-06
      },
      "outputDuals": {
       "Outpatients": -0.0,
-      "Inpatients": 2.8127214015332972e-06
+      "Inpatients": 2.8127214015332905e-06
      },
-     "vrsDual": -0.371311379382137,
+     "vrsDual": -0.3713113793821401,
      "efficient": true
     }
    ]
@@ -1987,12 +1990,12 @@
       "H3": 2.8938702343995777
      },
      "inputDuals": {
-      "Doctors": 2.2927366104181956e-05,
-      "Nurses": 6.385532936578888e-06
+      "Doctors": 2.2927366104181953e-05,
+      "Nurses": 6.385532936578887e-06
      },
      "outputDuals": {
       "Outpatients": -0.0,
-      "Inpatients": 1.6109812171535381e-06
+      "Inpatients": 1.610981217153538e-06
      },
      "vrsDual": -0.0,
      "efficient": false

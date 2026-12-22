@@ -1,6 +1,6 @@
 
-Run date and time:,Sat Dec 19 06:00:09 2026
-Calculation time:,0.034189 seconds
+Run date and time:,Mon Dec 21 01:43:53 2026
+Calculation time:,0.070057 seconds
 Parameter name,Value
 DATA_FILE,DEA data Harish.xlsx
 INPUT_CATEGORIES,Expenditure/sealed km (NZD)
@@ -20,3 +20,4 @@ OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,
 PEEL_THE_ONION,
 MODEL_TYPE,
+MISSING_VALUES,

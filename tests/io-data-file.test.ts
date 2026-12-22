@@ -65,6 +65,12 @@ describe('saving the data table', () => {
     await expect(dataFileBytes('d.txt', table)).rejects.toThrow(new DeaError('File d.txt has unsupported output format'));
     await expect(dataFileBytes('d.xlsx', table, '')).rejects.toThrow(new DeaError('Sheet name is not specified'));
   });
+
+  test('a name with no extension keeps the format of the file it replaces, else xlsx (pyDEA b3d7870)', async () => {
+    const csv = new TextEncoder().encode(dataToCsv(table));
+    expect(new TextDecoder().decode(await dataFileBytes('d', table, 'Data', csv))).toBe(dataToCsv(table));
+    expect(await xlsxSheetNames(await dataFileBytes('d', table, 'Data'))).toEqual(['Data']);
+  });
 });
 
 describe('category names', () => {

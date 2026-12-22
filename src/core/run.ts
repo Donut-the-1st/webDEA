@@ -11,8 +11,8 @@ import type { Highs } from '../solver/highs.ts';
 import { checkUniqueDmuNames } from './data.ts';
 import type { DeaData, DmuResult } from './data.ts';
 import { createContext, isEfficient, runModel } from './models.ts';
-import type { DeaContext, ModelOrientation, ModelRun, ModelSolution, ModelSpec, RunControl } from './models.ts';
-import { DeaError, isOn, parameterList, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
+import type { DeaContext, DmuStatus, ModelOrientation, ModelRun, ModelSolution, ModelSpec, RunControl } from './models.ts';
+import { DeaError, isOn, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
 import type { Parameters, ReturnsToScale } from './params.ts';
 import { createBounds } from './restrictions.ts';
 import { formatFloat } from './pyformat.ts';
@@ -22,7 +22,7 @@ export type SolutionType = 'Solution' | 'SolutionWithVRS' | 'SolutionWithSuperEf
 /** One DMU's results in one model. */
 export interface DmuOutcome extends Omit<DmuResult, 'status'> {
   name: string;
-  status: LpStatus | 'notSolved';
+  status: DmuStatus;
   /** pyDEA's Solution.is_efficient, for DMUs with a score. */
   efficient?: boolean;
   rtsClassification?: 'CRS' | 'IRS' | 'DRS';
@@ -74,7 +74,7 @@ export interface RunProgress extends RunControl {
   onProgress?: (done: number, total: number) => void;
 }
 
-const LP_STATUS_TEXT: Record<LpStatus | 'notSolved', string> = {
+const LP_STATUS_TEXT: Record<DmuStatus, string> = {
   notSolved: 'Not Solved',
   optimal: 'Optimal',
   infeasible: 'Infeasible',
@@ -82,27 +82,58 @@ const LP_STATUS_TEXT: Record<LpStatus | 'notSolved', string> = {
   error: 'Not solved: solver error',
   unknown: 'Not solved: solver error',
   infeasibleOrUnbounded: 'Infeasible or unbounded',
+  negativeScore: 'No valid score: weight restrictions are inconsistent with the data',
 };
 
 /** pyDEA's lp_utils.lp_status_text. */
-export function lpStatusText(status: LpStatus | 'notSolved'): string {
+export function lpStatusText(status: DmuStatus): string {
   return LP_STATUS_TEXT[status];
 }
 
 /** pyDEA's peel_the_onion.EXTREME_EFFICIENT. */
 export const EXTREME_EFFICIENT = 'Extreme efficient (super efficiency infeasible)';
+/** pyDEA's NOT_RANKED_NO_VALID_SCORE: the rank of a DMU with no valid score when the peel stops only on such DMUs. */
+export const NOT_RANKED_NO_VALID_SCORE = 'Not ranked: weight restrictions are inconsistent with the data';
+/** pyDEA's NOT_RANKED_PEEL_STOPPED: the rank of the other DMUs without a tier then. */
+export const NOT_RANKED_PEEL_STOPPED = 'Not ranked: peel the onion stopped early';
 
 /**
  * pyDEA's read_data.validate_data: there must be categories and DMUs, every
  * DMU has a value for every category, and no value is negative.
  */
+/**
+ * pyDEA's read_data.find_data_error: the first problem of the data, or null
+ * if it is valid. Every value must be a finite number that is not negative,
+ * also in the columns the model does not use.
+ */
+export function findDataError(data: DeaData): string | null {
+  if (data.categories.length === 0) return 'The data has no categories';
+  if (data.dmus.length === 0) return 'The data has no DMUs';
+  const seen = new Set<string>();
+  for (const c of data.categories) {
+    if (seen.has(c)) return `Category <${c}> appears more than once in the data`;
+    seen.add(c);
+  }
+  for (let d = 0; d < data.dmus.length; d++) {
+    const row = data.values[d] ?? [];
+    if (row.length !== data.categories.length) {
+      return `DMU <${data.dmus[d]}> has ${row.length} values, but there are ${data.categories.length} categories`;
+    }
+    for (let k = 0; k < row.length; k++) {
+      const value = row[k]!;
+      if (value < 0 || !Number.isFinite(value)) {
+        const rule = Number.isFinite(value) ? 'Values must not be negative' : 'Values must be finite numbers';
+        return `DMU <${data.dmus[d]}> has the value ${formatFloat(value)} for category <${data.categories[k]}>. ${rule}`;
+      }
+    }
+  }
+  return null;
+}
+
+/** pyDEA's run stops with "Some of the input data is not correct: <the problem>" (see findDataError). */
 export function validateData(data: DeaData): void {
-  const ok =
-    data.categories.length > 0 &&
-    data.dmus.length > 0 &&
-    data.values.length === data.dmus.length &&
-    data.values.every((row) => row.length === data.categories.length && row.every((v) => !(v < 0)));
-  if (!ok) throw new DeaError('Some of the input data is not correct');
+  const problem = findDataError(data);
+  if (problem !== null) throw new DeaError(`Some of the input data is not correct: ${problem}`);
 }
 
 /** Python's repr of a set of strings, for pyDEA's check_categories message. */
@@ -145,27 +176,20 @@ function modelLabel(params: Parameters, orientation: string, rts: string): strin
   return `${orientation} orientation, ${rts}`;
 }
 
-/**
- * MULTIPLIER_MODEL_TOLERANCE as pyDEA reads it (Python float()). pyDEA stops
- * on an empty or non-numeric value with Python's "could not convert string
- * to float", and on inf or nan with "HiGHS: cannot add the variables";
- * webDEA says which parameter is wrong (docs/differences.md).
- */
+/** pyDEA's dea_utils.parse_multiplier_model_tolerance. */
 export function multiplierTolerance(text: string): number {
+  const name = 'MULTIPLIER_MODEL_TOLERANCE';
+  const value = pyStrip(text);
+  if (value === '') throw new DeaError(`Parameter <${name}> must be set for the multiplier form, for example to 0`);
   let tolerance: number;
   try {
-    tolerance = pyFloat(text);
+    tolerance = pyFloat(value);
   } catch (error) {
     if (!(error instanceof DeaError)) throw error;
-    const value = pyStrip(text);
-    throw new DeaError(
-      value === ''
-        ? 'Parameter <MULTIPLIER_MODEL_TOLERANCE> must be set for the multiplier form, for example to 0'
-        : `Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <${value}>`,
-    );
+    throw new DeaError(`Parameter <${name}> must be a number, not <${value}>`);
   }
-  // pyDEA accepts inf and nan, then stops with "HiGHS: cannot add the variables"
-  if (!Number.isFinite(tolerance)) throw new DeaError(`Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a finite number, not <${pyStrip(text)}>`);
+  if (!Number.isFinite(tolerance)) throw new DeaError(`Parameter <${name}> must be a finite number, not <${value}>`);
+  if (tolerance < 0) throw new DeaError(`Parameter <${name}> must be 0 or more, not <${value}>`);
   return tolerance;
 }
 
@@ -321,6 +345,17 @@ interface PeelResult {
   ranks: Map<number, number | string>;
   superEfficiency: Map<number, number | string> | null;
   ok: boolean;
+  /** The peel stopped only because DMUs have no valid score (pyDEA's stopped_on_invalid_scores_only). */
+  stoppedOnInvalidScoresOnly: boolean;
+}
+
+/** peel_the_onion._within_tier_value. */
+function withinTierValue(solution: ModelSolution, dmu: number): number | string {
+  const s = solution.dmus.get(dmu)!;
+  const status = s.status;
+  if (status === 'optimal') return s.efficiency!;
+  if (status === 'infeasible' || status === 'unbounded' || status === 'infeasibleOrUnbounded') return EXTREME_EFFICIENT;
+  return lpStatusText(status);
 }
 
 /** peel_the_onion.peel_the_onion_method with the tier and within-tier models run_routine builds. */
@@ -339,40 +374,38 @@ function peelTheOnion(ctx: DeaContext, spec: ModelSpec, control: RunControl): Pe
     if (superSpec && rank > 1) superSolution = runModel(ctx, superSpec, current).first;
     let remove: number[] = [];
     const notEfficient: number[] = [];
-    let infeasible = false;
+    const failedStatuses = new Set<string>();
     for (const dmu of current) {
-      if (solution.dmus.get(dmu)?.status !== 'optimal') infeasible = true;
+      const status = solution.dmus.get(dmu)?.status ?? 'notSolved';
+      if (status !== 'optimal') failedStatuses.add(status);
       else if (isEfficient(solution, dmu)) {
         ranks.set(dmu, rank);
         remove.push(dmu);
       } else notEfficient.push(dmu);
     }
-    if (infeasible) return { run, ranks, superEfficiency: superRanks, ok: false };
+    if (failedStatuses.size) {
+      const invalidOnly = failedStatuses.size === 1 && failedStatuses.has('negativeScore');
+      if (invalidOnly) {
+        // every LP is optimal: the DMUs without a tier are not infeasible or unbounded
+        for (const dmu of notEfficient) ranks.set(dmu, NOT_RANKED_PEEL_STOPPED);
+        for (const dmu of current) if (solution.dmus.get(dmu)?.status !== 'optimal') ranks.set(dmu, NOT_RANKED_NO_VALID_SCORE);
+        // the efficient DMUs of this tier keep it, so they get their within-tier super efficiency too
+        if (superRanks) for (const dmu of remove) superRanks.set(dmu, withinTierValue(superSolution, dmu));
+      }
+      return { run, ranks, superEfficiency: superRanks, ok: false, stoppedOnInvalidScoresOnly: invalidOnly };
+    }
     if (!remove.length) {
       for (const dmu of notEfficient) ranks.set(dmu, rank);
       remove = notEfficient;
     }
-    if (superRanks) {
-      for (const dmu of remove) {
-        const s = superSolution.dmus.get(dmu)!;
-        const status = s.status;
-        superRanks.set(
-          dmu,
-          status === 'optimal'
-            ? s.efficiency!
-            : status === 'infeasible' || status === 'unbounded' || status === 'infeasibleOrUnbounded'
-              ? EXTREME_EFFICIENT
-              : lpStatusText(status),
-        );
-      }
-    }
+    if (superRanks) for (const dmu of remove) superRanks.set(dmu, withinTierValue(superSolution, dmu));
     const removed = new Set(remove);
     current = current.filter((d) => !removed.has(d));
     if (!current.length) break;
     rank++;
     solution = runModel(ctx, tierSpec, current).first;
   }
-  return { run, ranks, superEfficiency: superRanks, ok: true };
+  return { run, ranks, superEfficiency: superRanks, ok: true, stoppedOnInvalidScoresOnly: false };
 }
 
 /** run_routine.classify_returns_to_scale for one orientation. */
@@ -436,10 +469,10 @@ export function runDea(highs: Highs, data: DeaData, params: Parameters, options:
   try {
     return runAll(highs, data, params, options);
   } catch (error) {
-    // pyDEA shows PuLP's "HiGHS: cannot add the ..., check for very large coefficients"
+    // pyDEA's describe_run_error, around PuLP's "HiGHS: cannot add the ..., check for very large coefficients"
     if (error instanceof LpBuildError) {
       throw new DeaError(
-        `The solver cannot accept the LP's ${error.what}: check the data and parameters for very large values (1e15 or more) or values very close to 0`,
+        `The solver cannot accept the linear program: check the data and the weight restrictions for very large values (1e15 or more) or values very close to 0. (${error.message})`,
       );
     }
     throw error;
@@ -447,6 +480,7 @@ export function runDea(highs: Highs, data: DeaData, params: Parameters, options:
 }
 
 function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOptions): RunOutcome {
+  parseMissingValues(params.MISSING_VALUES);
   checkUniqueDmuNames(data, 'Some DMUs have the same name');
   validateData(data);
   const { inputs, outputs } = inputAndOutputCategories(params, data, options);
@@ -484,6 +518,8 @@ function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOpt
   const models: ModelOutcome[] = [];
   const firstSolutions: { plan: ModelPlan; solution: ModelSolution; index: number }[] = [];
   const failedPeels: string[] = [];
+  // peels that stopped only because DMUs have no valid score
+  const invalidScorePeels: string[] = [];
   for (const plan of plans) {
     let run: ModelRun;
     let ranks: Map<number, number | string> | undefined;
@@ -493,7 +529,8 @@ function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOpt
       run = result.run;
       ranks = result.ranks;
       superRanks = result.superEfficiency;
-      if (!result.ok) failedPeels.push(plan.label);
+      if (result.stoppedOnInvalidScoresOnly) invalidScorePeels.push(plan.label);
+      else if (!result.ok) failedPeels.push(plan.label);
     } else {
       run = runModel(ctx, plan.spec, ctx.codeOrder, counted);
     }
@@ -528,6 +565,14 @@ function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOpt
       }
     }
   }
-  const errors = failedPeels.length ? [`Peel the onion stopped early because an LP has no optimal solution in: ${failedPeels.join('; ')}`] : [];
+  const peelErrors: string[] = [];
+  if (failedPeels.length) peelErrors.push(`Peel the onion stopped early because an LP has no optimal solution in: ${failedPeels.join('; ')}`);
+  if (invalidScorePeels.length) {
+    peelErrors.push(
+      `Peel the onion stopped early because the weight restrictions are inconsistent with the data (a DMU has no valid score) in: ${invalidScorePeels.join('; ')}`,
+    );
+  }
+  // pyDEA shows them as one message, one line each
+  const errors = peelErrors.length ? [peelErrors.join('\n')] : [];
   return { models, errors };
 }

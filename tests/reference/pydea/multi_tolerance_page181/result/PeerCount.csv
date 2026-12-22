@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 Efficient Peers,H2,H3,H6,H10
 DMU
 H1,0.016022,-,0.523607,-
@@ -17,7 +17,7 @@ H12,-,0.992736,0.709389,-
 H13,-,-,-,1.092260
 H14,-,-,-,1.558245
 Peer count,2.000000,3.000000,7.000000,5.000000
-output orientation, CRS
+"output orientation, CRS"
 Efficient Peers,H2,H3,H6,H10
 DMU
 H1,0.016742,-,0.547114,-
@@ -35,7 +35,7 @@ H12,-,1.024545,0.732119,-
 H13,-,-,-,1.389787
 H14,-,-,-,1.599469
 Peer count,2.000000,3.000000,7.000000,5.000000
-input orientation, VRS
+"input orientation, VRS"
 Efficient Peers,H1,H2,H3,H6,H10,H12,H14
 DMU
 H1,1.000000,-,-,-,-,-,-
@@ -53,7 +53,7 @@ H12,-,-,-,-,-,1.000000,-
 H13,-,-,-,-,0.834732,-,0.165268
 H14,-,-,-,-,-,-,1.000000
 Peer count,3.000000,2.000000,5.000000,3.000000,4.000000,2.000000,2.000000
-output orientation, VRS
+"output orientation, VRS"
 Efficient Peers,H1,H2,H3,H6,H10,H14
 DMU
 H1,1.000000,-,-,-,-,-

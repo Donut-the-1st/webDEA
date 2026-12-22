@@ -33,9 +33,10 @@ import traceback
 import pyDEA
 from pyDEA.core.data_processing.parameters import (
     VALID_PARAM_NAMES, parse_parameters_from_file)
+from pyDEA.core.data_processing.read_data import category_text
 from pyDEA.core.utils.run_routine import RunMethodTerminal
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 
 def num(value):
@@ -137,6 +138,7 @@ class CapturingRun(RunMethodTerminal):
     def __init__(self, params):
         super().__init__(params, '', 'xlsx', '')
         self.errors = []
+        self.warnings = []
         self.categories = None
         self.solutions = None
         self.input_data = None
@@ -147,6 +149,9 @@ class CapturingRun(RunMethodTerminal):
 
     def show_error(self, message):
         self.errors.append(str(message))
+
+    def show_warning(self, message):
+        self.warnings.append(str(message))
 
     def post_process_solutions(self, solutions, params, param_strs,
                                all_ranks, run_date, total_seconds):
@@ -230,18 +235,29 @@ def main(pydea_dir, case_file, out_dir):
             'overrides': {'DATA_FILE': os.path.basename(data_path),
                           'OUTPUT_FILE': ['result.xlsx', 'result.csv']},
             'errors': run.errors,
+            # warnings the run showed and went on (DMUs left out because of
+            # missing values)
+            'warnings': run.warnings,
             'crash': crash,
         }
         if run.input_data is not None:
             data = run.input_data
             codes = data.DMU_codes_in_added_order
+            # the data the models used: without the DMUs and unused
+            # categories left out because of missing values
+            categories = [c for c in run.categories
+                          if not codes or (codes[0], category_text(c)) in
+                          data.coefficients]
             reference['data'] = {
                 'dmus': [plain(data.DMU_code_to_user_name[c])
                          for c in codes],
-                'categories': [plain(c) for c in run.categories],
-                'values': [[num(data.coefficients[(c, cat)])
-                            for cat in run.categories] for c in codes],
+                'categories': [plain(c) for c in categories],
+                'values': [[num(data.coefficients[(c, category_text(cat))])
+                            for cat in categories] for c in codes],
             }
+            reference['leftOutDmus'] = [
+                [plain(dmu), [plain(c) for c in missing]]
+                for dmu, missing in data.left_out_dmus]
             # pyDEA keeps categories in sets; this is the hash order
             # PYTHONHASHSEED gave
             reference['pyDEACategoryOrder'] = {

@@ -1,0 +1,11 @@
+
+"input orientation, CRS"
+DMU,Peer,Lambda,Classification
+A,A,1.000000,CRS
+B,Unbounded
+C,Unbounded
+"input orientation, VRS"
+DMU,Peer,Lambda,Classification
+A,A,1.000000,CRS
+B,No valid score: weight restrictions are inconsistent with the data
+C,A,1.000000,n/a

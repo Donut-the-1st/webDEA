@@ -22,7 +22,6 @@
  *   against the sheets written from webDEA's own run, so its numbers are
  *   written as computed.
  */
-import fs from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { roundSignificant } from '../src/core/pyformat.ts';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
@@ -30,10 +29,10 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { readDataFile, sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets, tableToData } from '../src/io/index.ts';
+import { sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets } from '../src/io/index.ts';
 import type { InputData, OutputSheet } from '../src/io/index.ts';
 import { categoryOrder, loadReference, referenceCases } from './reference.ts';
-import { caseDataPath, pydeaCsvFiles, pydeaXlsx, writtenParameters } from './io-reference.ts';
+import { caseInput, pydeaCsvFiles, pydeaXlsx, writtenParameters } from './io-reference.ts';
 import type { XlsxCell } from './io-reference.ts';
 
 let highs: Highs;
@@ -54,8 +53,7 @@ interface CaseOutput {
 
 async function caseOutput(name: string): Promise<CaseOutput> {
   const reference = loadReference(name);
-  const file = caseDataPath(name);
-  const input = tableToData(await readDataFile(file, fs.readFileSync(file)));
+  const input = await caseInput(name);
   const outcome = runDea(highs, input.data, reference.parameters, { categoryOrder: categoryOrder(reference) });
   const sheets = (format: 'xlsx' | 'csv') =>
     solutionSheets({ outcome, input, params: writtenParameters(reference, format), runDate: RUN_DATE, seconds: 0.044896 });

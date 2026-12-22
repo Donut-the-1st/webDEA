@@ -219,6 +219,8 @@ function onHeaderNamed(column: number): void {
 function syncRoles(): void {
   const usable = usableCategories(state.grid);
   state.grid.categories.forEach((header, c) => {
+    // a header can become valid without being edited, when the column it duplicated is renamed
+    if (headerProblem(state.grid, c) === null) state.names[c] = pyStrip(header);
     const p = state.params;
     if (columnProblem(state.grid, c) !== null) {
       const name = state.names[c];

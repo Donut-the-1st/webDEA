@@ -147,6 +147,28 @@ test('a column is an input or an output, and retyping keeps a category\'s marks 
   await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('Labour <= 0.5');
 });
 
+test('a column whose name was a duplicate keeps its marks and restrictions once the other is renamed', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I1,O1\nA,2,1,3\nB,4,3,2\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  const header = (c: number) => page.locator(`input[data-kind="header"][data-column="${c}"]`);
+  await header(1).fill('I2');
+  await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+  await page.getByRole('checkbox', { name: 'I1 is non-discretionary' }).check();
+  // retyping a cell passes through a value the column can't have
+  const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+  await cellInput.fill('-');
+  await expect(page.locator('#input-categories')).toContainText('None.');
+  await cellInput.fill('2');
+  await expect(page.getByRole('checkbox', { name: 'I1 is non-discretionary' })).toBeChecked();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await page.getByLabel('Enter absolute weight restrictions:').fill('I1 <= 0.5');
+  await header(0).fill('Labour');
+  await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('Labour <= 0.5');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Labour is non-discretionary' })).toBeChecked();
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));

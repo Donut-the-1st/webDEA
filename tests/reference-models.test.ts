@@ -9,6 +9,9 @@
  *   as pyDEA (EXACT below); elsewhere pyDEA's LP depends on Python's string
  *   hashing and they are judged by tests/validity.test.ts.
  * - Error cases must stop with pyDEA's message.
+ * - The page runs with the categories in the parameters' order, not pyDEA's
+ *   hash order. With that order too, statuses, scores, labels, ranks and
+ *   warnings must match pyDEA's.
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, runDea } from '../src/core/index.ts';
@@ -99,6 +102,13 @@ describe.each(solvedCases)('%s', (name) => {
 
   test('statuses, scores, labels, ranks and warnings match pyDEA', () => {
     const result = runCase(name, reference);
+    expect(result.errors).toEqual(reference.errors);
+    expect(result.models.map((m) => m.model)).toEqual(reference.models!.map((m) => m.model));
+    result.models.forEach((m, i) => compareModel(m, reference.models![i]!));
+  });
+
+  test("with the parameters' category order (as the page runs), statuses, scores, labels, ranks and warnings match pyDEA", () => {
+    const result = runDea(highs, referenceData(reference), reference.parameters);
     expect(result.errors).toEqual(reference.errors);
     expect(result.models.map((m) => m.model)).toEqual(reference.models!.map((m) => m.model));
     result.models.forEach((m, i) => compareModel(m, reference.models![i]!));

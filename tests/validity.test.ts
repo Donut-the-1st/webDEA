@@ -66,10 +66,11 @@ function referenceSet(data: DeaData, model: ModelOutcome, dmu: number): number[]
 }
 
 describe.each(multiplierCases)('%s', (name) => {
-  test('weights and lambdas pass the validity checks', () => {
+  // pyDEA's seed-0 category order, and the parameters' order the page runs with
+  test.each(['pyDEA', 'parameters'])("weights and lambdas pass the validity checks (%s' category order)", (order) => {
     const reference = loadReference(name);
     const data = referenceData(reference);
-    const result = runDea(highs, data, reference.parameters, { categoryOrder: categoryOrder(reference) });
+    const result = runDea(highs, data, reference.parameters, order === 'pyDEA' ? { categoryOrder: categoryOrder(reference) } : {});
     let checked = 0;
     for (const model of result.models) {
       const definition = checkModel(model);

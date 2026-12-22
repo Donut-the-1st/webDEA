@@ -166,6 +166,21 @@ The user's answer in the project plan: data table editing and zero highlighting 
 | G-09 | Solution tabs showing each sheet, and saving the solution as xlsx or csv. | `gui_modules/solution_frame_gui.py`, `solution_tab_frame_gui.py` | `test_gui_solution_frame.py`, `test_gui_solution_tab_frame.py` | done (a tab per sheet, numbers with six decimals as pyDEA shows them; save as xlsx or a zip of csv files, pyDEA format or safe for spreadsheets) | `e2e/app.spec.ts` |
 | G-10 | Navigation between pages of the data and solution tables. | `gui_modules/navigation_frame_gui.py` | `test_gui_navigation_frame.py` | done (data table pages; solution sheets of more than 200 rows in pages) | `e2e/app.spec.ts` |
 
-## 7. Not yet read
+## 7. End to end (phase 6)
+
+Whole runs compared with pyDEA, from loading the files to the saved output.
+Evidence and timings: `docs/research/phase6/README.md`.
+
+| ID | Behaviour | Status | webDEA tests |
+| --- | --- | --- | --- |
+| E-01 | Every solved reference case, loaded in the page from its parameters file and data file, run in the worker and saved as xlsx and csv, gives pyDEA's files (with the differences `docs/differences.md` lists), and the files webDEA's core writes in Node for the same run. | done, in Chromium, Firefox and WebKit, on the local production build and the live site | `e2e/pydea-parity.spec.ts`, `tests/compare-output.test.ts` |
+| E-02 | The Parameters sheet holds the parameters as pyDEA's GUI sets them on loading a parameters file: lists rewritten by the check boxes, `both` as CRS and VRS, an empty MODEL_TYPE as radial, an invalid DEA_FORM or ORIENTATION as the first choice, an invalid tolerance as 0. | done (read from the GUI code, `compare-output.ts: guiParameter`; not run in pyDEA's GUI) | `e2e/pydea-parity.spec.ts` |
+| E-03 | Error cases loaded in the page behave as in pyDEA's GUI: invalid option values replaced by the default with the GUI's warning; unknown or unusable categories and unparsable weight restrictions left out; other cases stop with the CLI's message. | done | `e2e/pydea-errors.spec.ts` |
+| E-04 | pyDEA's results don't depend on the platform: the reference set made again on Windows (Python 3.14, the user's pyDEA environment) is identical to the Linux set, value by value and file by file. | done (`scripts/compare_reference.py`; only two Python traceback texts differ) | none (needs pyDEA) |
+| E-05 | Runs of 1,500 DMUs (the size the page must handle) and more. | done: 1,500 DMUs match pyDEA's files; see the research notes for 3,000 to 10,000 | `tests/large.test.ts`, `e2e/large.spec.ts` |
+| E-06 | With the categories in the parameters' order (as the page runs), scores, labels, ranks and warnings match pyDEA's, and multiplier weights pass the validity checks. | done | `tests/reference-models.test.ts`, `tests/validity.test.ts` |
+| E-07 | Known problem shared with pyDEA: on large data with values of very different sizes, the envelopment form can return a non-optimal score that HiGHS calls optimal (6 of 6,000 results on 1,500 DMUs, up to 5.5e-4). | OPEN: pyDEA fork issue 13; webDEA matches pyDEA until decided | `tests/large.test.ts` (`KNOWN_ISSUE_13`) |
+
+## 8. Not yet read
 
 Nothing: every part of pyDEA in this checklist has been read in full (the GUI modules in phase 5).

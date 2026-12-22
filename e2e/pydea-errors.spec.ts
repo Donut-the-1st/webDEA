@@ -1,0 +1,93 @@
+/**
+ * The error cases of the reference set (tests/reference/cases/error_*.txt)
+ * loaded in the page from their parameters file and data file, then run.
+ *
+ * pyDEA's CLI stops each of them with an error (tests/reference-models.test.ts
+ * compares webDEA's core with those messages). Loaded in pyDEA's GUI, some
+ * never reach that error, and the page does what the GUI does:
+ * - a value the option controls don't have is replaced by the default, with
+ *   the GUI's warning (options_frame_gui.py: set_one_radio_btn,
+ *   set_rts_check_btns, set_categorical_box), and the run then solves;
+ * - categories that are not valid columns of the data (unknown, or a column
+ *   with an empty, text or negative cell) are left out (params_frame_gui.py:
+ *   add_categories), and weight restrictions that don't parse or name such a
+ *   category are left out of the weights editor (weight_frame_gui.py:
+ *   _add_given_weights), without a message.
+ * Every other case stops the run with the CLI's message (or webDEA's clearer
+ * one, docs/differences.md).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { caseDataPath } from '../tests/io-reference.ts';
+import { REFERENCE_ROOT, referenceCases } from '../tests/reference.ts';
+
+interface Expected {
+  /** The warning shown when the parameters are loaded, besides the tolerance warning. */
+  warning?: string;
+  /** The error that stops the run; without one the run solves. */
+  error?: string;
+}
+
+const radioDefault = (name: string) => `Parameter <${name}> does not have valid values. It will be set to default`;
+const NO_CATEGORIES = 'Both input and output categories must be specified';
+
+const EXPECTED: Record<string, Expected> = {
+  error_bad_form: { warning: radioDefault('DEA_FORM') },
+  error_bad_model_type: { warning: radioDefault('MODEL_TYPE') },
+  error_bad_orientation: { warning: radioDefault('ORIENTATION') },
+  error_bad_rts: { warning: radioDefault('RETURN_TO_SCALE') },
+  error_empty_rts: { warning: radioDefault('RETURN_TO_SCALE') },
+  error_categorical_unknown: { warning: 'Category: <Beds> cannot be chosen as a categorical variable' },
+  error_constraint_category: {},
+  error_constraint_syntax: {},
+  error_price_ratio_category: {},
+  error_unknown_category: {},
+  error_weak_unknown: {},
+  error_empty_cell: { error: NO_CATEGORIES },
+  error_text_cell: { error: NO_CATEGORIES },
+  error_negative_value: { error: NO_CATEGORIES },
+  error_no_outputs: { error: NO_CATEGORIES },
+  error_category_both_sides: { error: 'Category: Nurses was previously added to input categories' },
+  error_duplicate_names: { error: 'Some DMUs have the same name' },
+  error_nan_cell: { error: 'DMU <B> has the value nan for category <I1>. Values must be finite numbers' },
+  error_nd_all_inputs: { error: 'Too many non-discretionary categories. At least one input must be discretionary' },
+  error_nd_wrong_side: { error: 'For input-oriented model only input categories can be non-discretionary' },
+  error_non_radial: { error: 'Orientation <non> (non-oriented) is only available with <MODEL_TYPE> SBM' },
+  error_sbm_options: {
+    error:
+      'SBM cannot be combined with the multiplier form (SBM is solved in the envelopment form; its weights are reported from the duals), two phase (SBM already maximises the slacks), super efficiency, weight restrictions',
+  },
+  error_two_phase_multi: { error: "Two phase model doesn't work with multiplier model" },
+};
+
+const TOLERANCE_WARNING = 'Value: <> is not valid as a multiplier model tolerance';
+
+test('every error case has an expected outcome', () => {
+  expect(Object.keys(EXPECTED).sort()).toEqual(referenceCases().filter((c) => c.startsWith('error_')).sort());
+});
+
+for (const [name, expected] of Object.entries(EXPECTED)) {
+  test(`${name}: ${expected.error ? 'the run stops with the message' : 'the run solves, as in pyDEA\'s GUI'}`, async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#status')).toHaveText('Ready.', { timeout: 60_000 });
+    const files = [path.join(REFERENCE_ROOT, 'cases', `${name}.txt`)];
+    const data = caseDataPath(name);
+    if (fs.existsSync(data)) files.push(data);
+    await page.locator('#params-file').setInputFiles(files);
+    await expect(page.locator('#status')).toHaveText(`Loaded parameters from ${name}.txt.`, { timeout: 60_000 });
+    const alerts = page.getByRole('alert');
+    const warnings = (await alerts.allTextContents()).filter((t) => t.trim() && !t.includes(TOLERANCE_WARNING));
+    if (expected.warning) expect(warnings.join('\n')).toContain(expected.warning);
+    else expect(warnings).toEqual([]);
+
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    if (expected.error) {
+      await expect(alerts.filter({ hasText: expected.error })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
+    } else {
+      await expect(page.locator('#status')).toHaveText(/^Solved \d+ models? in/, { timeout: 60_000 });
+      await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toBeVisible();
+    }
+  });
+}

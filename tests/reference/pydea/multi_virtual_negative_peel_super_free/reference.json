@@ -1,0 +1,155 @@
+{
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
+ "pythonHashSeed": "0",
+ "case": "multi_virtual_negative_peel_super_free",
+ "parameters": {
+  "DATA_FILE": "../data/free_production.csv",
+  "INPUT_CATEGORIES": "x",
+  "OUTPUT_CATEGORIES": "y",
+  "DEA_FORM": "multi",
+  "RETURN_TO_SCALE": "CRS;VRS",
+  "ORIENTATION": "input",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "yes",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "y >= 0.5",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "0",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "yes",
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "free_production.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [
+  "Peel the onion stopped early because an LP has no optimal solution in: input orientation, CRS\nPeel the onion stopped early because the weight restrictions are inconsistent with the data (a DMU has no valid score) in: input orientation, VRS"
+ ],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "B",
+   "C"
+  ],
+  "categories": [
+   "x",
+   "y"
+  ],
+  "values": [
+   [
+    1.0,
+    10.0
+   ],
+   [
+    4.0,
+    1.0
+   ],
+   [
+    2.0,
+    5.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "x"
+  ],
+  "outputs": [
+   "y"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "SolutionWithSuperEfficiency",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 4.0,
+     "lambdas": {
+      "C": 2.0
+     },
+     "inputDuals": {
+      "x": 1.0
+     },
+     "outputDuals": {
+      "y": 0.4
+     },
+     "efficient": true,
+     "rtsClassification": "CRS",
+     "onionRank": 1
+    },
+    {
+     "name": "B",
+     "status": -1,
+     "onionRank": "Infeasible/unbounded"
+    },
+    {
+     "name": "C",
+     "status": -1,
+     "onionRank": "Infeasible/unbounded"
+    }
+   ]
+  },
+  {
+   "model": "input orientation, VRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "A",
+     "status": -2,
+     "rtsClassification": "CRS",
+     "onionRank": 1,
+     "superEfficiencyWithinTier": "Extreme efficient (super efficiency infeasible)"
+    },
+    {
+     "name": "B",
+     "status": -101,
+     "warnings": [
+      "the optimal value of the LP is -4.25, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing"
+     ],
+     "onionRank": "Not ranked: weight restrictions are inconsistent with the data"
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 0.0,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "x": 0.5
+     },
+     "outputDuals": {
+      "y": 0.1
+     },
+     "vrsDual": -0.5,
+     "efficient": false,
+     "onionRank": "Not ranked: peel the onion stopped early"
+    }
+   ]
+  }
+ ]
+}

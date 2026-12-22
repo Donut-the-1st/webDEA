@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Efficiency
 A,1.000000
 B,0.500196
@@ -12,7 +12,7 @@ H,1.000000
 I,1.000000
 J,1.000000
 K,1.000000
-input orientation, VRS
+"input orientation, VRS"
 DMU,Efficiency
 A,1.000000
 B,1.000000

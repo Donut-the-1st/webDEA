@@ -1,0 +1,27 @@
+
+"input orientation, CRS"
+DMU,Category,Original,Target,Radial,Non-radial
+A,x,1.000000,1.000000,0.000000,0.000000
+1.000000,y,10.000000,10.000000,0.000000,0.000000
+B,Unbounded
+C,Unbounded
+"input orientation, CRS second phase"
+DMU,Category,Original,Target,Radial,Non-radial
+A,x,1.000000,1.000000,0.000000,0.000000
+1.000000,y,10.000000,10.000001,0.000000,0.000001
+B,Unbounded
+C,Unbounded
+"input orientation, VRS"
+DMU,Category,Original,Target,Radial,Non-radial
+A,x,1.000000,1.000000,0.000000,0.000000
+1.000000,y,10.000000,10.000000,0.000000,0.000000
+B,No valid score: weight restrictions are inconsistent with the data
+C,x,2.000000,1.000000,-2.000000,1.000000
+0.000000,y,5.000000,10.000000,0.000000,5.000000
+"input orientation, VRS second phase"
+DMU,Category,Original,Target,Radial,Non-radial
+A,x,1.000000,1.000000,0.000000,0.000000
+1.000000,y,10.000000,10.000000,0.000000,0.000000
+B,No valid score: weight restrictions are inconsistent with the data
+C,x,2.000000,1.000000,-2.000000,1.000000
+0.000000,y,5.000000,10.000000,0.000000,5.000000

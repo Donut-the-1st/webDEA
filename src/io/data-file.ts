@@ -16,7 +16,8 @@ import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import type { Row } from 'write-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
 import { roundSignificant } from '../core/pyformat.ts';
-import { fileExtension } from './read-data.ts';
+import { detectFileFormat, fileExtension } from './read-data.ts';
+import type { FileFormat } from './read-data.ts';
 
 /** A cell of the edited table: its text, or a number. */
 export type TableValue = string | number;
@@ -96,12 +97,18 @@ export async function dataToXlsx(table: DataTableToSave, sheet: string, existing
 }
 
 /**
- * The bytes of the saved data file, chosen by the file name's extension
- * (pyDEA's create_workbook): .xlsx or .csv, case ignored.
+ * The bytes of the saved data file, in the format pyDEA's save_data_to_xlsx
+ * chooses (detectFileFormat): by the extension, .xlsx or .csv, case ignored;
+ * with no extension, the format of the file it replaces (`existing`), else
+ * xlsx.
  */
 export async function dataFileBytes(fileName: string, table: DataTableToSave, sheet = 'Data', existing?: Uint8Array): Promise<Uint8Array> {
-  const extension = fileExtension(fileName).toLowerCase();
-  if (extension === '.xlsx') return dataToXlsx(table, sheet, existing);
-  if (extension === '.csv') return new TextEncoder().encode(dataToCsv(table));
-  throw new DeaError(`File ${fileName} has unsupported output format`);
+  let format: FileFormat;
+  try {
+    format = detectFileFormat(fileName, fileExtension(fileName) ? undefined : existing, 'xlsx');
+  } catch (error) {
+    if (error instanceof DeaError) throw new DeaError(`File ${fileName} has unsupported output format`);
+    throw error;
+  }
+  return format === 'xlsx' ? dataToXlsx(table, sheet, existing) : new TextEncoder().encode(dataToCsv(table));
 }

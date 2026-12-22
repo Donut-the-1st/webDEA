@@ -1,5 +1,5 @@
 
-SBM input orientation, CRS
+"SBM input orientation, CRS"
 Efficient Peers,A,D,F,G,I,K
 DMU
 A,1.000000,-,-,-,-,-
@@ -14,7 +14,7 @@ I,-,-,-,-,1.000000,-
 J,-,0.980519,-,-,0.032468,-
 K,-,-,-,-,-,1.000000
 Peer count,4.000000,6.000000,1.000000,1.000000,4.000000,2.000000
-SBM input orientation, VRS
+"SBM input orientation, VRS"
 Efficient Peers,A,C,D,F,G,H,I,K
 DMU
 A,1.000000,-,-,-,-,-,-,-

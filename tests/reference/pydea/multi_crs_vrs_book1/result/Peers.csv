@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Peer,Lambda,Classification
 1.000000,861.000000,0.033223,IRS
 ,283.000000,0.045671
@@ -1520,7 +1520,7 @@ DMU,Peer,Lambda,Classification
 ,283.000000,0.679491
 999.000000,283.000000,0.764061,IRS
 1000.000000,283.000000,0.357277,IRS
-output orientation, CRS
+"output orientation, CRS"
 DMU,Peer,Lambda,Classification
 1.000000,861.000000,0.139009,IRS
 ,283.000000,0.191095
@@ -3041,7 +3041,7 @@ DMU,Peer,Lambda,Classification
 ,283.000000,0.736603
 999.000000,283.000000,0.788786,IRS
 1000.000000,283.000000,0.611284,IRS
-input orientation, VRS
+"input orientation, VRS"
 DMU,Peer,Lambda,Classification
 1.000000,105.000000,0.433684,IRS
 ,437.000000,0.072090
@@ -6826,7 +6826,7 @@ DMU,Peer,Lambda,Classification
 ,81.000000,0.028290
 ,283.000000,0.336115
 ,899.000000,0.122557
-output orientation, VRS
+"output orientation, VRS"
 DMU,Peer,Lambda,Classification
 1.000000,861.000000,0.033534,IRS
 ,437.000000,0.011764

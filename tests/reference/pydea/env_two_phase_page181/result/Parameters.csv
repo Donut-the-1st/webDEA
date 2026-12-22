@@ -1,6 +1,6 @@
 
-Run date and time:,Sat Dec 19 06:00:18 2026
-Calculation time:,0.143542 seconds
+Run date and time:,Mon Dec 21 01:45:46 2026
+Calculation time:,0.298602 seconds
 Parameter name,Value
 DATA_FILE,dataFromDEAbook_page181.xlsx
 INPUT_CATEGORIES,Doctors; Nurses
@@ -20,3 +20,4 @@ OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,
 PEEL_THE_ONION,
 MODEL_TYPE,
+MISSING_VALUES,

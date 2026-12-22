@@ -1,6 +1,6 @@
 
-input orientation, CRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"input orientation, CRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Doctors,3008.000000,2871.317514,-136.682486,0.000000
 0.954560,Nurses,20980.000000,18987.652470,-953.323987,-1039.023542
@@ -58,8 +58,8 @@ H14,Doctors,21808.000000,13329.227160,-562.069238,-7916.703603
 0.974226,Nurses,78302.000000,76283.880710,-2018.119290,0.000000
 ,Outpatients,322990.000000,401045.498487,0.000000,78055.498487
 ,Inpatients,487539.000000,487539.000000,0.000000,0.000000
-output orientation, CRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"output orientation, CRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Doctors,3008.000000,3008.000000,0.000000,0.000000
 0.954560,Nurses,20980.000000,19891.516124,0.000000,-1088.483876
@@ -117,8 +117,8 @@ H14,Doctors,21808.000000,13681.856971,0.000000,-8126.143029
 0.974226,Nurses,78302.000000,78302.000000,0.000000,0.000000
 ,Outpatients,322990.000000,411655.310796,8544.824192,80120.486603
 ,Inpatients,487539.000000,500437.031028,12898.031028,0.000000
-input orientation, VRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"input orientation, VRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Doctors,3008.000000,3793.304369,785.304369,0.000000
 1.261072,Nurses,20980.000000,25523.137100,5477.289117,-934.152017
@@ -173,8 +173,8 @@ H13,Doctors,13479.000000,10703.933397,-2775.066603,0.000000
 ,Outpatients,174270.000000,265518.476370,0.000000,91248.476370
 ,Inpatients,341743.000000,341743.000000,0.000000,0.000000
 H14,Unbounded
-output orientation, VRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"output orientation, VRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Unbounded
 H2,Doctors,3985.000000,3985.000000,0.000000,0.000000
@@ -229,8 +229,8 @@ H14,Doctors,21808.000000,10967.367525,0.000000,-10840.632475
 1.490845,Nurses,78302.000000,58305.635354,0.000000,-19996.364646
 ,Outpatients,322990.000000,216649.016985,-106340.983015,0.000000
 ,Inpatients,487539.000000,327022.028829,-160516.971171,0.000000
-input orientation, NIRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"input orientation, NIRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Doctors,3008.000000,2871.317514,-136.682486,0.000000
 0.954560,Nurses,20980.000000,18987.652470,-953.323987,-1039.023542
@@ -285,8 +285,8 @@ H13,Doctors,13479.000000,10703.933397,-2775.066603,0.000000
 ,Outpatients,174270.000000,265518.476370,0.000000,91248.476370
 ,Inpatients,341743.000000,341743.000000,0.000000,0.000000
 H14,Unbounded
-output orientation, NIRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"output orientation, NIRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Doctors,3008.000000,3008.000000,0.000000,0.000000
 0.954560,Nurses,20980.000000,19891.516124,0.000000,-1088.483876
@@ -344,8 +344,8 @@ H14,Doctors,21808.000000,10967.367525,0.000000,-10840.632475
 1.490845,Nurses,78302.000000,58305.635354,0.000000,-19996.364646
 ,Outpatients,322990.000000,216649.016985,-106340.983015,0.000000
 ,Inpatients,487539.000000,327022.028829,-160516.971171,0.000000
-input orientation, NDRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"input orientation, NDRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Doctors,3008.000000,3793.304369,785.304369,0.000000
 1.261072,Nurses,20980.000000,25523.137100,5477.289117,-934.152017
@@ -403,8 +403,8 @@ H14,Doctors,21808.000000,13329.227160,-562.069238,-7916.703603
 0.974226,Nurses,78302.000000,76283.880710,-2018.119290,0.000000
 ,Outpatients,322990.000000,401045.498487,0.000000,78055.498487
 ,Inpatients,487539.000000,487539.000000,0.000000,0.000000
-output orientation, NDRS
-Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient.
+"output orientation, NDRS"
+"Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial
 H1,Unbounded
 H2,Doctors,3985.000000,3985.000000,0.000000,0.000000

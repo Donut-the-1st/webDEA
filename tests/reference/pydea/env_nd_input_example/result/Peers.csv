@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Peer,Lambda,Classification
 A,A,1.000000,CRS
 B,A,0.043798,IRS
@@ -24,7 +24,7 @@ J,G,0.196124,IRS
 ,I,0.218404
 ,D,0.555159
 K,K,1.000000,CRS
-input orientation, VRS
+"input orientation, VRS"
 DMU,Peer,Lambda,Classification
 A,A,1.000000,CRS
 B,A,0.525588,IRS
@@ -44,7 +44,7 @@ J,F,0.041066,IRS
 ,I,0.204186
 ,D,0.577557
 K,K,1.000000,CRS
-input orientation, NIRS
+"input orientation, NIRS"
 DMU,Peer,Lambda
 A,A,1.000000
 B,A,0.043798
@@ -64,7 +64,7 @@ J,G,0.196124
 ,I,0.218404
 ,D,0.555159
 K,K,1.000000
-input orientation, NDRS
+"input orientation, NDRS"
 DMU,Peer,Lambda
 A,A,1.000000
 B,A,0.525588

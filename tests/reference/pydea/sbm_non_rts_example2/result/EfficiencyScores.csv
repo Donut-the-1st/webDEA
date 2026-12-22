@@ -1,5 +1,5 @@
 
-SBM non-oriented, CRS
+"SBM non-oriented, CRS"
 DMU,Efficiency
 A,1.000000
 B,0.411811
@@ -12,7 +12,7 @@ H,0.260438
 I,1.000000
 J,0.328718
 K,1.000000
-SBM non-oriented, VRS
+"SBM non-oriented, VRS"
 DMU,Efficiency
 A,1.000000
 B,0.419786
@@ -25,7 +25,7 @@ H,1.000000
 I,1.000000
 J,0.399655
 K,1.000000
-SBM non-oriented, NIRS
+"SBM non-oriented, NIRS"
 DMU,Efficiency
 A,1.000000
 B,0.411811
@@ -38,7 +38,7 @@ H,1.000000
 I,1.000000
 J,0.399655
 K,1.000000
-SBM non-oriented, NDRS
+"SBM non-oriented, NDRS"
 DMU,Efficiency
 A,1.000000
 B,0.419786

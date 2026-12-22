@@ -1,6 +1,6 @@
 
-Run date and time:,Sat Dec 19 06:00:11 2026
-Calculation time:,0.017879 seconds
+Run date and time:,Mon Dec 21 01:44:00 2026
+Calculation time:,0.059711 seconds
 Parameter name,Value
 DATA_FILE,DEA_example_data.xlsx
 INPUT_CATEGORIES,I1; I2; ND1
@@ -20,3 +20,4 @@ OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,
 PEEL_THE_ONION,
 MODEL_TYPE,
+MISSING_VALUES,

@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 Efficient Peers,A,D,F,G,I,K
 DMU
 A,-,-,-,-,-,0.260870
@@ -14,7 +14,7 @@ I,-,-,-,1.125633,-,-
 J,0.510187,-,-,0.076112,0.591056,-
 K,1.088235,-,-,-,-,-
 Peer count,8.000000,3.000000,6.000000,4.000000,1.000000
-output orientation, CRS
+"output orientation, CRS"
 Efficient Peers,A,D,F,G,I,K
 DMU
 A,-,-,-,-,-,0.157895
@@ -29,7 +29,7 @@ I,-,-,-,0.489427,-,-
 J,0.814042,-,-,0.121442,0.943074,-
 K,1.000000,-,-,-,-,-
 Peer count,8.000000,3.000000,6.000000,4.000000,1.000000
-input orientation, VRS
+"input orientation, VRS"
 Efficient Peers,A,D,E,F,G,H,K
 DMU
 A,-,-,0.321188,-,-,-,0.515520
@@ -44,7 +44,7 @@ I,Infeasible
 J,0.157191,-,-,-,0.075259,-,-
 K,0.863636,-,-,-,-,-,-
 Peer count,5.000000,2.000000,1.000000,2.000000,3.000000,1.000000,1.000000
-output orientation, VRS
+"output orientation, VRS"
 Efficient Peers,C,D,G,H,I,K
 DMU
 A,Infeasible

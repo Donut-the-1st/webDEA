@@ -1,15 +1,16 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Reference: pyDEA `3fee3af` (branch
-`py3.14-update`), `PYTHONHASHSEED=0`, Linux, Python 3.12, PuLP 4.3.1,
-highspy 1.16.1, openpyxl 3.1.5.
+pyDEA's results for webDEA's tests. Reference: pyDEA `b3d7870` (branch
+`master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7, PuLP 4.3.1,
+highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends on Windows;
+the csv and json files here have them changed to `\n`, as webDEA writes.
 
 - `cases/<case>.txt`: one pyDEA parameter file per case. `DATA_FILE` is
   either `<pyDEA>/tests/...` (data from pyDEA's own tests) or a path relative
   to the case file (`data/`).
 - `data/`: small data files for cases pyDEA's test data doesn't cover, and
   `data/pydea-tests/`, a copy of the pyDEA test data files the cases use
-  (from pyDEA 3fee3af, MIT licence), so webDEA's tests can read them
+  (from pyDEA 3fee3af, unchanged in b3d7870, MIT licence), so webDEA's tests can read them
   without pyDEA (`tests/io-reference.ts` maps `<pyDEA>/tests/` there).
 - `pydea/<case>/reference.json`: every solution at full precision, with the
   parameters as parsed from the case file, the two the run replaced
@@ -17,8 +18,10 @@ highspy 1.16.1, openpyxl 3.1.5.
   `result.xlsx` then `result.csv`, so the files written don't depend on
   paths), the data, pyDEA's category order, peel-the-onion ranks,
   returns-to-scale classification, numerical warnings, the error pyDEA
-  reported (`errors`) and any Python exception that escaped its CLI
-  (`crash`).
+  reported (`errors`), the warnings it showed before going on (`warnings`,
+  DMUs left out because of missing values, also listed in `leftOutDmus`)
+  and any Python exception that escaped its CLI (`crash`). This is format 3;
+  format 2 had no `warnings` or `leftOutDmus`.
 - `pydea/<case>/result.xlsx` and `pydea/<case>/result/`: the xlsx file and
   the folder of csv files pyDEA's CLI writes. The run date and calculation
   time on the Parameters sheet differ on every run.
@@ -29,7 +32,9 @@ highspy 1.16.1, openpyxl 3.1.5.
   `scripts/make_fixtures.py` in the older format.
 
 Case names start with the form or measure (`env`, `multi`, `sbm`) or with
-`error`, then the options, then the data set. `docs/parity.md` lists which
+`error`, then the options, then the data set. Since b3d7870 pyDEA solves
+`error_empty_cell` by leaving DMU B out (missing values); it keeps its name
+until webDEA ports missing values. `docs/parity.md` lists which
 cases cover each behaviour.
 
 To regenerate one case, with pyDEA's environment, from this repository:

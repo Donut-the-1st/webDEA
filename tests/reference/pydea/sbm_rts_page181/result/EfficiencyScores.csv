@@ -1,5 +1,5 @@
 
-SBM input orientation, CRS
+"SBM input orientation, CRS"
 DMU,Efficiency
 H1,0.929798
 H2,1.000000
@@ -15,7 +15,7 @@ H11,0.873611
 H12,0.960363
 H13,0.727527
 H14,0.785416
-SBM output orientation, CRS
+"SBM output orientation, CRS"
 DMU,Efficiency
 H1,0.890710
 H2,1.000000
@@ -31,7 +31,7 @@ H11,0.847896
 H12,0.845962
 H13,0.601522
 H14,0.869199
-SBM input orientation, VRS
+"SBM input orientation, VRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -47,7 +47,7 @@ H11,0.885792
 H12,1.000000
 H13,0.793974
 H14,1.000000
-SBM output orientation, VRS
+"SBM output orientation, VRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -63,7 +63,7 @@ H11,0.879321
 H12,1.000000
 H13,0.734697
 H14,1.000000
-SBM input orientation, NIRS
+"SBM input orientation, NIRS"
 DMU,Efficiency
 H1,0.929798
 H2,1.000000
@@ -79,7 +79,7 @@ H11,0.885792
 H12,1.000000
 H13,0.793974
 H14,1.000000
-SBM output orientation, NIRS
+"SBM output orientation, NIRS"
 DMU,Efficiency
 H1,0.890710
 H2,1.000000
@@ -95,7 +95,7 @@ H11,0.879321
 H12,1.000000
 H13,0.734697
 H14,1.000000
-SBM input orientation, NDRS
+"SBM input orientation, NDRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -111,7 +111,7 @@ H11,0.873611
 H12,0.960363
 H13,0.727527
 H14,0.785416
-SBM output orientation, NDRS
+"SBM output orientation, NDRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000

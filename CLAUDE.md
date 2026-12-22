@@ -10,7 +10,7 @@ The UI may differ from pyDEA's. The functionality must match it (see "Parity").
 
 ## Status
 
-Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is done: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. Phase 5 (the page) is done: every function of pyDEA's GUI, the worker, a safe csv style, and browser tests in Chromium, Firefox and WebKit. Phase 6 (hardening) is in review: the page's files compared with pyDEA's for every reference case in three browsers and on the live site, the reference set cross-checked on Windows, and runs of 1,500 DMUs and more (`docs/research/phase6/`). A known problem shared with pyDEA: on large, wide-ranging data the envelopment form can return a non-optimal score (pyDEA fork issue 13, `tests/large.test.ts`). The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
+Phase 1 (checking highs-js and setting up the toolchain) is done and approved. Phase 2 (parity checklist in `docs/parity.md`, reference set in `tests/reference/`) is done. Phase 3 (core models) is done: every model option is ported and matches the reference set. Phase 4 (I/O) is done: data files, the parameters file and every output sheet in xlsx and csv, matching pyDEA's files for every reference case. Phase 5 (the page) is done: every function of pyDEA's GUI, the worker, a safe csv style, and browser tests in Chromium, Firefox and WebKit. Phase 6 (hardening) is in review: the page's files compared with pyDEA's for every reference case in three browsers and on the live site, the reference set cross-checked on Windows, and runs of 1,500 DMUs and more (`docs/research/phase6/`). The reference has since moved to pyDEA master `b3d7870`, whose fixes (issues 5 to 13, including issue 13's non-optimal envelopment scores on wide-ranging data, csv quoting, new messages) are ported; pyDEA's missing-values option (MISSING_VALUES is read and written, but data with gaps still stops the run) is the next phase. The decision records are `docs/decisions/0001-highs-js-and-toolchain.md` and `docs/decisions/0002-io.md`. The commands and architecture below describe the existing code. Parts marked "planned" don't exist yet. Update this file when a decision changes them.
 
 Planned phases, each done in its own worktree and session:
 1. Check highs-js and set up the toolchain (Vite, Vitest, Web Worker, GitHub Pages deploy).
@@ -22,7 +22,7 @@ Planned phases, each done in its own worktree and session:
 
 ## Reference implementation: pyDEA
 
-pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `3fee3af` (branch `py3.14-update`). Change this line only when the user moves the reference.
+pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `b3d7870` (branch `master`). Change this line only when the user moves the reference.
 
 - It is **read-only**. Never modify, commit to, or run anything that writes inside that folder. Write its outputs (e.g. the reference test set) into this repo or a temp directory.
 - Read its `CLAUDE.md` before working on models or the solver path. It documents the architecture (run pipeline, decorator order, SBM, peel the onion, returns-to-scale labels) and the numerical pitfalls this project inherits.
@@ -90,7 +90,7 @@ Keep the core free of UI concerns. Long-running work must never run on the main 
   - converting maximisation to minimisation so dual signs are consistent (as pyDEA's `_DEASolver` does)
   - mapping HiGHS statuses to the project's status codes, including infeasible-or-unbounded and unknown
   - fixed options: `solver=simplex` (dual simplex) and `random_seed=0`, so results are repeatable
-  - keeping the HiGHS model between DMUs and editing it in place (hot start, pyDEA's `LP_REUSE='hot'`), and checking every hot-started solution with `certificateMeasures` (primal and dual feasibility and the duality gap, recomputed from the model), rebuilding and solving from scratch if it fails
+  - keeping the HiGHS model between DMUs and editing it in place (hot start, pyDEA's `LP_REUSE='hot'`), and checking every hot-started solution with `certificateMeasures` (primal and dual feasibility and the duality gap, recomputed from the model), rebuilding and solving from scratch if it fails; a fresh optimal solution that fails the check is solved again with `STRICT_SOLVER_OPTIONS` (tighter tolerances, then presolve off, then scaling off), keeping the first that passes or else the original (pyDEA b3d7870)
   - retrying with primal simplex when HiGHS returns status "unknown" (done), and with stricter options (feasibility tolerances, presolve off, scaling off) when a multiplier result fails the consistency checks (in `models.ts` through `LpProblem.solve(options)`, as pyDEA does)
   - passing edits on as PuLP 4's `applyChanges` does: every edit even when it changes nothing, coefficients in (row, column) order, then row bounds, then the objective offset and the cost of every column when the objective was replaced (always on a maximisation resolve, because `_DEASolver` flips the objective). Skipping a no-op edit changes the last bits of the results
   - treating HiGHS failures as PuLP does: a refused `addCols`, `addRows` or coefficient change throws `LpBuildError` (runDea turns it into a clear DeaError), and a failed `run` is the status `error` (pyDEA's "Not solved: solver error")
@@ -118,7 +118,7 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 - Weights, lambdas and duals can legitimately differ where the LP has several optimal solutions. Judge them by validity checks (feasibility, objective value, complementary slackness, normalisation), not by exact match. Never loosen a tolerance to make a mismatch pass.
 - When the reference set is regenerated, record the pyDEA commit and `PYTHONHASHSEED` used next to it.
 - Which optimal vertex HiGHS returns depends on column order, row order, the edit sequence (see "Solver") and the starting basis. With pyDEA's layout, webDEA's envelopment and SBM lambdas and duals are bit-identical to pyDEA's on every reference case (`tests/reference-models.test.ts`, `tests/pydea-match.test.ts`). Keep that layout when changing the models.
-- PuLP 4 details that change results in the last bit, reproduced by `LpProblem`: setting an expression coefficient stores `old + (value - old)`; `0 * x` terms are dropped from a new expression, so a coefficient set later goes to the end and `pulp.value(objective)` sums in that order.
+- PuLP 4 details that change results in the last bit, reproduced by `LpProblem`: setting an expression coefficient stores `old + (value - old)` (pyDEA sets an objective coefficient to 0 first, so it is exact); `0 * x` terms are dropped from a new expression, so a coefficient set later goes to the end and `pulp.value(objective)` sums in that order.
 - pyDEA keeps categories and multiplier DMU rows in Python sets, so some of its orders follow `PYTHONHASHSEED`. Don't try to reproduce hash order (see `docs/differences.md`). Fixtures store pyDEA's seed-0 category order (`pyDEACategoryOrder`) for the exact tests. Multiplier weights are judged by `checkMultiplierWeights` (`tests/validity.test.ts`).
 - pyDEA normalises scores within 1e-7 of 1 to 1 (`SCORE_ROUNDOFF_TOLERANCE`), see `normalizeScore`.
 
@@ -129,7 +129,7 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 - The worker loads `highs.wasm` through `import wasmUrl from 'highs/runtime?url'` (`src/solver/browser.ts`), which Vite emits as a hashed asset under the base path.
 - Supported browsers: current Chrome, Edge, Firefox and Safari, unless the decision record says otherwise. The user requires at least Firefox and Chrome. `e2e/` runs in Chromium, Firefox and WebKit.
 - Accessibility: follow the Web Accessibility Standard 1.2 and Web Usability Standard 1.4 where possible (the user's answer in the project plan): labels on every control, keyboard use (ARIA tabs, dialogs), messages announced, and colour never the only cue.
-- csv output has two styles: pyDEA's text unchanged, and "safe for spreadsheets" (`safeCsvText`), which the page offers first. xlsx stores text as text, so it is safe as it is.
+- csv output has two styles: pyDEA's text (`pyDeaCsvField`: quoted, with a formula guard), and "safe for spreadsheets" (`safeCsvText`), which also guards formulas after spaces or in full-width characters and which the page offers first. xlsx stores text as text, so it is safe as it is.
 
 ## Licensing
 

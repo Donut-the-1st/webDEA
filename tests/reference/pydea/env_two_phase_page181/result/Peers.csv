@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Peer,Lambda,Classification
 H1,H2,0.488240,IRS
 ,H6,0.172188
@@ -21,7 +21,7 @@ H12,H3,0.992736,DRS
 ,H6,0.709389
 H13,H10,1.092260,DRS
 H14,H10,1.558245,DRS
-input orientation, CRS second phase
+"input orientation, CRS second phase"
 DMU,Peer,Lambda
 H1,H2,0.488221
 ,H6,0.172202
@@ -43,7 +43,7 @@ H12,H3,0.992737
 ,H6,0.709389
 H13,H10,1.092260
 H14,H10,1.558245
-output orientation, CRS
+"output orientation, CRS"
 DMU,Peer,Lambda,Classification
 H1,H2,0.511482,IRS
 ,H6,0.180384
@@ -65,7 +65,7 @@ H12,H3,1.024545,DRS
 ,H6,0.732119
 H13,H10,1.389787,DRS
 H14,H10,1.599469,DRS
-output orientation, CRS second phase
+"output orientation, CRS second phase"
 DMU,Peer,Lambda
 H1,H2,0.511463
 ,H6,0.180398
@@ -87,7 +87,7 @@ H12,H3,1.024545
 ,H6,0.732119
 H13,H10,1.389787
 H14,H10,1.599469
-input orientation, VRS
+"input orientation, VRS"
 DMU,Peer,Lambda,Classification
 H1,H1,1.000000,IRS
 H2,H2,1.000000,CRS
@@ -111,7 +111,7 @@ H13,H10,0.789532,DRS
 ,H12,0.047583
 ,H14,0.162885
 H14,H14,1.000000,DRS
-input orientation, VRS second phase
+"input orientation, VRS second phase"
 DMU,Peer,Lambda
 H1,H1,1.000000
 H2,H2,1.000000
@@ -138,7 +138,7 @@ H13,H10,0.789533
 ,H12,0.047582
 ,H14,0.162885
 H14,H14,1.000000
-output orientation, VRS
+"output orientation, VRS"
 DMU,Peer,Lambda,Classification
 H1,H1,1.000000,IRS
 H2,H2,1.000000,CRS
@@ -163,7 +163,7 @@ H12,H12,1.000000,DRS
 H13,H12,0.619625,DRS
 ,H14,0.380375
 H14,H14,1.000000,DRS
-output orientation, VRS second phase
+"output orientation, VRS second phase"
 DMU,Peer,Lambda
 H1,H1,1.000000
 H2,H2,1.000000
@@ -191,7 +191,7 @@ H13,H10,0.000003
 ,H12,0.619622
 ,H14,0.380375
 H14,H14,1.000000
-input orientation, NIRS
+"input orientation, NIRS"
 DMU,Peer,Lambda
 H1,H2,0.488240
 ,H6,0.172188
@@ -214,7 +214,7 @@ H13,H10,0.789532
 ,H12,0.047583
 ,H14,0.162885
 H14,H14,1.000000
-input orientation, NIRS second phase
+"input orientation, NIRS second phase"
 DMU,Peer,Lambda
 H1,H2,0.488221
 ,H6,0.172202
@@ -238,7 +238,7 @@ H13,H10,0.789533
 ,H12,0.047582
 ,H14,0.162885
 H14,H14,1.000000
-output orientation, NIRS
+"output orientation, NIRS"
 DMU,Peer,Lambda
 H1,H2,0.511482
 ,H6,0.180384
@@ -261,7 +261,7 @@ H12,H12,1.000000
 H13,H12,0.619625
 ,H14,0.380375
 H14,H14,1.000000
-output orientation, NIRS second phase
+"output orientation, NIRS second phase"
 DMU,Peer,Lambda
 H1,H2,0.511463
 ,H6,0.180398
@@ -286,7 +286,7 @@ H13,H10,0.000003
 ,H12,0.619622
 ,H14,0.380375
 H14,H14,1.000000
-input orientation, NDRS
+"input orientation, NDRS"
 DMU,Peer,Lambda
 H1,H1,1.000000
 H2,H2,1.000000
@@ -309,7 +309,7 @@ H12,H3,0.992736
 ,H6,0.709389
 H13,H10,1.092260
 H14,H10,1.558245
-input orientation, NDRS second phase
+"input orientation, NDRS second phase"
 DMU,Peer,Lambda
 H1,H1,1.000000
 H2,H2,1.000000
@@ -333,7 +333,7 @@ H12,H3,0.992737
 ,H6,0.709389
 H13,H10,1.092260
 H14,H10,1.558245
-output orientation, NDRS
+"output orientation, NDRS"
 DMU,Peer,Lambda
 H1,H1,1.000000
 H2,H2,1.000000
@@ -357,7 +357,7 @@ H12,H3,1.024545
 ,H6,0.732119
 H13,H10,1.389787
 H14,H10,1.599469
-output orientation, NDRS second phase
+"output orientation, NDRS second phase"
 DMU,Peer,Lambda
 H1,H1,1.000000
 H2,H2,1.000000

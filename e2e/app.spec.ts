@@ -254,7 +254,7 @@ test('an xlsx file with several sheets asks which sheet to read', async ({ page 
   await expect(page.locator('#status')).toHaveText(new RegExp(`^Loaded DEA_example_data\\.xlsx, sheet ${options[0]}`));
 });
 
-test('safe csv neutralises formulas; pyDEA format keeps the text', async ({ page }) => {
+test('both csv styles neutralise formulas and quote text', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\n"=HYPERLINK(""http://example.invalid"",""x"")",2,3\n"B, Ltd",4,1\n@SUM,1,1\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv: 3 DMUs/);
@@ -275,9 +275,12 @@ test('safe csv neutralises formulas; pyDEA format keeps the text', async ({ page
   expect(safe).toContain('\n"B, Ltd",');
   expect(safe).toContain("\n'@SUM,");
   expect(safe).toContain('\n"input orientation, VRS"');
+  // pyDEA b3d7870 quotes and guards text too
   const pydea = await save('pydea');
-  expect(pydea).toContain('\n=HYPERLINK("http://example.invalid","x"),');
-  expect(pydea).toContain('\ninput orientation, VRS');
+  expect(pydea).toContain('\n"\'=HYPERLINK(""http://example.invalid"",""x"")",');
+  expect(pydea).toContain('\n"B, Ltd",');
+  expect(pydea).toContain("\n'@SUM,");
+  expect(pydea).toContain('\n"input orientation, VRS"');
 });
 
 test('saving the edited data as csv', async ({ page }) => {

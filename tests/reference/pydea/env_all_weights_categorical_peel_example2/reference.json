@@ -1,6 +1,6 @@
 {
- "format": 2,
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "env_all_weights_categorical_peel_example2",
  "parameters": {
@@ -21,7 +21,8 @@
   "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "I3",
   "PEEL_THE_ONION": "yes",
-  "MODEL_TYPE": ""
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
  },
  "overrides": {
   "DATA_FILE": "DEA_example2_data.csv",
@@ -31,6 +32,7 @@
   ]
  },
  "errors": [],
+ "warnings": [],
  "crash": null,
  "data": {
   "dmus": [
@@ -133,6 +135,7 @@
    ]
   ]
  },
+ "leftOutDmus": [],
  "pyDEACategoryOrder": {
   "inputs": [
    "I1",
@@ -285,13 +288,13 @@
     {
      "name": "H",
      "status": 1,
-     "efficiency": 0.7042253521126762,
+     "efficiency": 0.704225352112676,
      "lambdas": {
-      "G": 1.5777777777777775
+      "G": 1.5777777777777777
      },
      "inputDuals": {
-      "I1": 0.02,
-      "I2": 0.04
+      "I1": 0.020000000000000004,
+      "I2": 0.04000000000000001
      },
      "outputDuals": {
       "O1": 0.03333333333333333,
@@ -321,9 +324,9 @@
     {
      "name": "J",
      "status": 1,
-     "efficiency": 0.4435941890356906,
+     "efficiency": 0.44359418903569064,
      "lambdas": {
-      "G": 2.500000000000001
+      "G": 2.5000000000000004
      },
      "inputDuals": {
       "I1": 0.014285714285714277,

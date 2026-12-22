@@ -59,6 +59,8 @@ export interface LpSolution {
   reused: boolean;
 }
 
+export type HighsOptions = Record<string, string | number | boolean>;
+
 /** HiGHS options set for every DEA LP (pyDEA's _FIXED_HIGHS_OPTIONS). */
 export const FIXED_OPTIONS = { solver: 'simplex', random_seed: 0 } as const;
 /** Options of the second solve after status "unknown" (pyDEA's PRIMAL_SIMPLEX_OPTIONS). */
@@ -66,7 +68,20 @@ export const PRIMAL_SIMPLEX_OPTIONS = { simplex_strategy: 4 } as const;
 /** Relative tolerance of the optimality certificate (pyDEA's CERTIFICATE_TOLERANCE). */
 export const CERTIFICATE_TOLERANCE = 1e-9;
 
-export type HighsOptions = Record<string, string | number | boolean>;
+const STRICT_TOLERANCES = { primal_feasibility_tolerance: 1e-10, dual_feasibility_tolerance: 1e-10 };
+/**
+ * HiGHS options tried, in this order, when an optimal solution of a fresh
+ * build fails the certificate (pyDEA's STRICT_SOLVER_OPTIONS). HiGHS checks
+ * feasibility on the scaled and presolved problem with absolute tolerances,
+ * so with data of very different magnitudes a solution can pass there and
+ * not be optimal (pyDEA fork issue 13). Each set adds to the previous one.
+ */
+export const STRICT_SOLVER_OPTIONS: readonly Readonly<HighsOptions>[] = [
+  STRICT_TOLERANCES,
+  { ...STRICT_TOLERANCES, presolve: 'off' },
+  { ...STRICT_TOLERANCES, presolve: 'off', simplex_scale_strategy: 0 },
+];
+
 
 const STATUS_BY_CODE: Record<number, LpStatus> = {
   7: 'optimal',
@@ -127,7 +142,9 @@ export class ReusableLp {
   /** The whole objective was replaced since the last solve (PuLP's objective_replaced). */
   private objectiveReplaced = false;
   /** Counts of hot solves and of rejected hot solutions, for diagnostics. */
-  readonly counts = { solves: 0, reused: 0, rejected: 0, primalRetries: 0 };
+  readonly counts = { solves: 0, reused: 0, rejected: 0, primalRetries: 0, strictSolves: 0, uncertified: 0 };
+  /** False if the last solution failed the certificate even after the strict solves (pyDEA's pydea_certified). */
+  certified = true;
 
   private readonly extraOptions: HighsOptions;
 
@@ -208,6 +225,13 @@ export class ReusableLp {
     } else {
       status = this.rebuildAndRun(this.extraOptions);
     }
+    this.certified = true;
+    if (!reused && status === 'optimal' && !this.isCertifiedOptimal(this.model!)) {
+      const strict = this.solveStrictly();
+      // as in pyDEA's solve_lp, a strict path that ends 'unknown' gets the primal simplex retry
+      if (strict !== 'unknown') return strict;
+      status = 'unknown';
+    }
     if (status === 'unknown') {
       const options = { ...this.extraOptions, ...PRIMAL_SIMPLEX_OPTIONS };
       this.counts.primalRetries++;
@@ -224,6 +248,67 @@ export class ReusableLp {
       }
     }
     return this.readSolution(this.model!, status, reused);
+  }
+
+  /**
+   * pyDEA's _solve_strictly: an optimal solution of a fresh build that fails
+   * the certificate is solved again with each of STRICT_SOLVER_OPTIONS (added
+   * to this LP's options) until one passes. If none does, the last optimal
+   * solution is kept and `certified` is false. Each solve uses a model of its
+   * own, as PuLP builds a new model for another solver; the next solve
+   * rebuilds the default one. Returns 'unknown', and keeps nothing, if the
+   * last solve ends with that status.
+   */
+  private solveStrictly(): LpSolution | 'unknown' {
+    this.counts.strictSolves++;
+    let optimalOptions: HighsOptions = this.extraOptions;
+    let status: LpStatus = 'optimal';
+    let model: Model | undefined;
+    const runWith = (options: HighsOptions) => {
+      model?.dispose();
+      model = undefined;
+      model = this.buildModel(options);
+      return this.run(model);
+    };
+    try {
+      for (const strict of STRICT_SOLVER_OPTIONS) {
+        const options = { ...this.extraOptions, ...strict };
+        status = runWith(options);
+        if (status === 'optimal') {
+          if (this.isCertifiedOptimal(model!)) return this.keepStrict(model!, status);
+          optimalOptions = options;
+        }
+      }
+      // never report an LP that has an optimal solution as failed: solve it
+      // again with the last options that gave one
+      let own = false;
+      if (status !== 'optimal') {
+        status = runWith(optimalOptions);
+        own = optimalOptions === this.extraOptions;
+      }
+      this.counts.uncertified++;
+      this.certified = false;
+      if (status === 'unknown') return status;
+      if (own) {
+        // solved with this LP's own options, as a fresh build: PuLP can
+        // update this model at the next solve
+        this.disposeModel();
+        this.model = model;
+        model = undefined;
+        this.solvedOnce = true;
+        return this.readSolution(this.model!, status, false);
+      }
+      return this.keepStrict(model!, status);
+    } finally {
+      model?.dispose();
+    }
+  }
+
+  /** A solution of a model with other options: the next solve rebuilds the default model. */
+  private keepStrict(model: Model, status: LpStatus): LpSolution {
+    const result = this.readSolution(model, status, false);
+    this.disposeModel();
+    return result;
   }
 
   /** Measures checked before a hot-started solution is accepted (see isCertifiedOptimal). */
@@ -451,15 +536,24 @@ function measures(lp: ReusableLp, model: Model): { primal: number; dual: number;
   let primalAbs = 0;
   let dualObj = 0;
   let dualAbs = 0;
+  // a row dual of the wrong sign changes the reduced cost of each column in
+  // the row by its coefficient times the dual, so the change is measured
+  // against the column's size, as reduced costs are: in pyDEA fork issue 13
+  // a dual of -3e-9 on a row with coefficients up to 5e6 left a score 5.5e-4
+  // too high, though |y| / (1 + |y|) looked negligible
+  const wrongSignEffect = new Float64Array(nCol);
   for (let i = 0; i < rowLower.length; i++) {
     const bound = y[i]! > 0 ? rowLower[i]! : rowUpper[i]!;
     if (!Number.isFinite(bound)) {
-      dual = Math.max(dual, Math.abs(y[i]!) / (1 + Math.abs(y[i]!)));
+      const wrong = Math.abs(y[i]!);
+      dual = Math.max(dual, wrong / (1 + wrong));
+      for (const [j, a] of rowEntries[i]!) wrongSignEffect[j]! += Math.abs(a) * wrong;
     } else {
       dualObj += y[i]! * bound;
       dualAbs += Math.abs(y[i]! * bound);
     }
   }
+  for (let j = 0; j < nCol; j++) dual = Math.max(dual, wrongSignEffect[j]! / colSize[j]!);
   for (let j = 0; j < nCol; j++) {
     const d = reduced[j]!;
     const bound = d > 0 ? colLower[j]! : colUpper[j]!;

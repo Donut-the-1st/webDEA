@@ -1,6 +1,6 @@
 /**
  * End to end against pyDEA: every solved case of the reference set
- * (tests/reference, pyDEA 3fee3af) is loaded in the page from its parameters
+ * (tests/reference, pyDEA b3d7870) is loaded in the page from its parameters
  * file and data file, run in the worker, and saved as xlsx and as csv
  * (pyDEA format). The downloaded files are compared with the files pyDEA's
  * CLI wrote for the case (rules in compare-output.ts), and with the files

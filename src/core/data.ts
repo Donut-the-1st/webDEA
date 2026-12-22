@@ -72,7 +72,8 @@ export function columnOf(data: DeaData, category: string): number {
 
 /** Per-DMU result of a radial model. */
 export interface DmuResult {
-  status: import('../solver/lp.ts').LpStatus;
+  /** The LP's status, or 'negativeScore' (an optimal LP whose value is not a valid score, see DmuStatus in models.ts). */
+  status: import('../solver/lp.ts').LpStatus | 'negativeScore';
   efficiency?: number;
   /** Non-zero lambdas (|value| > 1e-10) by DMU name; envelopment form only. */
   lambdas?: Record<string, number>;

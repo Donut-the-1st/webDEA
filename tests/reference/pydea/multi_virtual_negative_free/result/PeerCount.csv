@@ -1,0 +1,15 @@
+
+"input orientation, CRS"
+Efficient Peers,A
+DMU
+A,1.000000
+B,Infeasible
+C,Infeasible
+Peer count,1.000000
+"input orientation, VRS"
+Efficient Peers,A
+DMU
+A,1.000000
+B,No valid score: weight restrictions are inconsistent with the data
+C,1.000000
+Peer count,2.000000

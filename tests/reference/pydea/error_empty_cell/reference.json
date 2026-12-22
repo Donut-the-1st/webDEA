@@ -1,6 +1,6 @@
 {
- "format": 2,
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "error_empty_cell",
  "parameters": {
@@ -21,7 +21,8 @@
   "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
-  "MODEL_TYPE": ""
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
  },
  "overrides": {
   "DATA_FILE": "empty_cell.csv",
@@ -31,13 +32,86 @@
   ]
  },
  "errors": [],
- "crash": {
-  "type": "ValueError",
-  "message": "could not convert string to float: ''",
-  "traceback": [
-   "    coefficients[values[0]] = [float(val) for count, val in",
-   "                               ^^^^^^^^^^",
-   "ValueError: could not convert string to float: ''"
+ "warnings": [
+  "1 DMU(s) left out because of missing values: B (no value for I1)"
+ ],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "C"
+  ],
+  "categories": [
+   "I1",
+   "O1"
+  ],
+  "values": [
+   [
+    2.0,
+    3.0
+   ],
+   [
+    3.0,
+    5.0
+   ]
   ]
- }
+ },
+ "leftOutDmus": [
+  [
+   "B",
+   [
+    "I1"
+   ]
+  ]
+ ],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1"
+  ],
+  "outputs": [
+   "O1"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 0.8999999999999999,
+     "lambdas": {
+      "C": 0.6
+     },
+     "inputDuals": {
+      "I1": 0.5
+     },
+     "outputDuals": {
+      "O1": 0.3
+     },
+     "efficient": false
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.3333333333333333
+     },
+     "outputDuals": {
+      "O1": 0.2
+     },
+     "efficient": true
+    }
+   ]
+  }
+ ]
 }

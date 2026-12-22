@@ -28,7 +28,7 @@ pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `b3d7870
 - It is **read-only**. Never modify, commit to, or run anything that writes inside that folder. Write its outputs (e.g. the reference test set) into this repo or a temp directory.
 - Read its `CLAUDE.md` before working on models or the solver path. It documents the architecture (run pipeline, decorator order, SBM, peel the onion, returns-to-scale labels) and the numerical pitfalls this project inherits.
 - pyDEA is the source of truth for behaviour. Any intentional difference must be recorded in `docs/differences.md` with the reason.
-- Its GitHub repository is the fork `Donut-the-1st/pyDEA` (upstream `araith/pyDEA`). Reading it is fine. When you find a problem in pyDEA (a bug, a crash, an unclear message), file an issue on the fork so it can be fixed later: how to reproduce it on the reference commit, where in the code it happens, and what webDEA does instead. Don't push to it.
+- Its GitHub repository is the fork `Donut-the-1st/pyDEA` (upstream `araith/pyDEA`). Reading it is fine. When you find a problem in pyDEA (a bug, a crash, an unclear message), file an issue on the fork so it can be fixed later: how to reproduce it on the reference commit, where in the code it happens, and what is expected. Don't mention what webDEA does. Don't push to it.
 - pyDEA uses its project `.venv` Python. Run its CLI with `PYTHONHASHSEED` set, e.g. `python -m pyDEA.main params.txt xlsx <output_dir>`.
 
 ## Commands
@@ -143,7 +143,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 - Work locally on the user's machine, in Windows or WSL, rather than in a cloud environment whenever possible. Use a cloud environment only when local work can't be done (for example, the machine is unreachable or can't reach GitHub).
 - From a Claude project or cloud session, do local work through a Remote Control session on the user's machine, which uses the user's own git and GitHub login. Don't use the desktop app's sandboxed shell for git: it has no GitHub login and can't delete files in the folder.
 - Do each piece of work in its own git worktree, on a branch with a descriptive name based on the work (e.g. `check-highs-js`), never a random or generated name.
-- Every change reaches `main` through a pull request, so the user can review it by hand. Never push to `main` directly.
+- Every change reaches `main` through a pull request, so the user can review it by hand. Use stacked pull requests (the `gh-stack` skill): one concern per layer, each layer passing the tests on its own, with the layers planned before the code is written. Never push to `main` directly.
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.
 - Before asking for review, run `code-review` on the branch's changes and fix what it finds.
 - When the work is ready, push the branch and open a pull request. Its description says what changed and why, how it was verified (the tests run and their results, and any browser checks), anything left failing or unverified, and lists the commits (hash and subject).

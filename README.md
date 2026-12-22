@@ -1,22 +1,119 @@
 # webDEA
 
-Data envelopment analysis (DEA) in the browser: a TypeScript port of [pyDEA](https://github.com/Donut-the-1st/pyDEA) that solves its linear programs with [HiGHS](https://highs.dev/) compiled to WebAssembly ([highs-js](https://github.com/ERGO-Code/highs-js)). Your data stays on your computer.
+webDEA is a browser version of [pyDEA](https://github.com/araith/pyDEA), a tool for data envelopment analysis (DEA). It has the same models and output as pyDEA, but there is nothing to install.
 
-**Status: phase 1 (toolchain preview).** The page solves radial envelopment and multiplier models (CRS/VRS, input/output orientation) on built-in sample data. Scores match pyDEA. See [docs/decisions/0001-highs-js-and-toolchain.md](docs/decisions/0001-highs-js-and-toolchain.md) for the evidence and the plan.
+**[Open webDEA](https://donut-the-1st.github.io/webDEA/)**
 
-## Development
+All of your data stays on your computer. Files are read, solved and saved inside the browser and are never uploaded anywhere.
 
-Requires Node 22 or later.
+Once the page has loaded webDEA will work without an internet connection.
+
+## Definitions
+
+- **DMU:** a decision-making unit, which is one of the things being compared, for example a hospital or a bank branch.
+- **Category:** a column of the data, which can be used as an input (what a DMU uses) or an output (what it produces).
+- **Efficiency score:** how well a DMU turns its inputs into outputs compared with the other DMUs. In the standard models this is between 0 and 1, where 1 is efficient.
+
+## Trying it out
+
+If you do not have any data handy, there are some examples built in.
+
+1. Open webDEA and choose **Hospitals (14 DMUs)** under **Example data**. This also chooses the inputs and outputs for you.
+2. Press **Run**. The **Solution** tab will open and show the efficiency scores.
+3. Have a look through the other sheets, then press **Save solution** if you want to keep the results.
+
+## Using your own data
+
+1. **Set up a file.** This can be an Excel workbook (`.xlsx`) or a `.csv` file, with one row for each DMU and one column for each category:
+
+   | DMU | Staff | Beds | Patients |
+   | --- | --- | --- | --- |
+   | Hospital A | 20 | 151 | 100 |
+   | Hospital B | 19 | 131 | 150 |
+   | Hospital C | 25 | 160 | 160 |
+
+   The category names go in the first row and the DMU names go in the first column. No two DMUs can have the same name, and the same goes for categories. A category name also can't be a number or contain a semicolon.
+
+2. **Load the file** using **Load data...**, or type the data straight into the table. If the workbook has more than one sheet, webDEA will ask which one to use.
+3. **Choose the inputs and outputs** using the **Use column as** list above each column.
+4. **Choose the options** on the **Parameters** tab. By default this is an input-oriented envelopment model with variable returns to scale (VRS).
+5. **Press Run.** If it is taking too long, **Cancel** will stop it.
+6. **Save the solution** as either an Excel workbook or a zip file of csv files.
+
+Every value in a category you use must be a number that is zero or more. The table highlights any zeros, along with any cells that are empty, negative or not a number. Zeros are allowed, but a category with any of the other problems can't be used until those cells are fixed. This means webDEA can't currently run a model on data with missing values.
+
+## Options
+
+| Option | Choices |
+| --- | --- |
+| Returns to scale | Constant (CRS), variable (VRS), non-increasing (NIRS) and non-decreasing (NDRS). More than one can be run at once. |
+| Orientation | Input, output or both, and non-oriented for SBM |
+| Model | Envelopment or multiplier form |
+| Measure | Radial, or slacks-based (SBM) |
+| Inputs and outputs | Non-discretionary and weakly disposable categories |
+| Categorical variable | Only compares a DMU with others at the same level or a lower (less favourable) one |
+| Weight restrictions | Absolute, virtual and price ratio, in the **Weights editor** tab, for example `Staff <= 0.02` or `Staff/Beds <= 5` |
+| Two phase | Maximises the slacks in a second step (envelopment form only) |
+| Super efficiency | Leaves each DMU out of its own comparison, so that the efficient DMUs can be ranked (scores can be above 1) |
+| Peel the onion | Sorts the DMUs into tiers, by removing the efficient ones and solving again with what is left |
+
+Not everything can be combined. SBM does not work with the multiplier form, two phase, super efficiency or weight restrictions.
+
+The [pyDEA user guide](https://araith.github.io/pyDEA/) explains the models in more detail. webDEA looks a bit different to pyDEA, but the options mean the same thing.
+
+## Results
+
+The solution is split into the following sheets:
+
+| Sheet | What it shows |
+| --- | --- |
+| EfficiencyScores | The efficiency score of each DMU |
+| Peers | The efficient DMUs each DMU is compared with, and their weights (lambdas). If CRS and VRS are both run with the radial measure, this also shows the returns to scale of each DMU. |
+| PeerCount | How often each efficient DMU is a peer |
+| InputOutputWeights | The weight of each input and output |
+| WeightedData | Each weight multiplied by the DMU's data (not included for SBM) |
+| Targets | The input and output values that would make each DMU efficient |
+| OnionRank | The tier of each DMU (only included for peel the onion) |
+| Parameters | The options used for the run |
+
+If you save as csv there are two styles to pick from. **Safe for spreadsheets** is the default, and is the one to use if the files will be opened in a spreadsheet. **pyDEA format** writes the files in the same way as pyDEA.
+
+## Saving your settings
+
+**Save parameters** downloads your chosen options as a text file, which can be read by both webDEA and pyDEA. To load it again, press **Load parameters…** and select both the parameters file and the data file. Both are needed because a browser is not allowed to go and find the data file by itself. If you only want the model options, tick **Load without data** first and the data already in the table will be kept.
+
+webDEA does not remember anything between visits, so save your data, parameters and solution before closing the page.
+
+## Limitations and other notes
+
+- **Browsers:** webDEA should work in current versions of Chrome, Edge, Firefox and Safari. It is tested using Chromium (which Chrome and Edge are based on), Firefox and WebKit (which Safari is based on), but not in Safari itself.
+- **Large data:** in our tests 1,500 DMUs took between 5 and 20 seconds, depending on the model and browser. 5,000 DMUs also worked. 10,000 DMUs could be solved, but the solution was then too large to save, I will cook up a fix for this if someone needs it.
+- **Matching pyDEA:** we use automated tests to compare the scores and output files from webDEA with those from pyDEA. Some models have more than one optimal solution, so webDEA may give different weights, peers or targets that are equally valid. This and the other intentional differences are explained in the [list of differences](docs/differences.md).
+- **European csv files:** files that use semicolons between values and decimal commas (`1,5`) can also be read.
+
+## Questions and problems
+
+If something is not working, please [open an issue](https://github.com/Donut-the-1st/webDEA/issues) and include the options you used, what you expected and what happened instead. Issues are public, so please do not attach any confidential data. A small made-up example that shows the same problem is ideal.
+
+## Citing
+
+webDEA is based on pyDEA, so if you use it for research please cite the book chapter requested by the authors of pyDEA:
+
+> Raith, A., Rouse, P. and Seiford, L.M. (2019). Benchmarking Using Data Envelopment Analysis: Application to Stores of a Post and Banking Business. In Huber, S., Geiger, M.J. and de Almeida, A.T. (eds), *Multiple Criteria Decision Making and Aiding: Cases on Models and Methods with Computer Implementations*, pp. 1–39.
+
+## For developers
+
+webDEA was vibed coded in TypeScript. The linear programs are solved using [HiGHS](https://highs.dev/), which [highs-js](https://github.com/ERGO-Code/highs-js) compiles to WebAssembly so that it can run in a browser. To work on webDEA you will need Node 22 or later.
 
 ```
-npm ci
-npm test          # core library tests in Node (Vitest)
-npm run dev       # local page with hot reload
-npm run build     # production build into dist/
+npm ci          # install dependencies
+npm run dev     # local page with hot reload
+npm test        # tests in Node
+npm run build   # production build in dist/
 ```
 
-Pushing to the default branch deploys to GitHub Pages through `.github/workflows/deploy.yml`. Set the repository's Pages source to "GitHub Actions".
+[CLAUDE.md](CLAUDE.md) covers the architecture, browser tests and working rules, and [docs/parity.md](docs/parity.md) lists each pyDEA function and its status. Any changes to `main` are automatically deployed to GitHub Pages.
 
 ## Licence
 
-MIT, like pyDEA, whose models webDEA ports (see LICENSE). HiGHS and highs-js are MIT-licensed.
+webDEA uses the MIT licence, the same as pyDEA (see [LICENSE](LICENSE)). The licences of the bundled libraries are in [licenses/](licenses/).

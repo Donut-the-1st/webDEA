@@ -1,9 +1,10 @@
 /**
  * The Solution tab: one tab per output sheet, as pyDEA's solution notebook
  * has (gui_modules/solution_frame_gui.py). Values are shown as pyDEA shows
- * them, numbers with six decimals. Long sheets are shown in pages.
+ * them, numbers with six decimals and text as it is, without the csv files'
+ * quotes and formula guard. Long sheets are shown in pages.
  */
-import { formatCsvValue, sheetCells } from '../io/index.ts';
+import { formatData, sheetCells } from '../io/index.ts';
 import type { OutputSheet } from '../io/index.ts';
 import { el, setUpTabs } from './dom.ts';
 import { pageCount } from './grid.ts';
@@ -27,7 +28,7 @@ function sheetTable(sheet: OutputSheet): SheetTable {
     const row = cells.get(r);
     return Array.from({ length: width }, (_, c) => {
       const value = row?.get(c);
-      return value === undefined ? undefined : formatCsvValue(value);
+      return value === undefined ? undefined : formatData(value);
     });
   });
   return { rows, width };

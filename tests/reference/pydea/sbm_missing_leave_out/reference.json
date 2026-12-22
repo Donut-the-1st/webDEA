@@ -1,0 +1,353 @@
+{
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
+ "pythonHashSeed": "0",
+ "case": "sbm_missing_leave_out",
+ "parameters": {
+  "DATA_FILE": "../data/missing.csv",
+  "INPUT_CATEGORIES": "I1;I2",
+  "OUTPUT_CATEGORIES": "O1;O2",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS;VRS",
+  "ORIENTATION": "non",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": "leave out"
+ },
+ "overrides": {
+  "DATA_FILE": "missing.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [
+  "8 DMU(s) left out because of missing values: C (no value for I1); D (no value for O2); G (no value for I2); H (no value for I2); I (no value for O1, O2); J (no value for I1, I2); K (no value for O1); L (no value for I1, O1)"
+ ],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "B",
+   "E",
+   "F",
+   "M"
+  ],
+  "categories": [
+   "I1",
+   "I2",
+   "O1",
+   "O2",
+   "K"
+  ],
+  "values": [
+   [
+    2.0,
+    5.0,
+    3.0,
+    1.0,
+    1.0
+   ],
+   [
+    4.0,
+    2.0,
+    4.0,
+    2.0,
+    1.0
+   ],
+   [
+    5.0,
+    6.0,
+    6.0,
+    4.0,
+    2.0
+   ],
+   [
+    1.0,
+    7.0,
+    2.0,
+    2.0,
+    1.0
+   ],
+   [
+    3.0,
+    3.0,
+    3.0,
+    3.0,
+    1.0
+   ]
+  ]
+ },
+ "leftOutDmus": [
+  [
+   "C",
+   [
+    "I1"
+   ]
+  ],
+  [
+   "D",
+   [
+    "O2"
+   ]
+  ],
+  [
+   "G",
+   [
+    "I2"
+   ]
+  ],
+  [
+   "H",
+   [
+    "I2"
+   ]
+  ],
+  [
+   "I",
+   [
+    "O1",
+    "O2"
+   ]
+  ],
+  [
+   "J",
+   [
+    "I1",
+    "I2"
+   ]
+  ],
+  [
+   "K",
+   [
+    "O1"
+   ]
+  ],
+  [
+   "L",
+   [
+    "I1",
+    "O1"
+   ]
+  ]
+ ],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1",
+   "I2"
+  ],
+  "outputs": [
+   "O1",
+   "O2"
+  ]
+ },
+ "models": [
+  {
+   "model": "SBM non-oriented, CRS",
+   "measure": "SBM",
+   "orientation": "non",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "I1": 2.714285714285711,
+      "I2": 0.42857142857142805
+     },
+     "outputDuals": {
+      "O1": 2.357142857142854,
+      "O2": 0.5
+     },
+     "efficient": true
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "B": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.5,
+      "I2": 0.25
+     },
+     "outputDuals": {
+      "O1": 0.5,
+      "O2": 0.25
+     },
+     "efficient": true
+    },
+    {
+     "name": "E",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "E": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.6785714285714283,
+      "I2": 0.10714285714285707
+     },
+     "outputDuals": {
+      "O1": 0.589285714285714,
+      "O2": 0.125
+     },
+     "efficient": true
+    },
+    {
+     "name": "F",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "F": 1.0
+     },
+     "inputDuals": {
+      "I1": 1.3571428571428572,
+      "I2": 0.21428571428571436
+     },
+     "outputDuals": {
+      "O1": 1.1785714285714288,
+      "O2": 0.25
+     },
+     "efficient": true
+    },
+    {
+     "name": "M",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "M": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.33333333333333365,
+      "I2": 0.16666666666666666
+     },
+     "outputDuals": {
+      "O1": 0.3333333333333336,
+      "O2": 0.16666666666666657
+     },
+     "efficient": true
+    }
+   ]
+  },
+  {
+   "model": "SBM non-oriented, VRS",
+   "measure": "SBM",
+   "orientation": "non",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "I1": 1.8571428571428572,
+      "I2": 0.42857142857142855
+     },
+     "outputDuals": {
+      "O1": 1.5,
+      "O2": 0.5
+     },
+     "vrsDual": 0.8571428571428572,
+     "efficient": true
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "B": 0.9999999999999925
+     },
+     "inputDuals": {
+      "I1": 1.2500000000000022,
+      "I2": 0.3749999999999999
+     },
+     "outputDuals": {
+      "O1": 1.1250000000000009,
+      "O2": 0.2499999999999989
+     },
+     "vrsDual": 0.7500000000000036,
+     "efficient": true
+    },
+    {
+     "name": "E",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "E": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.4642857142857143,
+      "I2": 0.10714285714285714
+     },
+     "outputDuals": {
+      "O1": 0.375,
+      "O2": 0.125
+     },
+     "vrsDual": 0.2142857142857144,
+     "efficient": true
+    },
+    {
+     "name": "F",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "F": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.9285714285714286,
+      "I2": 0.21428571428571427
+     },
+     "outputDuals": {
+      "O1": 0.75,
+      "O2": 0.25
+     },
+     "vrsDual": 0.4285714285714286,
+     "efficient": true
+    },
+    {
+     "name": "M",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "M": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.6666666666666667,
+      "I2": 0.16666666666666666
+     },
+     "outputDuals": {
+      "O1": 0.5,
+      "O2": 0.16666666666666666
+     },
+     "vrsDual": 0.5,
+     "efficient": true
+    }
+   ]
+  }
+ ]
+}

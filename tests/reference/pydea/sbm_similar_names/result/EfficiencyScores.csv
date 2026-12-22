@@ -1,0 +1,21 @@
+
+"SBM input orientation, CRS"
+DMU,Efficiency
+A,0.570000
+B,0.700000
+C,1.000000
+"SBM output orientation, CRS"
+DMU,Efficiency
+A,0.900000
+B,0.800000
+C,1.000000
+"SBM input orientation, VRS"
+DMU,Efficiency
+A,1.000000
+B,0.875000
+C,1.000000
+"SBM output orientation, VRS"
+DMU,Efficiency
+A,1.000000
+B,0.800000
+C,1.000000

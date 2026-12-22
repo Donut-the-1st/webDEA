@@ -4,7 +4,7 @@
  * pyDEA/core/models/multiplier_solution_check.py; see its module docstring
  * for why this is needed (unbounded optimal faces, badly scaled data).
  */
-import type { LpProblem } from '../solver/problem.ts';
+import type { LpProblem, Variable } from '../solver/problem.ts';
 import type { HighsOptions, LpStatus } from '../solver/lp.ts';
 
 /** Relative tolerance for objective gap and constraint violations. */
@@ -188,23 +188,24 @@ export function selectBoundedSolution(lp: LpProblem, zStar: number, scale: numbe
       if (lp.sense === 'minimize') second.addConstraint('stage_two_objective', objective, 'LE', zStar + tolerance);
       else second.addConstraint('stage_two_objective', objective, 'GE', zStar - tolerance);
       second.sense = 'minimize';
-      const penaltyTerms: (readonly [ReturnType<LpProblem['variable']>, number])[] = [];
+      const penaltyTerms: (readonly [Variable, number])[] = [];
       for (const v of variables) {
-        const copy = second.variable(v.name);
+        // the copy has the same ids
+        const copy = second.variables[v.id]!;
         let penalty = variableScales.get(v.id) ?? 1;
         if (penalty <= 0) penalty = 1;
         const low = finite(v.lowBound);
         if (low !== null && low >= 0) penaltyTerms.push([copy, penalty]);
         else {
           const absolute = second.addVariable(`abs_value_${v.name}`, 0, null);
-          second.addConstraint(`abs_pos_${v.name}`, [[absolute, 1], [copy, -1]], 'GE', 0);
-          second.addConstraint(`abs_neg_${v.name}`, [[absolute, 1], [copy, 1]], 'GE', 0);
+          second.addConstraint(`abs_pos_${v.id}`, [[absolute, 1], [copy, -1]], 'GE', 0);
+          second.addConstraint(`abs_neg_${v.id}`, [[absolute, 1], [copy, 1]], 'GE', 0);
           penaltyTerms.push([absolute, penalty]);
         }
       }
       second.setObjective(penaltyTerms);
       if (second.solve() === 'optimal') {
-        for (const v of variables) v.value = second.variable(v.name).value;
+        for (const v of variables) v.value = second.variables[v.id]!.value;
         if (checkPrimal(lp, zStar).ok) return true;
       }
     } finally {

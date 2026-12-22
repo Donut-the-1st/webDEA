@@ -58,7 +58,6 @@ export class LpProblem {
   readonly variables: Variable[] = [];
   readonly constraints: Constraint[] = [];
   private readonly constraintsByName = new Map<string, Constraint>();
-  private readonly variablesByName = new Map<string, Variable>();
   /** Objective coefficients by variable id, in insertion order. */
   private _objective = new Map<number, number>();
   /** Status of the last solve. */
@@ -81,8 +80,8 @@ export class LpProblem {
     this._sense = sense;
   }
 
+  /** Names can repeat, as in PuLP 4: categories "a b" and "a_b" both become a_b. The id identifies a variable. */
   addVariable(name: string, lowBound: number | null, upBound: number | null): Variable {
-    if (this.variablesByName.has(name)) throw new Error(`Duplicate variable name: ${name}`);
     const variable: Variable = {
       id: this.variables.length,
       name,
@@ -91,7 +90,6 @@ export class LpProblem {
       value: undefined,
     };
     this.variables.push(variable);
-    this.variablesByName.set(name, variable);
     this.invalidate();
     return variable;
   }
@@ -105,12 +103,6 @@ export class LpProblem {
     const result = new Map<K, Variable>();
     for (const key of keys) result.set(key, this.addVariable(pulpName(`${prefix}_${key}`), lowBound, upBound));
     return result;
-  }
-
-  variable(name: string): Variable {
-    const variable = this.variablesByName.get(name);
-    if (!variable) throw new Error(`No variable named ${name}`);
-    return variable;
   }
 
   setBounds(variable: Variable, lowBound: number | null, upBound: number | null): void {

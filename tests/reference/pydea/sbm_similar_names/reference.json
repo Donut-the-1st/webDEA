@@ -1,0 +1,318 @@
+{
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
+ "pythonHashSeed": "0",
+ "case": "sbm_similar_names",
+ "parameters": {
+  "DATA_FILE": "../data/similar_names.csv",
+  "INPUT_CATEGORIES": "Cost total;Cost_total",
+  "OUTPUT_CATEGORIES": "O1",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS;VRS",
+  "ORIENTATION": "both",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "0",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "similar_names.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "B",
+   "C"
+  ],
+  "categories": [
+   "Cost total",
+   "Cost_total",
+   "O1"
+  ],
+  "values": [
+   [
+    2.0,
+    5.0,
+    3.0
+   ],
+   [
+    4.0,
+    2.0,
+    4.0
+   ],
+   [
+    3.0,
+    2.0,
+    5.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "Cost_total",
+   "Cost total"
+  ],
+  "outputs": [
+   "O1"
+  ]
+ },
+ "models": [
+  {
+   "model": "SBM input orientation, CRS",
+   "measure": "SBM",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 0.5700000000000001,
+     "lambdas": {
+      "C": 0.6
+     },
+     "inputDuals": {
+      "Cost_total": 0.1,
+      "Cost total": 0.25
+     },
+     "outputDuals": {
+      "O1": 0.19000000000000003
+     },
+     "efficient": false
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 0.7000000000000001,
+     "lambdas": {
+      "C": 0.8
+     },
+     "inputDuals": {
+      "Cost_total": 0.25,
+      "Cost total": 0.125
+     },
+     "outputDuals": {
+      "O1": 0.17500000000000002
+     },
+     "efficient": false
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": 0.25,
+      "Cost total": 0.16666666666666666
+     },
+     "outputDuals": {
+      "O1": 0.2
+     },
+     "efficient": true
+    }
+   ]
+  },
+  {
+   "model": "SBM output orientation, CRS",
+   "measure": "SBM",
+   "orientation": "output",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 0.8999999999999999,
+     "lambdas": {
+      "C": 0.6666666666666667
+     },
+     "inputDuals": {
+      "Cost_total": -0.0,
+      "Cost total": 0.5
+     },
+     "outputDuals": {
+      "O1": 0.3
+     },
+     "efficient": false
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 0.8,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": 0.5,
+      "Cost total": -0.0
+     },
+     "outputDuals": {
+      "O1": 0.2
+     },
+     "efficient": false
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": 0.5,
+      "Cost total": -0.0
+     },
+     "outputDuals": {
+      "O1": 0.2
+     },
+     "efficient": true
+    }
+   ]
+  },
+  {
+   "model": "SBM input orientation, VRS",
+   "measure": "SBM",
+   "orientation": "input",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": 0.1,
+      "Cost total": 0.29999999999999993
+     },
+     "outputDuals": {
+      "O1": -0.0
+     },
+     "vrsDual": 1.0999999999999999,
+     "efficient": true
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 0.875,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": 0.25,
+      "Cost total": 0.12499999999999997
+     },
+     "outputDuals": {
+      "O1": -0.0
+     },
+     "vrsDual": 0.8749999999999999,
+     "efficient": false
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": 0.25,
+      "Cost total": 0.16666666666666666
+     },
+     "outputDuals": {
+      "O1": -0.0
+     },
+     "vrsDual": 1.0,
+     "efficient": true
+    }
+   ]
+  },
+  {
+   "model": "SBM output orientation, VRS",
+   "measure": "SBM",
+   "orientation": "output",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "A": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": -0.0,
+      "Cost total": 0.6666666666666665
+     },
+     "outputDuals": {
+      "O1": 0.3333333333333333
+     },
+     "vrsDual": 0.33333333333333304,
+     "efficient": true
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 0.7999999999999999,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": -0.0,
+      "Cost total": -0.0
+     },
+     "outputDuals": {
+      "O1": 0.2
+     },
+     "vrsDual": -1.0,
+     "efficient": false
+    },
+    {
+     "name": "C",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "C": 1.0
+     },
+     "inputDuals": {
+      "Cost_total": -0.0,
+      "Cost total": -0.0
+     },
+     "outputDuals": {
+      "O1": 0.2
+     },
+     "vrsDual": -1.0,
+     "efficient": true
+    }
+   ]
+  }
+ ]
+}

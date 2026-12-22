@@ -1,0 +1,29 @@
+
+"SBM input orientation, CRS"
+Efficient Peers,C
+DMU
+A,0.600000
+B,0.800000
+C,1.000000
+Peer count,3.000000
+"SBM output orientation, CRS"
+Efficient Peers,C
+DMU
+A,0.666667
+B,1.000000
+C,1.000000
+Peer count,3.000000
+"SBM input orientation, VRS"
+Efficient Peers,A,C
+DMU
+A,1.000000,-
+B,-,1.000000
+C,-,1.000000
+Peer count,1.000000,2.000000
+"SBM output orientation, VRS"
+Efficient Peers,A,C
+DMU
+A,1.000000,-
+B,-,1.000000
+C,-,1.000000
+Peer count,1.000000,2.000000

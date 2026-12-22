@@ -346,6 +346,24 @@ test('weight restrictions go with their data, and stay when only the options are
   await expect(page.locator('#weights-warning')).toBeEmpty();
 });
 
+test('saving parameters warns about a name the file can\'t hold', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,# Doctors,O1\nA,2,1\nB,4,3\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('combobox', { name: 'Use # Doctors as' }).selectOption('Input');
+  const warning = page.getByRole('alert').filter({ hasText: "can't be loaded again in full: <INPUT_CATEGORIES> contains a #" });
+  let downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save parameters' }).click();
+  await downloading;
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button').click();
+  await page.locator('input[data-kind="header"][data-column="0"]').fill('Doctors');
+  downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save parameters' }).click();
+  await downloading;
+  await expect(warning).toHaveCount(0);
+});
+
 test('an xlsx file with several sheets asks which sheet to read', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(pydeaData('DEA_example_data.xlsx'));

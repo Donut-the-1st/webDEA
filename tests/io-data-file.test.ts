@@ -32,6 +32,14 @@ describe('saving the data table', () => {
     ]);
   });
 
+  test.each(['d.csv', 'd.xlsx'])('%s: DMU names that look like numbers stay as they are', async (file) => {
+    // pyDEA's xlsx writes 1, 2 and 1 (fork issue 18); a name that was a number in the file stays one
+    const names = ['001', '002', '1', 'nan', '1e3', 7];
+    const bytes = await dataFileBytes(file, { header: ['DMU', 'I1'], rows: names.map((name, i) => [name, String(i + 1)]) });
+    const back = await readDataFile(file, bytes);
+    expect(back.rows.map((r) => [r.dmu, ...r.values])).toEqual(names.map((name, i) => [file === 'd.csv' ? String(name) : name, i + 1]));
+  });
+
   test('xlsx: the data on the sheet asked for, numbers as numbers', async () => {
     const bytes = await dataFileBytes('d.xlsx', table, 'Data');
     expect(await xlsxSheetNames(bytes)).toEqual(['Data']);

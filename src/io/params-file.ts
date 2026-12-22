@@ -56,6 +56,16 @@ export function formatParameters(params: Parameters): string {
   return PARAMETER_NAMES.map((name) => `<${name}> {${params[name]}}\n`).join('');
 }
 
+/**
+ * The parameters whose value a parameters file can't hold: read back, it is
+ * cut or empty. The format, pyDEA's, has no way to write a `#` (a comment)
+ * or a line break in a value (docs/differences.md).
+ */
+export function unsavableParameters(params: Parameters): ParameterName[] {
+  const back = parseParameters(formatParameters(params));
+  return PARAMETER_NAMES.filter((name) => back[name] !== params[name]);
+}
+
 /** The last part of a path, splitting on both '/' and '\' (a parameters file may come from Windows or Linux). */
 export function baseName(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);

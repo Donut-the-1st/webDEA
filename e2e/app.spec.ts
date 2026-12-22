@@ -436,6 +436,36 @@ test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
   await expect(page.getByRole('alert').filter({ hasText: 'Both input and output categories must be specified' })).toBeVisible();
 });
 
+test('a worker that can\'t load is tried once per request, and works again when it can', async ({ page }) => {
+  await open(page);
+  await page.locator('#sample').selectOption('book1');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+  await page.evaluate(() => {
+    const Original = window.Worker;
+    const counted = window as unknown as { workers: number; broken: boolean };
+    counted.workers = 0;
+    counted.broken = true;
+    window.Worker = class extends Original {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(counted.broken ? new URL('missing-worker.js', location.href) : url, options);
+        counted.workers++;
+      }
+    };
+  });
+  const workers = () => page.evaluate(() => (window as unknown as { workers: number }).workers);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.waitForTimeout(1000);
+  expect(await workers()).toBe(1);
+  await page.locator('#sample').selectOption('page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The run failed' })).toBeVisible();
+  expect(await workers()).toBe(2);
+  await page.evaluate(() => ((window as unknown as { broken: boolean }).broken = false));
+  await runAndWait(page);
+});
+
 test('a large run shows progress and can be cancelled, and the next run works', async ({ page }) => {
   await open(page);
   await page.locator('#sample').selectOption('book1');

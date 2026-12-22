@@ -401,6 +401,33 @@ test('saving the edited data as csv', async ({ page }) => {
   await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
 });
 
+test('a save that waits for a run: later edits stay unsaved, and cancelling says the file was not saved', async ({ page }) => {
+  await open(page);
+  await page.locator('#sample').selectOption('book1');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+  const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+  const save = page.getByRole('button', { name: 'Save data', exact: true });
+  const alerts = page.getByRole('alert');
+  await cellInput.fill('11');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  const downloading = page.waitForEvent('download', { timeout: 90_000 });
+  await save.click();
+  await cellInput.fill('12');
+  const text = strFromU8(await bytesOf(await downloading));
+  expect(text.split('\n')[1]!.split(',')[1]).toBe('11');
+  await expect(alerts.filter({ hasText: 'book1.csv does not have the changes made after you pressed Save' })).toBeVisible();
+  await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
+
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({ timeout: 90_000 });
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await save.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(alerts.filter({ hasText: 'Could not save the data, because the run was cancelled. Try again.' })).toBeVisible();
+  await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
+});
+
 test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));

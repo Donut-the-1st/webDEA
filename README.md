@@ -40,7 +40,9 @@ If you do not have any data handy, there are some examples built in.
 5. **Press Run.** If it is taking too long, **Cancel** will stop it.
 6. **Save the solution** as either an Excel workbook or a zip file of csv files.
 
-Every value in a category you use must be a number that is zero or more. The table highlights any zeros, along with any cells that are empty, negative or not a number. Zeros are allowed, but a category with any of the other problems can't be used until those cells are fixed. This means webDEA can't currently run a model on data with missing values.
+Every value in a category you use must be a number that is zero or more. The table highlights any zeros, along with any cells that are negative or not a number. Zeros are allowed, but a category with any of the other problems can't be used until those cells are fixed.
+
+Empty cells are treated as missing values. By default a DMU with a missing value in a category you use is left out of the run, and webDEA will tell you which ones were left out. The **Missing values** option can keep them in instead.
 
 ## Options
 
@@ -53,6 +55,7 @@ Every value in a category you use must be a number that is zero or more. The tab
 | Inputs and outputs | Non-discretionary and weakly disposable categories |
 | Categorical variable | Only compares a DMU with others at the same level or a lower (less favourable) one |
 | Weight restrictions | Absolute, virtual and price ratio, in the **Weights editor** tab, for example `Staff <= 0.02` or `Staff/Beds <= 5` |
+| Missing values | Leave out any DMU with a missing value, or keep it by using dummy values, which scores the DMU without the missing value ([Kuosmanen 2009](https://doi.org/10.1057/jors.2008.132)). Dummy values can't be used for weakly disposable categories or the categorical variable. |
 | Two phase | Maximises the slacks in a second step (envelopment form only) |
 | Super efficiency | Leaves each DMU out of its own comparison, so that the efficient DMUs can be ranked (scores can be above 1) |
 | Peel the onion | Sorts the DMUs into tiers, by removing the efficient ones and solving again with what is left |
@@ -74,7 +77,7 @@ The solution is split into the following sheets:
 | WeightedData | Each weight multiplied by the DMU's data (not included for SBM) |
 | Targets | The input and output values that would make each DMU efficient |
 | OnionRank | The tier of each DMU (only included for peel the onion) |
-| Parameters | The options used for the run |
+| Parameters | The options used for the run, along with any DMUs that were left out and any dummy values that were used |
 
 If you save as csv there are two styles to pick from. **Safe for spreadsheets** is the default, and is the one to use if the files will be opened in a spreadsheet. **pyDEA format** writes the files in the same way as pyDEA.
 

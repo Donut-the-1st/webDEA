@@ -169,6 +169,24 @@ test('a column whose name was a duplicate keeps its marks and restrictions once 
   await expect(page.getByRole('checkbox', { name: 'Labour is non-discretionary' })).toBeChecked();
 });
 
+test('restrictions follow their columns when a new name is a duplicate for a while', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,A,B,O1\nX,2,1,3\nY,4,3,2\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  for (const name of ['A', 'B']) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption('Input');
+  await page.getByRole('checkbox', { name: 'A is non-discretionary' }).check();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  await absolute.fill('A <= 0.5\nB <= 0.7');
+  const header = (c: number) => page.locator(`input[data-kind="header"][data-column="${c}"]`);
+  await header(0).fill('B');
+  await header(1).fill('C');
+  await expect(absolute).toHaveValue('B <= 0.5\nC <= 0.7');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'B is non-discretionary' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'C is non-discretionary' })).not.toBeChecked();
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));

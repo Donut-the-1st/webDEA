@@ -13,7 +13,8 @@ import { checkMultiplierWeights, runDea } from '../src/core/index.ts';
 import type { Bound, CategoryBound, DeaData, ModelOutcome, MultiplierCheckModel, RatioBound } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { categoryOrder, loadReference, referenceCases, referenceData } from './reference.ts';
+import { caseInput } from './io-reference.ts';
+import { categoryOrder, hasMissingValues, loadReference, referenceCases, referenceData } from './reference.ts';
 
 let highs: Highs;
 beforeAll(async () => {
@@ -67,10 +68,11 @@ function referenceSet(data: DeaData, model: ModelOutcome, dmu: number): number[]
 
 describe.each(multiplierCases)('%s', (name) => {
   // pyDEA's seed-0 category order, and the parameters' order the page runs with
-  test.each(['pyDEA', 'parameters'])("weights and lambdas pass the validity checks (%s' category order)", (order) => {
+  test.each(['pyDEA', 'parameters'])("weights and lambdas pass the validity checks (%s' category order)", async (order) => {
     const reference = loadReference(name);
-    const data = referenceData(reference);
-    const result = runDea(highs, data, reference.parameters, order === 'pyDEA' ? { categoryOrder: categoryOrder(reference) } : {});
+    const source = hasMissingValues(name) ? (await caseInput(name)).data : referenceData(reference);
+    const result = runDea(highs, source, reference.parameters, order === 'pyDEA' ? { categoryOrder: categoryOrder(reference) } : {});
+    const { data } = result;
     let checked = 0;
     for (const model of result.models) {
       const definition = checkModel(model);

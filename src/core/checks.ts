@@ -184,6 +184,11 @@ export interface MultiplierCheckResult {
  *   pyDEA sets to 1 for a DMU with a positive own lambda (within 1e-6);
  * - complementary slackness: a DMU with a positive lambda lies on the
  *   hyperplane.
+ * With missing values (data.missing), it is Kuosmanen's model (2009) as the
+ * dummy value of a missing input grows without bound: a DMU without an input
+ * that the DMU has is not in the reference set, observed values of an input
+ * that the DMU lacks count as 0, and restrictions on a category it lacks are
+ * relaxed.
  * Since the scores match pyDEA's, weights that pass are an optimal solution
  * of pyDEA's LP. Violations are relative: divided by 1 + the sum of |terms|.
  */
@@ -191,7 +196,7 @@ export function checkMultiplierWeights(
   data: DeaData,
   model: MultiplierCheckModel,
   dmu: number,
-  referenceSet: readonly number[],
+  members: readonly number[],
   result: MultiplierCheckResult,
   options: CheckOptions = {},
 ): CheckIssue[] {
@@ -204,7 +209,13 @@ export function checkMultiplierWeights(
     const violation = value / (1 + size);
     if (!(violation <= tol)) issues.push({ dmu: name, check, violation });
   };
-  const x = (j: number, c: string) => data.values[j]![columnOf(data, c)]!;
+  const missing = new Set((data.missing ?? []).map(([j, c]) => JSON.stringify([j, c])));
+  const lacks = (j: number, c: string) => missing.size > 0 && missing.has(JSON.stringify([j, c]));
+  const canBePeer = (j: number) => !model.inputs.some((c) => lacks(j, c) && !lacks(dmu, c));
+  const referenceSet = members.filter(canBePeer);
+  const x = (j: number, c: string) =>
+    model.inputs.includes(c) && lacks(dmu, c) && !lacks(j, c) ? 0 : data.values[j]![columnOf(data, c)]!;
+  const relaxed = (...categories: string[]) => categories.some((c) => lacks(dmu, c));
   const v = new Map(model.inputs.map((c) => [c, result.inputDuals[c] ?? Number.NaN]));
   const u = new Map(model.outputs.map((c) => [c, result.outputDuals[c] ?? Number.NaN]));
   const weight = (c: string) => v.get(c) ?? u.get(c) ?? Number.NaN;
@@ -261,9 +272,10 @@ export function checkMultiplierWeights(
     if (b.lower !== null && b.lower !== 0) report(`${check} >= ${b.lower}`, b.lower - value, Math.abs(value));
     if (b.upper !== null && b.upper !== 0) report(`${check} <= ${b.upper}`, value - b.upper, Math.abs(value));
   };
-  for (const b of model.absBounds) bounded(`absolute ${b.category}`, weight(b.category), b);
-  for (const b of model.virtualBounds) bounded(`virtual ${b.category}`, weight(b.category) * x(dmu, b.category), b);
+  for (const b of model.absBounds) if (!relaxed(b.category)) bounded(`absolute ${b.category}`, weight(b.category), b);
+  for (const b of model.virtualBounds) if (!relaxed(b.category)) bounded(`virtual ${b.category}`, weight(b.category) * x(dmu, b.category), b);
   for (const b of model.priceRatioBounds) {
+    if (relaxed(b.numerator, b.denominator)) continue;
     const nom = weight(b.numerator);
     const den = weight(b.denominator);
     const size = Math.abs(nom) + Math.abs(den);
@@ -299,6 +311,7 @@ export function checkMultiplierWeights(
       report(`lambda of unknown DMU ${peer}`, Infinity, 0);
       continue;
     }
+    if (!canBePeer(j)) report(`lambda of ${peer}, which lacks an input of the DMU`, Math.abs(lambda), 0);
     report(`lambda sign of ${peer}`, -lambda, 0);
     const { value, size } = plane(j);
     report(`complementary slackness: ${peer}`, Math.abs(lambda * value), Math.abs(lambda) * size);

@@ -17,12 +17,6 @@ const PARAMETER_NAMES = [
   'MISSING_VALUES',
 ];
 
-/**
- * Error cases that pyDEA b3d7870 solves by leaving out the DMUs with missing
- * values. webDEA still stops on them: missing values are a later phase.
- */
-const LEAVES_OUT_DMUS = new Set(['error_empty_cell']);
-
 interface ReferenceDmu {
   name: string | number;
   status: number;
@@ -47,6 +41,7 @@ interface Reference {
   errors: string[];
   warnings: string[];
   leftOutDmus?: [string | number, (string | number)[]][];
+  missingValues?: [string | number, string | number][];
   crash: { type: string; message: string } | null;
   data?: { dmus: (string | number)[]; categories: (string | number)[]; values: number[][] };
   models?: ReferenceModel[];
@@ -74,16 +69,6 @@ describe.each(cases)('%s', (name) => {
     expect(Object.keys(reference.parameters)).toEqual(PARAMETER_NAMES);
   });
 
-  if (LEAVES_OUT_DMUS.has(name)) {
-    test('pyDEA left out the DMUs with missing values and solved the rest', () => {
-      expect(reference.errors).toEqual([]);
-      expect(reference.warnings).toHaveLength(1);
-      expect(reference.leftOutDmus?.length).toBeGreaterThan(0);
-      expect(fs.existsSync(path.join(dir, 'result.xlsx'))).toBe(true);
-    });
-    return;
-  }
-
   if (name.startsWith('error_')) {
     test('pyDEA rejected it and solved nothing', () => {
       expect(reference.errors.length + (reference.crash ? 1 : 0)).toBe(1);
@@ -98,8 +83,16 @@ describe.each(cases)('%s', (name) => {
     const peelStopped = (e: string) => e.split('\n').every((line) => line.startsWith('Peel the onion stopped early because'));
     if (name.includes('_peel_') && name.includes('_negative_')) expect(reference.errors.length === 1 && peelStopped(reference.errors[0]!)).toBe(true);
     else expect(reference.errors).toEqual([]);
-    expect(reference.warnings).toEqual([]);
-    expect(reference.leftOutDmus).toEqual([]);
+    if (name.includes('_missing_')) {
+      // one warning for the DMUs left out, one for the dummy values
+      const handled = [reference.leftOutDmus!, reference.missingValues ?? []].filter((list) => list.length);
+      expect(handled.length).toBeGreaterThan(0);
+      expect(reference.warnings).toHaveLength(handled.length);
+    } else {
+      expect(reference.warnings).toEqual([]);
+      expect(reference.leftOutDmus).toEqual([]);
+      expect(reference.missingValues).toBeUndefined();
+    }
     expect(reference.crash).toBeNull();
     expect(reference.models?.length).toBeGreaterThan(0);
     expect(fs.existsSync(path.join(dir, 'result.xlsx'))).toBe(true);

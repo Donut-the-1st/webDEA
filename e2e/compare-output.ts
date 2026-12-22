@@ -150,8 +150,8 @@ export function inCategoryNameOrder<T>(sheet: string, rows: T[][], kind: (v: T |
       block = [];
     };
     for (const row of rows) {
-      // a category row has the category's name in column B and a number after it
-      const categoryRow = row.length >= 3 && kind(row[1]) === 'text' && key(row[1]) !== 'Category' && kind(row[2]) === 'number';
+      // a category row has the category's name in column B and its value after it, a number or "missing"
+      const categoryRow = row.length >= 3 && kind(row[1]) === 'text' && key(row[1]) !== 'Category' && (kind(row[2]) === 'number' || key(row[2]) === 'missing');
       if (!categoryRow) {
         flush();
         out.push(row);
@@ -190,6 +190,8 @@ const LIST_PARAMETERS = new Set(['INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'NON_D
  *   are compared as sets; RETURN_TO_SCALE 'both' checks CRS and VRS;
  * - an empty MODEL_TYPE (older files) selects radial, and a DEA_FORM or
  *   ORIENTATION the radio buttons don't have selects the first one;
+ * - MISSING_VALUES is one of its two values: an empty or invalid one selects
+ *   'leave out';
  * - a MULTIPLIER_MODEL_TOLERANCE that is not a non-negative number becomes 0.
  * Numbers are compared as numbers (pyDEA's csv writer prints a parameter
  * that reads as a number with six decimals).
@@ -201,6 +203,7 @@ export function guiParameter(name: string, value: string): string {
     if (name === 'RETURN_TO_SCALE' && items.length === 1 && items[0] === 'both') return 'CRS;VRS';
     return [...new Set(items)].sort().join(';');
   }
+  if (name === 'MISSING_VALUES') return text.toLowerCase() === 'dummy values' ? 'dummy values' : 'leave out';
   if (name === 'MODEL_TYPE' && text === '') return 'radial';
   // a value the radio buttons don't have selects the first one, with a warning
   if (name === 'DEA_FORM' && !['env', 'multi'].includes(text)) return 'env';

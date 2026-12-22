@@ -26,7 +26,7 @@ function shortProblem(problem: string): string {
   return problem.startsWith('The column has') ? 'check its cells' : 'check its name';
 }
 
-const KIND_TITLE = { zero: 'Zero value', invalid: 'Negative, empty or not a number', valid: '', empty: '' };
+const KIND_TITLE = { zero: 'Zero value', invalid: 'Negative or not a number', valid: '', empty: '' };
 
 export class DataTable {
   page = 1;
@@ -188,11 +188,10 @@ export class DataTable {
 
   private markCell(td: HTMLElement, input: HTMLInputElement, text: string): void {
     const kind = cellKind(text);
-    // an empty cell counts as invalid only in a row that holds data
-    const shown = kind === 'empty' ? 'empty' : kind;
-    td.className = shown === 'zero' || shown === 'invalid' ? shown : '';
-    input.setAttribute('aria-invalid', String(shown === 'invalid'));
-    input.title = KIND_TITLE[shown];
+    // an empty cell is a missing value, not an invalid one
+    td.className = kind === 'zero' || kind === 'invalid' ? kind : '';
+    input.setAttribute('aria-invalid', String(kind === 'invalid'));
+    input.title = KIND_TITLE[kind];
   }
 
   /** Updates the boxes and marks above the columns after the data changed (pyDEA's change_state_based_on_data). */

@@ -135,7 +135,8 @@ test('a column is an input or an output, and retyping keeps a category\'s marks 
   // retyping a cell passes through an empty cell, and a header through an empty name
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
   await cellInput.fill('');
-  await expect(useAs).toBeDisabled();
+  await expect(useAs).toBeEnabled();
+  await expect(useAs).toHaveValue('input');
   await cellInput.fill('2');
   const header = page.locator('input[data-kind="header"][data-column="0"]');
   await header.fill('');
@@ -162,13 +163,52 @@ test('one column can be the categorical variable', async ({ page }) => {
   await useAs('C2').selectOption('Input');
   await expect(page.locator('#categorical')).toHaveText('none');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['C2']);
-  // retyping a cell keeps the choice
+  // retyping a cell keeps the choice, also through a value the column can't have
   await useAs('C1').selectOption('Categorical');
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="2"]');
   await cellInput.fill('');
+  await expect(page.locator('#categorical')).toHaveText('C1');
+  await cellInput.fill('-');
   await expect(page.locator('#categorical')).toHaveText('none');
   await cellInput.fill('3');
   await expect(page.locator('#categorical')).toHaveText('C1');
+});
+
+test('missing values: a column with empty cells can be chosen, and both options run', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,O1,X\nA,2,5,3,\nB,,2,4,\nC,3,2,5,\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  const useAs = (name: string) => page.getByRole('combobox', { name: `Use ${name} as` });
+  await expect(useAs('X')).toBeDisabled();
+  await expect(page.locator('tr.column-controls td[data-column="3"]')).toContainText('no data');
+  await useAs('I1').selectOption('Input');
+  await useAs('I2').selectOption('Input');
+  await useAs('O1').selectOption('Output');
+
+  // the control is a labelled group of radio buttons that works with the keyboard
+  const group = page.getByRole('group', { name: 'Missing values' });
+  const leaveOut = group.getByRole('radio', { name: 'Leave DMU out' });
+  const dummy = group.getByRole('radio', { name: 'Dummy values' });
+  await expect(group).toHaveAccessibleDescription(/is not evaluated.*scored without the missing value/);
+  await expect(leaveOut).toBeChecked();
+  const alerts = page.getByRole('alert');
+  const run = async () => {
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#status')).toHaveText(/^Solved 1 model in/);
+  };
+  await run();
+  await expect(alerts.filter({ hasText: '1 DMU(s) left out because of missing values: B (no value for I1)' })).toBeVisible();
+  await page.getByRole('tab', { name: 'EfficiencyScores' }).click();
+  await expect(page.locator('#solution-view').getByRole('cell', { name: 'B', exact: true })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).first().click();
+  await leaveOut.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(dummy).toBeChecked();
+  await run();
+  await expect(alerts.filter({ hasText: '1 missing value(s) replaced by dummy values' })).toBeVisible();
+  await expect(alerts.filter({ hasText: 'left out because' })).toHaveCount(0);
+  await expect(page.locator('#solution-view').getByRole('cell', { name: 'B', exact: true })).toHaveCount(1);
 });
 
 test('the boxes to select rows and columns show with the Remove buttons', async ({ page }) => {

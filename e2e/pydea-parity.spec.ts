@@ -26,7 +26,13 @@ import { loadReference, REFERENCE_ROOT, referenceCases, referenceData } from '..
 import { compareCsv, compareXlsx, trimRows } from './compare-output.ts';
 import type { Sheet } from './compare-output.ts';
 
-const solvedCases = referenceCases().filter((c) => !c.startsWith('error_'));
+/**
+ * Cases with a category named by a number (7), which pyDEA's CLI accepts and
+ * its GUI, like the page, does not (dea_utils.py: validate_category_name).
+ * Their files are compared in Node only (tests/io-output.test.ts).
+ */
+const CLI_ONLY = ['env_missing_dummy_numeric', 'env_missing_leave_out_numeric'];
+const solvedCases = referenceCases().filter((c) => !c.startsWith('error_') && !CLI_ONLY.includes(c));
 const caseFile = (name: string) => path.join(REFERENCE_ROOT, 'cases', `${name}.txt`);
 
 let highs: Highs | undefined;
@@ -49,6 +55,18 @@ async function save(page: Page, format: 'xlsx' | 'csv'): Promise<{ name: string;
 function csvFiles(zip: Uint8Array): Map<string, string> {
   const files = unzipSync(zip);
   return new Map(Object.entries(files).map(([file, bytes]) => [path.basename(file, '.csv'), strFromU8(bytes)]));
+}
+
+for (const name of CLI_ONLY) {
+  test(`${name}: the page leaves out the category named 7, as pyDEA's GUI does`, async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#status')).toHaveText('Ready.', { timeout: 60_000 });
+    await page.locator('#params-file').setInputFiles([caseFile(name), caseDataPath(name)]);
+    await expect(page.locator('#status')).toHaveText(`Loaded parameters from ${name}.txt.`, { timeout: 60_000 });
+    await expect(page.locator('input[data-kind="header"][data-column="1"]')).toHaveValue('7');
+    await expect(page.locator('input[data-kind="header"][data-column="1"]')).toHaveAttribute('title', 'A category name cannot be a number');
+    await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Staff']);
+  });
 }
 
 for (const name of solvedCases) {

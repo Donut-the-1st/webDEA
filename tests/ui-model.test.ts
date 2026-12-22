@@ -67,6 +67,23 @@ describe('data table', () => {
     expect(columnProblem(g, 2)).toBe('A category name cannot be a number');
   });
 
+  test('empty cells are missing values: the column stays usable unless it has no value at all', () => {
+    const g = gridFromTable({
+      categories: ['I1', 'I2', 'O1', 'Bad'],
+      dmuColumnName: null,
+      rows: [
+        { dmu: 'A', values: ['', '', 1, ''], line: 2, key: 'string:A' },
+        { dmu: 'B', values: [2, '', 3, -1], line: 3, key: 'string:B' },
+        { dmu: 'C', values: [0], line: 4, key: 'string:C' },
+      ],
+      sheet: 'S',
+    });
+    expect(columnProblem(g, 0)).toBeNull();
+    expect(columnProblem(g, 1)).toBe('The column has no data');
+    expect(columnProblem(g, 3)).toBe('The column has 1 value that is negative or not a number');
+    expect(gridToInput(g).data).toEqual({ dmus: ['A', 'B', 'C'], categories: ['I1', 'O1'], values: [[null, 1], [2, 3], [0, null]] });
+  });
+
   test('the run uses the usable columns of the rows with data, and keeps numeric DMU names', () => {
     const g = gridFromTable({
       categories: ['I1', 'Bad', 'O1'],
@@ -167,11 +184,11 @@ describe('options', () => {
     expect(normalizeLoaded(makeParameters({ RETURN_TO_SCALE: 'XRS', DEA_FORM: 'env', ORIENTATION: 'input', MULTIPLIER_MODEL_TOLERANCE: '0' }), []).warnings).toEqual([
       'Parameter <RETURN_TO_SCALE> does not have valid values. It will be set to default',
     ]);
-    // pyDEA's set_radio_btns resets a value it can't show, with the warning,
-    // so it doesn't stop every run; a valid or empty value is kept as written
+    // pyDEA's radio buttons: an empty value (older files) selects 'leave
+    // out', and a value they can't show is reset, with the warning
     const missing = (value: string) => normalizeLoaded(makeParameters({ RETURN_TO_SCALE: 'VRS', DEA_FORM: 'env', ORIENTATION: 'input', MULTIPLIER_MODEL_TOLERANCE: '0', MISSING_VALUES: value }), []);
-    expect([missing('').params.MISSING_VALUES, missing('').warnings]).toEqual(['', []]);
-    expect([missing(' Dummy values ').params.MISSING_VALUES, missing(' Dummy values ').warnings]).toEqual([' Dummy values ', []]);
+    expect([missing('').params.MISSING_VALUES, missing('').warnings]).toEqual(['leave out', []]);
+    expect([missing(' Dummy values ').params.MISSING_VALUES, missing(' Dummy values ').warnings]).toEqual(['dummy values', []]);
     expect([missing('leave-out').params.MISSING_VALUES, missing('leave-out').warnings]).toEqual([
       'leave out',
       ['Parameter <MISSING_VALUES> does not have valid values. It will be set to default'],

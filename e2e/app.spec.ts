@@ -282,6 +282,30 @@ test('the weights editor shows bad lines, and the parameters file keeps the good
   expect(text).toContain('<DATA_FILE> {DEA_example2_data.csv}\n');
 });
 
+test('weight restrictions go with their data, and stay when only the options are loaded', async ({ page }) => {
+  await open(page);
+  const status = page.locator('#status');
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,2,1\nB,4,3\n'));
+  await expect(status).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await absolute.fill('I1 <= 0.5\nnot a restriction');
+  // typed lines that are not validated yet survive loading options without data
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  await page.getByLabel('Load without data').check();
+  await page.locator('#params-file').setInputFiles({ name: 'p.txt', mimeType: 'text/plain', buffer: Buffer.from('<RETURN_TO_SCALE> {CRS}\n<DEA_FORM> {env}\n<ORIENTATION> {input}\n') });
+  await expect(status).toHaveText('Loaded parameters from p.txt.');
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await expect(absolute).toHaveValue('I1 <= 0.5\nnot a restriction');
+  await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+  await expect(page.locator('#weights-warning')).not.toBeEmpty();
+  // other data: the old restrictions and their errors are gone, though the category name is the same
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nX,10,2\nY,20,7\n'));
+  await expect(status).toHaveText(/2 DMUs/);
+  await expect(absolute).toHaveValue('');
+  await expect(page.locator('#weights-warning')).toBeEmpty();
+});
+
 test('an xlsx file with several sheets asks which sheet to read', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(pydeaData('DEA_example_data.xlsx'));

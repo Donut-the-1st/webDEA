@@ -24,6 +24,7 @@ export const PARAMETER_NAMES = [
   'CATEGORICAL_CATEGORY',
   'PEEL_THE_ONION',
   'MODEL_TYPE',
+  'MISSING_VALUES',
 ] as const;
 
 export type ParameterName = (typeof PARAMETER_NAMES)[number];
@@ -66,6 +67,24 @@ export function isOn(value: string): boolean {
 
 export type ReturnsToScale = 'CRS' | 'VRS' | 'NIRS' | 'NDRS';
 export const RETURNS_TO_SCALE: readonly ReturnsToScale[] = ['CRS', 'VRS', 'NIRS', 'NDRS'];
+
+/** The values of MISSING_VALUES (pyDEA's MISSING_VALUES_OPTIONS). */
+export const MISSING_VALUES_OPTIONS = ['leave out', 'dummy values'] as const;
+export type MissingValues = (typeof MISSING_VALUES_OPTIONS)[number];
+
+/**
+ * pyDEA's dea_utils.parse_missing_values: empty (parameter files written
+ * before the parameter existed) means 'leave out'. With complete data both
+ * values give the same run. webDEA does not handle missing values yet: a
+ * DMU with no value for a category stops the run (docs/differences.md).
+ */
+export function parseMissingValues(value: string): MissingValues {
+  const text = pyStrip(value).toLowerCase();
+  if (text === '') return 'leave out';
+  const option = MISSING_VALUES_OPTIONS.find((o) => o === text);
+  if (option) return option;
+  throw new DeaError(`Parameter MISSING_VALUES must be ${MISSING_VALUES_OPTIONS.join(' or ')}, not <${text}>`);
+}
 
 /** An error pyDEA reports to the user (its CLI prints the message, the GUI shows it). */
 export class DeaError extends Error {

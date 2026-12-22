@@ -1,0 +1,21 @@
+
+"input orientation, CRS"
+DMU,Efficiency,x,y
+A,1.000000,1.000000,1.000000
+B,Unbounded
+C,Unbounded
+"input orientation, CRS second phase"
+DMU,Efficiency,x,y
+A,1.000000,1.000000,1.000000
+B,Unbounded
+C,Unbounded
+"input orientation, VRS"
+DMU,Efficiency,x,y,VRS
+A,1.000000,1.000000,1.000000,-0.000000
+B,No valid score: weight restrictions are inconsistent with the data
+C,0.000000,1.000000,0.500000,-0.500000
+"input orientation, VRS second phase"
+DMU,Efficiency,x,y,VRS
+A,1.000000,1.000000,1.000000,-0.000000
+B,No valid score: weight restrictions are inconsistent with the data
+C,0.000000,1.000000,0.500000,-0.500000

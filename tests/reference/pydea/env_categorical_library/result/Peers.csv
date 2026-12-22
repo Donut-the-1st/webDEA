@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Peer,Lambda,Classification
 L1,L6,0.084083,IRS
 L2,L5,0.162506,IRS
@@ -35,7 +35,7 @@ L20,L23,0.303965,IRS
 L21,L23,0.467662,IRS
 L22,L23,0.745842,IRS
 L23,L23,1.000000,CRS
-output orientation, CRS
+"output orientation, CRS"
 DMU,Peer,Lambda,Classification
 L1,L6,0.222982,IRS
 L2,L5,0.184822,IRS
@@ -71,7 +71,7 @@ L20,L23,0.358208,IRS
 L21,L23,0.594059,IRS
 L22,L23,1.095850,DRS
 L23,L23,1.000000,CRS
-input orientation, VRS
+"input orientation, VRS"
 DMU,Peer,Lambda,Classification
 L1,L1,1.000000,IRS
 L2,L2,1.000000,IRS
@@ -115,7 +115,7 @@ L21,L23,0.385298,IRS
 L22,L23,0.652445,IRS
 ,L15,0.347555
 L23,L23,1.000000,CRS
-output orientation, VRS
+"output orientation, VRS"
 DMU,Peer,Lambda,Classification
 L1,L1,1.000000,IRS
 L2,L2,1.000000,IRS
@@ -153,7 +153,7 @@ L21,L23,0.501121,IRS
 ,L19,0.052153
 L22,L23,1.000000,DRS
 L23,L23,1.000000,CRS
-input orientation, NIRS
+"input orientation, NIRS"
 DMU,Peer,Lambda
 L1,L6,0.084083
 L2,L5,0.162506
@@ -188,7 +188,7 @@ L20,L23,0.303965
 L21,L23,0.467662
 L22,L23,0.745842
 L23,L23,1.000000
-output orientation, NIRS
+"output orientation, NIRS"
 DMU,Peer,Lambda
 L1,L6,0.222982
 L2,L5,0.184822
@@ -222,7 +222,7 @@ L20,L23,0.358208
 L21,L23,0.594059
 L22,L23,1.000000
 L23,L23,1.000000
-input orientation, NDRS
+"input orientation, NDRS"
 DMU,Peer,Lambda
 L1,L1,1.000000
 L2,L2,1.000000
@@ -267,7 +267,7 @@ L21,L23,0.385298
 L22,L23,0.652445
 ,L15,0.347555
 L23,L23,1.000000
-output orientation, NDRS
+"output orientation, NDRS"
 DMU,Peer,Lambda
 L1,L1,1.000000
 L2,L2,1.000000

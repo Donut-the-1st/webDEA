@@ -16,13 +16,8 @@ export const DUAL_SIGN_TOLERANCE = 1e-6;
 /** Relative tolerances of the objective bound in the second stage. */
 export const SECOND_STAGE_TOLERANCES = [1e-9, 1e-7, 1e-5] as const;
 
-const STRICT_TOLERANCES = { primal_feasibility_tolerance: 1e-10, dual_feasibility_tolerance: 1e-10 };
-/** HiGHS options tried, in this order, when a solution is inconsistent (pyDEA's STRICT_SOLVER_OPTIONS). */
-export const STRICT_SOLVER_OPTIONS: readonly HighsOptions[] = [
-  STRICT_TOLERANCES,
-  { ...STRICT_TOLERANCES, presolve: 'off' },
-  { ...STRICT_TOLERANCES, presolve: 'off', simplex_scale_strategy: 0 },
-];
+/** HiGHS options tried when a solution is inconsistent; defined with the solver, which uses them for every LP. */
+export { STRICT_SOLVER_OPTIONS } from '../solver/lp.ts';
 
 const finite = (bound: number) => (Number.isFinite(bound) ? bound : null);
 

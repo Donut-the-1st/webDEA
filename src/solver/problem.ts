@@ -191,15 +191,20 @@ export class LpProblem {
   }
 
   /**
-   * pyDEA's set_objective_coefficient; like every objective edit in PuLP, it
-   * replaces the objective. PuLP 4 sets an expression's coefficient by adding
-   * the difference to the old one (LpAffineExpression.__setitem__), so the
-   * stored value is old + (value - old), which can differ from value in the
-   * last bit.
+   * pyDEA's set_objective_coefficient (lp_utils.set_expression_coefficient);
+   * like every objective edit in PuLP, it replaces the objective. PuLP 4 sets
+   * an expression's coefficient by adding the difference to the old one, so
+   * pyDEA sets it to 0 first (exact) and then to the value, which is stored
+   * exactly; a variable not yet in the objective goes to its end. A value that
+   * is not finite is refused, as pyDEA refuses it.
    */
   setObjectiveCoefficient(variable: Variable, value: number): void {
-    const old = this._objective.get(variable.id) ?? 0;
-    this._objective.set(variable.id, old + (value - old));
+    if (!Number.isFinite(value)) {
+      const text = Number.isNaN(value) ? 'nan' : value > 0 ? 'inf' : '-inf';
+      throw new Error(`Cannot set the coefficient of ${variable.name} to ${text}`);
+    }
+    this._objective.set(variable.id, 0);
+    this._objective.set(variable.id, value + 0);
     this.lp?.replaceObjective(this.costs());
   }
 

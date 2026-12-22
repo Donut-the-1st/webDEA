@@ -1,0 +1,13 @@
+
+"input orientation, CRS"
+Tier / Rank is the run in which DMU became efficient
+DMU,Efficiency,Tier / Rank
+A,1.000000,1.000000
+B,Unbounded,Infeasible/unbounded
+C,Unbounded,Infeasible/unbounded
+"input orientation, VRS"
+Tier / Rank is the run in which DMU became efficient
+DMU,Efficiency,Tier / Rank
+A,1.000000,1.000000
+B,No valid score: weight restrictions are inconsistent with the data,Not ranked: weight restrictions are inconsistent with the data
+C,0.000000,Not ranked: peel the onion stopped early

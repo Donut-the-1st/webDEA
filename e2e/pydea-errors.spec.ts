@@ -12,7 +12,9 @@
  *   with an empty, text or negative cell) are left out (params_frame_gui.py:
  *   add_categories), and weight restrictions that don't parse or name such a
  *   category are left out of the weights editor (weight_frame_gui.py:
- *   _add_given_weights), without a message.
+ *   _add_given_weights), without a message. (pyDEA b3d7870's GUI lets a
+ *   column with empty cells be chosen and leaves those DMUs out; webDEA
+ *   follows when missing values are ported, a later phase.)
  * Every other case stops the run with the CLI's message (or webDEA's clearer
  * one, docs/differences.md).
  */
@@ -50,7 +52,7 @@ const EXPECTED: Record<string, Expected> = {
   error_no_outputs: { error: NO_CATEGORIES },
   error_category_both_sides: { error: 'Category: Nurses was previously added to input categories' },
   error_duplicate_names: { error: 'Some DMUs have the same name' },
-  error_nan_cell: { error: 'DMU <B> has the value nan for category <I1>. Values must be finite numbers' },
+  error_nan_cell: { error: 'Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers' },
   error_nd_all_inputs: { error: 'Too many non-discretionary categories. At least one input must be discretionary' },
   error_nd_wrong_side: { error: 'For input-oriented model only input categories can be non-discretionary' },
   error_non_radial: { error: 'Orientation <non> (non-oriented) is only available with <MODEL_TYPE> SBM' },

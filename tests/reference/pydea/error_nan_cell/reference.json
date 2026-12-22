@@ -1,6 +1,6 @@
 {
- "format": 2,
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "error_nan_cell",
  "parameters": {
@@ -21,7 +21,8 @@
   "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "",
   "PEEL_THE_ONION": "",
-  "MODEL_TYPE": ""
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
  },
  "overrides": {
   "DATA_FILE": "nan_cell.csv",
@@ -31,7 +32,8 @@
   ]
  },
  "errors": [
-  "Cannot multiply variables with NaN/inf values"
+  "Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers"
  ],
+ "warnings": [],
  "crash": null
 }

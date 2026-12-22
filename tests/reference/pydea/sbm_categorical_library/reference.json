@@ -1,6 +1,6 @@
 {
- "format": 2,
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "format": 3,
+ "source": "pyDEA b3d7870559676c14dca496a970160a7af7456cca",
  "pythonHashSeed": "0",
  "case": "sbm_categorical_library",
  "parameters": {
@@ -21,7 +21,8 @@
   "OUTPUT_FILE": "",
   "CATEGORICAL_CATEGORY": "Category",
   "PEEL_THE_ONION": "",
-  "MODEL_TYPE": "SBM"
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": ""
  },
  "overrides": {
   "DATA_FILE": "categorical_test_from_book.xlsx",
@@ -31,6 +32,7 @@
   ]
  },
  "errors": [],
+ "warnings": [],
  "crash": null,
  "data": {
   "dmus": [
@@ -253,6 +255,7 @@
    ]
   ]
  },
+ "leftOutDmus": [],
  "pyDEACategoryOrder": {
   "inputs": [
    "Books",

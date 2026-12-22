@@ -1,5 +1,5 @@
 
-input orientation, CRS
+"input orientation, CRS"
 DMU,Efficiency
 H1,0.954560
 H2,1.000000
@@ -15,7 +15,7 @@ H11,0.912515
 H12,0.968954
 H13,0.785919
 H14,0.974226
-output orientation, CRS
+"output orientation, CRS"
 DMU,Efficiency
 H1,0.954560
 H2,1.000000
@@ -31,7 +31,7 @@ H11,0.912515
 H12,0.968954
 H13,0.785919
 H14,0.974226
-input orientation, VRS
+"input orientation, VRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -47,7 +47,7 @@ H11,0.918927
 H12,1.000000
 H13,0.794119
 H14,1.000000
-output orientation, VRS
+"output orientation, VRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -63,7 +63,7 @@ H11,0.929079
 H12,1.000000
 H13,0.888260
 H14,1.000000
-input orientation, NIRS
+"input orientation, NIRS"
 DMU,Efficiency
 H1,0.954560
 H2,1.000000
@@ -79,7 +79,7 @@ H11,0.918927
 H12,1.000000
 H13,0.794119
 H14,1.000000
-output orientation, NIRS
+"output orientation, NIRS"
 DMU,Efficiency
 H1,0.954560
 H2,1.000000
@@ -95,7 +95,7 @@ H11,0.929079
 H12,1.000000
 H13,0.888260
 H14,1.000000
-input orientation, NDRS
+"input orientation, NDRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000
@@ -111,7 +111,7 @@ H11,0.912515
 H12,0.968954
 H13,0.785919
 H14,0.974226
-output orientation, NDRS
+"output orientation, NDRS"
 DMU,Efficiency
 H1,1.000000
 H2,1.000000

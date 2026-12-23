@@ -18,7 +18,8 @@ interface Pending {
 }
 
 export class SolverClient {
-  private worker!: Worker;
+  /** The running worker; none after its script failed, until the next request starts another. */
+  private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   /** Resolves with the HiGHS version once the first worker has loaded it; rejects if it can't. */
@@ -43,13 +44,13 @@ export class SolverClient {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (r: unknown) => void, reject, onProgress: options.onProgress });
-      this.worker.postMessage({ id, type, ...request } as WorkerRequest, { transfer: options.transfer ?? [] });
+      (this.worker ?? this.start()).postMessage({ id, type, ...request } as WorkerRequest, { transfer: options.transfer ?? [] });
     });
   }
 
   /** Stops everything the worker is doing. Pending requests reject with an AbortError. */
   cancel(): void {
-    this.worker.terminate();
+    this.worker?.terminate();
     this.rejectAll(new DOMException('Cancelled', 'AbortError'));
     this.start();
   }
@@ -60,17 +61,22 @@ export class SolverClient {
     for (const p of pending) p.reject(error);
   }
 
-  private start(): void {
-    this.worker = new Worker(new URL('../worker/solver.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => this.handle(event.data));
-    this.worker.addEventListener('error', (event) => {
+  private start(): Worker {
+    const worker = new Worker(new URL('../worker/solver.worker.ts', import.meta.url), { type: 'module' });
+    this.worker = worker;
+    worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => this.handle(event.data));
+    worker.addEventListener('error', (event) => {
+      if (this.worker !== worker) return;
       const error = new Error(event.message || 'The solver worker failed to start');
       this.rejectAll(error);
       this.rejectReady(error);
-      // a worker whose script failed is dead: replace it for the next request
-      this.worker.terminate();
-      this.start();
+      // a worker whose script failed is dead. The next request starts another:
+      // starting it here would repeat without end when the script can't be
+      // loaded (offline, or replaced by a new version of the site)
+      worker.terminate();
+      this.worker = null;
     });
+    return worker;
   }
 
   private handle(message: WorkerMessage): void {

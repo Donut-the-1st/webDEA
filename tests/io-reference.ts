@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { makeParameters } from '../src/core/index.ts';
+import { readDataFile, tableToData } from '../src/io/index.ts';
+import type { InputData } from '../src/io/index.ts';
 import type { Parameters } from '../src/core/index.ts';
 import { REFERENCE_ROOT, caseDataFile } from './reference.ts';
 import type { Reference } from './reference.ts';
@@ -16,6 +18,12 @@ export function caseDataPath(name: string): string {
   const file = caseDataFile(name);
   if (file.startsWith('<pyDEA>/tests/')) return path.join(REFERENCE_ROOT, 'data', 'pydea-tests', file.slice('<pyDEA>/tests/'.length));
   return path.join(REFERENCE_ROOT, 'cases', file);
+}
+
+/** A case's data file as webDEA reads it. */
+export async function caseInput(name: string): Promise<InputData> {
+  const file = caseDataPath(name);
+  return tableToData(await readDataFile(file, fs.readFileSync(file)));
 }
 
 /** The parameters pyDEA wrote on the Parameters sheet of the given output file ('xlsx' or 'csv'). */

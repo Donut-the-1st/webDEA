@@ -9,6 +9,18 @@ export interface DeaData {
   categories: string[];
   /** values[d][c] is the value of category c for DMU d. */
   values: number[][];
+  /**
+   * The (DMU index, category) pairs whose value is missing and stands in
+   * `values` as a dummy value (missing-values.ts), in the order of the data.
+   */
+  missing?: readonly (readonly [dmu: number, category: string])[];
+}
+
+/** Data given to a run: a missing value is null, or absent at the end of a short row. */
+export interface SourceData {
+  dmus: string[];
+  categories: string[];
+  values: (number | null)[][];
 }
 
 export type Orientation = 'input' | 'output';
@@ -56,7 +68,7 @@ export function inNameOrder(names: readonly string[]): string[] {
 }
 
 /** Throws if two DMUs share a name; results are keyed by DMU name (pyDEA refuses such data too). */
-export function checkUniqueDmuNames(data: DeaData, message?: string): void {
+export function checkUniqueDmuNames(data: Pick<DeaData, 'dmus'>, message?: string): void {
   const seen = new Set<string>();
   for (const name of data.dmus) {
     if (seen.has(name)) throw new DeaError(message ?? `Some DMUs have the same name: ${name}`);

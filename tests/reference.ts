@@ -1,7 +1,7 @@
 /** The reference set (tests/reference/pydea, written by scripts/make_reference.py) for webDEA's tests. */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DeaData, Parameters } from '../src/core/index.ts';
+import type { DeaData, Parameters, SourceData } from '../src/core/index.ts';
 import type { DmuStatus } from '../src/core/models.ts';
 
 export const REFERENCE_ROOT = path.join(import.meta.dirname, 'reference');
@@ -39,11 +39,13 @@ export interface Reference {
   case: string;
   parameters: Parameters;
   errors: string[];
-  /** Warnings pyDEA showed before going on (DMUs left out because of missing values). */
+  /** Warnings pyDEA showed before going on (DMUs left out because of missing values, dummy values). */
   warnings: string[];
   crash: { type: string; message: string } | null;
   /** The DMUs pyDEA left out because of missing values, each with the categories it has no value for. */
   leftOutDmus?: [Name, Name[]][];
+  /** The (DMU, category) pairs whose value is missing; `data` holds dummy values for them. */
+  missingValues?: [Name, Name][];
   data?: { dmus: Name[]; categories: Name[]; values: Num[][] };
   pyDEACategoryOrder?: { inputs: Name[]; outputs: Name[] };
   models?: ReferenceModel[];
@@ -74,15 +76,24 @@ export function loadReference(name: string): Reference {
   return JSON.parse(fs.readFileSync(path.join(REFERENCE_ROOT, 'pydea', name, 'reference.json'), 'utf8'));
 }
 
-/** The reference data as webDEA's data: names as String() spells them (as the reference's keys do). */
+/**
+ * The data pyDEA's models used, as webDEA's data: names as String() spells
+ * them (as the reference's keys do). With missing values, DMUs are left out
+ * and dummy values filled in already; a run needs the file's own data then.
+ */
 export function referenceData(reference: Reference): DeaData {
   const data = reference.data!;
+  const dmus = data.dmus.map(String);
   return {
-    dmus: data.dmus.map(String),
+    dmus,
     categories: data.categories.map(String),
     values: data.values.map((row) => row.map(num)),
+    ...(reference.missingValues ? { missing: reference.missingValues.map(([d, c]) => [dmus.indexOf(String(d)), String(c)] as const) } : {}),
   };
 }
+
+/** Whether a case's data file has missing values, so that it must be run from the file. */
+export const hasMissingValues = (name: string): boolean => name.includes('_missing_');
 
 export function categoryOrder(reference: Reference): { inputs: string[]; outputs: string[] } {
   const order = reference.pyDEACategoryOrder!;
@@ -97,16 +108,16 @@ export function caseDataFile(name: string): string {
 
 /**
  * Reads one of the small csv files in tests/reference/data (no quoting,
- * comma separated, first row the categories). Only for the error cases;
- * reading data files properly is phase 4.
+ * comma separated, first row the categories; an empty cell is null). Only
+ * for the error cases, whose names and values webDEA's reader would refuse.
  */
-export function readSmallCsv(file: string): DeaData {
+export function readSmallCsv(file: string): SourceData {
   const lines = fs.readFileSync(path.join(REFERENCE_ROOT, 'cases', file), 'utf8').trim().split(/\r?\n/);
   const header = lines[0]!.split(',');
   const rows = lines.slice(1).map((line) => line.split(','));
   return {
     dmus: rows.map((r) => r[0]!),
     categories: header.slice(1),
-    values: rows.map((r) => r.slice(1).map((v) => (v.trim() === '' ? Number.NaN : Number(v)))),
+    values: rows.map((r) => r.slice(1).map((v) => (v.trim() === '' ? null : Number(v)))),
   };
 }

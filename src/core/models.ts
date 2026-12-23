@@ -31,6 +31,7 @@ import type { Constraint, Variable } from '../solver/problem.ts';
 import type { Highs } from '../solver/highs.ts';
 import { inNameOrder, pyDeaCodeOrder, SCORE_ROUNDOFF_TOLERANCE, ZERO_TOLERANCE } from './data.ts';
 import type { DeaData } from './data.ts';
+import { MissingInputs } from './missing-inputs.ts';
 import {
   certifiedDualBound,
   checkPrimal,
@@ -81,6 +82,8 @@ export interface DeaContext {
   codeOrder: number[];
   /** position[d]: place of DMU d in codeOrder. */
   position: Int32Array;
+  /** pyDEA's InputData.is_missing: a dummy value stands for the DMU's value of the category. */
+  isMissing(dmu: number, category: string): boolean;
 }
 
 export function createContext(highs: Highs, data: DeaData): DeaContext {
@@ -91,7 +94,14 @@ export function createContext(highs: Highs, data: DeaData): DeaContext {
   const codeOrder = pyDeaCodeOrder(data.dmus.length, k);
   const position = new Int32Array(data.dmus.length);
   codeOrder.forEach((d, p) => (position[d] = p));
-  return { highs, data, columns, codes, codeOrder, position };
+  const missing = new Map<string, Set<number>>();
+  for (const [d, category] of data.missing ?? []) {
+    const dmus = missing.get(category);
+    if (dmus) dmus.add(d);
+    else missing.set(category, new Set([d]));
+  }
+  const isMissing = missing.size ? (dmu: number, category: string) => missing.get(category)?.has(dmu) ?? false : () => false;
+  return { highs, data, columns, codes, codeOrder, position, isMissing };
 }
 
 /**
@@ -220,7 +230,7 @@ interface BuiltLp {
   /** _fill_solution: reads the last solve into the solution. */
   fill(dmu: number, solution: ModelSolution): void;
   /** Two phase: the phase-two LP after an optimal phase-one solve. */
-  phaseTwo?(): { problem: LpProblem; lambdas: Map<number, Variable> };
+  phaseTwo?(dmu: number): { problem: LpProblem; lambdas: Map<number, Variable> };
 }
 
 // --- envelopment ------------------------------------------------------------
@@ -274,7 +284,11 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   // coefficient the bound (EnvelopmentModelWithAbsoluteWeightRestrictions)
   const multiplier = input ? 1 : -1;
   const restrictionVars: { variable: Variable; row: Constraint; category: string; bound: number; virtual: boolean }[] = [];
-  const restrictionCoefficient = (dmu: number, r: { category: string; virtual: boolean }) => (r.virtual ? value(dmu, r.category) : 1);
+  // a restriction on a category the DMU has no value for is relaxed (pyDEA's
+  // is_restriction_relaxed): its variable gets no coefficients
+  const restrictionCoefficient = (dmu: number, r: { category: string; virtual: boolean }) =>
+    ctx.isMissing(dmu, r.category) ? 0 : r.virtual ? value(dmu, r.category) : 1;
+  const restrictionCost = (dmu: number, r: { category: string; bound: number }) => (ctx.isMissing(dmu, r.category) ? 0 : multiplier * r.bound);
   const addRestrictions = (bounds: Bound[], prefix: 'abs' | 'virtual') => {
     if (!bounds.length) return;
     p.setBounds(objVar, null, null);
@@ -285,20 +299,22 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
         const v = p.addVariable(pulp(`${prefix}_category_${c}_lb`), null, 0);
         const r = { variable: v, row, category: c, bound: bound.lower, virtual };
         p.setCoefficient(row, v, restrictionCoefficient(first, r));
-        p.addToObjective(v, multiplier * bound.lower);
+        p.addToObjective(v, restrictionCost(first, r));
         restrictionVars.push(r);
       }
       if (isSet(bound.upper)) {
         const v = p.addVariable(pulp(`${prefix}_category_${c}_ub`), 0, null);
         const r = { variable: v, row, category: c, bound: bound.upper, virtual };
         p.setCoefficient(row, v, restrictionCoefficient(first, r));
-        p.addToObjective(v, multiplier * bound.upper);
+        p.addToObjective(v, restrictionCost(first, r));
         restrictionVars.push(r);
       }
     }
   };
   addRestrictions(spec.absBounds, 'abs');
   addRestrictions(spec.virtualBounds, 'virtual');
+  /** The coefficients of each price ratio restriction's variable, in its two rows. */
+  const ratioVars: { variable: Variable; categories: [string, string]; entries: [Constraint, number][] }[] = [];
   for (const bound of spec.priceRatioBounds) {
     if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
     const { numerator, denominator } = bound.key;
@@ -310,14 +326,17 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       const v = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_lb`), 0, null);
       p.addToConstraint(nominator, v, -1);
       p.addToConstraint(denominatorRow, v, bound.lower);
+      ratioVars.push({ variable: v, categories: [numerator, denominator], entries: [[nominator, -1], [denominatorRow, bound.lower]] });
     }
     if (isSet(bound.upper)) {
       const v = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_ub`), 0, null);
       p.addToConstraint(nominator, v, 1);
       p.addToConstraint(denominatorRow, v, -bound.upper);
+      ratioVars.push({ variable: v, categories: [numerator, denominator], entries: [[nominator, 1], [denominatorRow, -bound.upper]] });
     }
   }
 
+  const missingInputs = new MissingInputs(ctx, spec.inputs, p);
   const strongInputs = spec.inputs.filter((c) => !spec.weaklyDisposable.has(c) && !spec.nonDiscretionary.has(c));
   const strongOutputs = spec.outputs.filter((c) => !spec.weaklyDisposable.has(c) && !spec.nonDiscretionary.has(c));
 
@@ -334,9 +353,16 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
         if (input && !isNdInput(c)) p.setCoefficient(row, objVar, value(dmu, c));
         else p.setRhs(row, -value(dmu, c));
       }
+      missingInputs.updateEnvelopment(dmu, lambdas, rowOf);
       for (const r of restrictionVars) {
         p.setCoefficient(r.row, r.variable, restrictionCoefficient(dmu, r));
-        p.setObjectiveCoefficient(r.variable, multiplier * r.bound);
+        p.setObjectiveCoefficient(r.variable, restrictionCost(dmu, r));
+      }
+      if (data.missing?.length) {
+        for (const r of ratioVars) {
+          const relaxed = r.categories.some((c) => ctx.isMissing(dmu, c));
+          for (const [row, coefficient] of r.entries) p.setCoefficient(row, r.variable, relaxed ? 0 : coefficient);
+        }
       }
     },
     fill(dmu, solution) {
@@ -360,13 +386,14 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       s.outputDuals = Object.fromEntries(spec.outputs.map((c) => [c, processDual(spec.orientation, rowOf.get(c)!.pi!)]));
       if (vrsRow) s.vrsDual = vrsRow.pi!;
     },
-    phaseTwo() {
+    phaseTwo(dmu) {
       // maximize_slacks.py: _create_phase_two_lp
       const q = p.copy();
       const inputSlacks = q.addVariables('input_slack', strongInputs, 0, null);
       const outputSlacks = q.addVariables('output_slack', strongOutputs, 0, null);
       q.sense = 'maximize';
-      q.setObjective([...inputSlacks.values(), ...outputSlacks.values()].map((v) => [v, 1] as const));
+      // the slack of a category the DMU has no value for has no meaning
+      q.setObjective([...inputSlacks, ...outputSlacks].filter(([c]) => !ctx.isMissing(dmu, c)).map(([, v]) => [v, 1] as const));
       for (const [c, slack] of [...inputSlacks, ...outputSlacks]) {
         const row = q.constraints[rowOf.get(c)!.id]!;
         q.addToConstraint(row, slack, -1);
@@ -394,27 +421,28 @@ export const NEGLIGIBLE_VALUE_RATIO = 1e-9;
  * NEGLIGIBLE_VALUE_RATIO times the largest absolute value of the category
  * among the DMUs of the model (`members`, pyDEA's input_data.DMU_codes, which
  * peel the onion shrinks tier by tier) and the DMU itself (not a member of
- * its super efficiency model).
+ * its super efficiency model). Dummy values of missing data are not data.
  */
 export function isNegligibleValue(ctx: DeaContext, dmu: number, category: string, members: readonly number[]): boolean {
   const column = ctx.columns.get(category)!;
   const v = Math.abs(ctx.data.values[dmu]![column]!);
   if (v === 0) return true;
   let largest = v;
-  for (const d of members) largest = Math.max(largest, Math.abs(ctx.data.values[d]![column]!));
+  for (const d of members) if (!ctx.isMissing(d, category)) largest = Math.max(largest, Math.abs(ctx.data.values[d]![column]!));
   return v <= NEGLIGIBLE_VALUE_RATIO * largest;
 }
 
 /**
  * pyDEA's add_virtual_restriction_warnings: a DMU with no optimal solution
  * under virtual weight restrictions is told which lower bound it cannot meet
- * because its value of the category is 0 (or negligible).
+ * because its value of the category is 0 (or negligible). The restriction of
+ * a missing value is relaxed.
  */
 function addVirtualRestrictionWarnings(ctx: DeaContext, spec: ModelSpec, dmu: number, s: DmuSolution, members: readonly number[]): void {
   for (const bound of spec.virtualBounds) {
     if (bound.key.kind !== 'category' || !isSet(bound.lower)) continue;
     const c = bound.key.category;
-    if (isNegligibleValue(ctx, dmu, c, members)) {
+    if (!ctx.isMissing(dmu, c) && isNegligibleValue(ctx, dmu, c, members)) {
       addWarning(s, `Virtual weight restriction ${c} >= ${formatFloat(bound.lower)} cannot be met: the value of ${c} is 0 or close to 0 for this DMU`);
     }
   }
@@ -460,6 +488,8 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
     'EQ',
     1,
   );
+  const missingInputs = new MissingInputs(ctx, spec.inputs, p);
+  const relaxation = missingInputs.addRelaxationVariables(ctx.codes, dmuRows);
   // weakly disposable categories: free weights
   for (const vars of [eta, mu]) {
     for (const [c, v] of vars) if (spec.weaklyDisposable.has(c)) p.setBounds(v, null, v.upBound);
@@ -493,35 +523,42 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
     return v;
   };
   const addRestrictions = (bounds: Bound[], prefix: 'Absolute' | 'Virtual') => {
-    const rows: { row: Constraint; variable: Variable; category: string }[] = [];
+    const rows: { row: Constraint; variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
+    const virtual = prefix === 'Virtual';
     for (const bound of bounds) {
       if (bound.key.kind !== 'category') throw new DeaError(pyRepr(`(${bound.key.numerator}, ${bound.key.denominator})`));
       const c = bound.key.category;
       const v = weightOf(c);
-      const factor = prefix === 'Virtual' ? value(first, c) : 1;
+      const factor = virtual ? value(first, c) : 1;
       if (isSet(bound.lower)) {
         const row = p.addConstraint(`${prefix}_lower_bound_constraint_on_category_${c}`, [[v, factor]], 'GE', bound.lower);
-        rows.push({ row, variable: v, category: c });
+        rows.push({ row, variable: v, category: c, bound: bound.lower, virtual });
       }
       if (isSet(bound.upper)) {
         const row = p.addConstraint(`${prefix}_upper_bound_constraint_on_category_${c}`, [[v, factor]], 'LE', bound.upper);
-        rows.push({ row, variable: v, category: c });
+        rows.push({ row, variable: v, category: c, bound: bound.upper, virtual });
       }
     }
     return rows;
   };
-  addRestrictions(spec.absBounds, 'Absolute');
+  const hasMissing = Boolean(data.missing?.length);
+  const absRows = addRestrictions(spec.absBounds, 'Absolute');
   const virtualRows = addRestrictions(spec.virtualBounds, 'Virtual');
+  // without missing values an absolute or price ratio restriction is the same for every DMU
+  const dmuRestrictions = hasMissing ? [...absRows, ...virtualRows] : virtualRows;
+  const ratioRows: { row: Constraint; numerator: string; denominator: string; bound: number }[] = [];
   for (const bound of spec.priceRatioBounds) {
     if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
     const { numerator, denominator } = bound.key;
     const nom = weightOf(numerator);
     const den = weightOf(denominator);
     if (isSet(bound.lower)) {
-      p.addConstraint(`Price_ratio_lower_bound_constraint_on_categories_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.lower]], 'GE', 0);
+      const row = p.addConstraint(`Price_ratio_lower_bound_constraint_on_categories_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.lower]], 'GE', 0);
+      ratioRows.push({ row, numerator, denominator, bound: bound.lower });
     }
     if (isSet(bound.upper)) {
-      p.addConstraint(`Price_ratio_upper_bound_constraint_on_category_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.upper]], 'LE', 0);
+      const row = p.addConstraint(`Price_ratio_upper_bound_constraint_on_category_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.upper]], 'LE', 0);
+      ratioRows.push({ row, numerator, denominator, bound: bound.upper });
     }
   }
 
@@ -546,7 +583,21 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
         for (const [c, v] of mu) if (!nd.has(c)) p.setCoefficient(equality, v, value(dmu, c));
       }
       for (const [c, v] of sideVars) if (nd.has(c)) p.setObjectiveCoefficient(v, -value(dmu, c));
-      for (const r of virtualRows) p.setCoefficient(r.row, r.variable, value(dmu, r.category));
+      missingInputs.updateMultiplier(dmu, eta, dmuRows, relaxation);
+      // a restriction on a category the DMU has no value for is relaxed
+      // (pyDEA's is_restriction_relaxed): its row becomes 0 >= 0 or 0 <= 0
+      for (const r of dmuRestrictions) {
+        const relaxed = ctx.isMissing(dmu, r.category);
+        p.setCoefficient(r.row, r.variable, relaxed ? 0 : r.virtual ? value(dmu, r.category) : 1);
+        p.setRhs(r.row, relaxed ? 0 : r.bound);
+      }
+      if (hasMissing) {
+        for (const r of ratioRows) {
+          const relaxed = ctx.isMissing(dmu, r.numerator) || ctx.isMissing(dmu, r.denominator);
+          p.setCoefficient(r.row, weightOf(r.numerator), relaxed ? 0 : 1);
+          p.setCoefficient(r.row, weightOf(r.denominator), relaxed ? 0 : -r.bound);
+        }
+      }
     },
     fill(dmu, solution) {
       const s = entry(solution, dmu);
@@ -670,12 +721,15 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
     terms.push([t, -1]);
     vrsRow = p.addConstraint('VRS_constraint', terms, spec.rts === 'NIRS' ? 'LE' : spec.rts === 'NDRS' ? 'GE' : 'EQ', 0);
   }
+  const missingInputs = new MissingInputs(ctx, spec.inputs, p);
   const zeroCategories = new Map<number, string[]>();
   const average = (dmu: number, categories: string[]) => {
     const averaged: string[] = [];
     const zero: string[] = [];
     for (const c of categories) {
       if (!hasSlack(c) || spec.nonDiscretionary.has(c)) continue;
+      // the slack ratio of a dummy value does not count
+      if (ctx.isMissing(dmu, c)) continue;
       // a value that acts as 0 in the LP is treated as zero (is_negligible_value)
       if (isNegligibleValue(ctx, dmu, c, members)) zero.push(c);
       else averaged.push(c);
@@ -714,6 +768,7 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
         if (!slack) continue;
         p.setCoefficient(normalisation, slack, averagedOutputs.includes(c) ? sbmCoefficient(dmu, c, 1 / (averagedOutputs.length * value(dmu, c))) : 0);
       }
+      missingInputs.updateEnvelopment(dmu, lambdas, rowOf);
     },
     fill(dmu, solution) {
       const s = entry(solution, dmu);
@@ -797,7 +852,7 @@ export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number
       // the status in the solution, not in the LP: an optimal phase-1 LP with
       // a negative score has no score to fix in phase 2
       if (entry(second, dmu).status === 'optimal') {
-        const { problem, lambdas } = lp.phaseTwo!();
+        const { problem, lambdas } = lp.phaseTwo!(dmu);
         try {
           const status = problem.solve();
           const s = entry(second, dmu);

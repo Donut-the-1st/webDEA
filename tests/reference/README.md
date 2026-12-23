@@ -20,7 +20,8 @@ the csv and json files here have them changed to `\n`, as webDEA writes.
   returns-to-scale classification, numerical warnings, the error pyDEA
   reported (`errors`), the warnings it showed before going on (`warnings`,
   DMUs left out because of missing values, also listed in `leftOutDmus`)
-  and any Python exception that escaped its CLI (`crash`). This is format 3;
+  the missing values a "dummy values" run coded (`missingValues`, only when
+  there are any) and any Python exception that escaped its CLI (`crash`). This is format 3;
   format 2 had no `warnings` or `leftOutDmus`.
 - `pydea/<case>/result.xlsx` and `pydea/<case>/result/`: the xlsx file and
   the folder of csv files pyDEA's CLI writes. The run date and calculation
@@ -32,10 +33,9 @@ the csv and json files here have them changed to `\n`, as webDEA writes.
   `scripts/make_fixtures.py` in the older format.
 
 Case names start with the form or measure (`env`, `multi`, `sbm`) or with
-`error`, then the options, then the data set. Since b3d7870 pyDEA solves
-`error_empty_cell` by leaving DMU B out (missing values); it keeps its name
-until webDEA ports missing values. `docs/parity.md` lists which
-cases cover each behaviour.
+`error`, then the options, then the data set. The `*_missing_*` cases have
+data with empty cells (`data/missing*`) and cover both values of
+MISSING_VALUES. `docs/parity.md` lists which cases cover each behaviour.
 
 To regenerate one case, with pyDEA's environment, from this repository:
 

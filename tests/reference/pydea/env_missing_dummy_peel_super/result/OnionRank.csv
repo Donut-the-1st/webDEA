@@ -1,0 +1,29 @@
+
+"input orientation, CRS"
+Tier / Rank is the run in which DMU became efficient
+DMU,Efficiency,Tier / Rank,Super efficiency within tier
+A,1.087500,1.000000,1.087500
+B,2.000000,1.000000,2.000000
+C,1.250000,1.000000,1.250000
+D,0.466667,2.000000,Extreme efficient (super efficiency infeasible)
+E,1.076923,1.000000,1.076923
+F,2.000000,1.000000,2.000000
+G,4.500000,1.000000,4.500000
+H,0.300000,2.000000,Extreme efficient (super efficiency infeasible)
+K,1.000000,1.000000,1.000000
+L,1.333333,1.000000,1.333333
+M,1.285714,1.000000,1.285714
+"input orientation, VRS"
+Tier / Rank is the run in which DMU became efficient
+DMU,Efficiency,Tier / Rank,Super efficiency within tier
+A,1.125000,1.000000,1.125000
+B,2.000000,1.000000,2.000000
+C,2.000000,1.000000,2.000000
+D,0.857143,2.000000,Extreme efficient (super efficiency infeasible)
+E,Infeasible,1.000000,Extreme efficient (super efficiency infeasible)
+F,2.500000,1.000000,2.500000
+G,Infeasible,1.000000,Extreme efficient (super efficiency infeasible)
+H,0.500000,2.000000,Extreme efficient (super efficiency infeasible)
+K,Infeasible,1.000000,Extreme efficient (super efficiency infeasible)
+L,1.333333,1.000000,1.333333
+M,1.373016,1.000000,1.373016

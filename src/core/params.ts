@@ -75,8 +75,7 @@ export type MissingValues = (typeof MISSING_VALUES_OPTIONS)[number];
 /**
  * pyDEA's dea_utils.parse_missing_values: empty (parameter files written
  * before the parameter existed) means 'leave out'. With complete data both
- * values give the same run. webDEA does not handle missing values yet: a
- * DMU with no value for a category stops the run (docs/differences.md).
+ * values give the same run; missing-values.ts applies them.
  */
 export function parseMissingValues(value: string): MissingValues {
   const text = pyStrip(value).toLowerCase();

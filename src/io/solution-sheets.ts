@@ -20,6 +20,7 @@ import { isEfficientScore } from '../core/models.ts';
 import { formatFloat } from '../core/pyformat.ts';
 import { isOn, parameterList, PARAMETER_NAMES, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
+import { missingByDmu } from '../core/missing-values.ts';
 import type { InputData, Name } from './read-data.ts';
 
 export type OutputValue = string | number;
@@ -52,9 +53,13 @@ export const SUPER_EFFICIENCY_TARGETS_NOTE =
   'slacks refer to the frontier of the other DMUs. Non-zero slacks of ' +
   'such a DMU do not mean that it is weakly efficient.';
 
+/** pyDEA's write_data.MISSING_VALUE_TEXT: written for a missing value and for a target or weight that depends on one. */
+export const MISSING_VALUE_TEXT = 'missing';
+
 export interface SolutionFileInput {
   outcome: RunOutcome;
-  input: InputData;
+  /** The data given to the run; only the DMU names are used, with their type from the file. */
+  input: Pick<InputData, 'dmuNames'>;
   /** The parameters written on the Parameters sheet and used to lay out the sheets. */
   params: Parameters;
   /** When the run started (the Parameters sheet's "Run date and time"). */
@@ -94,6 +99,8 @@ interface Context {
   /** DMU index by the name the outcome uses. */
   index: Map<string, number>;
   values: number[][];
+  /** Whether a dummy value stands for the DMU's value of the category. */
+  isMissing: (dmu: number, category: string) => boolean;
   column: (category: string) => number;
   /** CATEGORICAL_CATEGORY, or null when it is empty (pyDEA tests strip()). */
   categorical: string | null;
@@ -227,9 +234,11 @@ function weights(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number,
     if (ctx.categorical !== null) sheet.write(row, 2, categoricalValue(ctx, d));
     if (optimal(dmu)) {
       const multiplier = (category: string) => (weighted ? ctx.values[d]![ctx.column(category)]! : 1);
+      // the weight of a dummy value has no meaning
+      const cell = (category: string, weight: number) => (ctx.isMissing(d, category) ? MISSING_VALUE_TEXT : multiplier(category) * weight);
       column = first;
-      for (const c of inputs) sheet.write(row, column++, multiplier(c) * dmu.inputDuals![c]!);
-      for (const c of outputs) sheet.write(row, column++, multiplier(c) * dmu.outputDuals![c]!);
+      for (const c of inputs) sheet.write(row, column++, cell(c, dmu.inputDuals![c]!));
+      for (const c of outputs) sheet.write(row, column++, cell(c, dmu.outputDuals![c]!));
       if (hasVrs) sheet.write(row, column, dmu.vrsDual!);
     } else sheet.write(row, 1, statusText(dmu));
     row++;
@@ -270,17 +279,23 @@ function targets(ctx: Context, sheet: Sheet, model: ModelOutcome, startRow: numb
         sheet.write(row, 1, category);
         const column = ctx.column(category);
         const original = ctx.values[d]![column]!;
-        sheet.write(row, 2, original);
-        // targets_and_slacks.calculate_target
-        let target = 0;
-        for (const [peer, value] of lambdas) target += value * ctx.values[peer]![column]!;
-        let radial = 0;
-        if (!sbm) radial = radialReduction(category, original, score, model.orientation, ctx.nonDiscretionary, inputSet, outputSet);
-        let nonRadial = target - original - radial;
-        if (Math.abs(nonRadial) < ZERO_TOLERANCE) nonRadial = 0;
-        sheet.write(row, 3, target);
-        sheet.write(row, 4, radial);
-        sheet.write(row, 5, nonRadial);
+        const missing = ctx.isMissing(d, category);
+        sheet.write(row, 2, missing ? MISSING_VALUE_TEXT : original);
+        if (missing || lambdas.some(([peer]) => ctx.isMissing(peer, category))) {
+          // the value of the DMU or of a peer is missing: the target is not known
+          for (const c of [3, 4, 5]) sheet.write(row, c, MISSING_VALUE_TEXT);
+        } else {
+          // targets_and_slacks.calculate_target
+          let target = 0;
+          for (const [peer, value] of lambdas) target += value * ctx.values[peer]![column]!;
+          let radial = 0;
+          if (!sbm) radial = radialReduction(category, original, score, model.orientation, ctx.nonDiscretionary, inputSet, outputSet);
+          let nonRadial = target - original - radial;
+          if (Math.abs(nonRadial) < ZERO_TOLERANCE) nonRadial = 0;
+          sheet.write(row, 3, target);
+          sheet.write(row, 4, radial);
+          sheet.write(row, 5, nonRadial);
+        }
         if (once) {
           if (ctx.categorical !== null) sheet.write(row, 6, categoricalValue(ctx, d));
           sheet.write(row + 1, 0, score);
@@ -338,7 +353,7 @@ function onionRank(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
   return row;
 }
 
-function parametersSheet(sheet: Sheet, input: SolutionFileInput): void {
+function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[]): void {
   sheet.name = 'Parameters';
   sheet.write(0, 0, 'Run date and time:');
   sheet.write(0, 1, formatRunDate(input.runDate));
@@ -350,6 +365,28 @@ function parametersSheet(sheet: Sheet, input: SolutionFileInput): void {
     sheet.write(3 + i, 0, name);
     sheet.write(3 + i, 1, input.params[name]);
   });
+  let row = 3 + PARAMETER_NAMES.length;
+  const list = (title: string, dmus: [Name, string[]][]) => {
+    if (!dmus.length) return;
+    row++;
+    sheet.write(row, 0, title);
+    sheet.write(row, 1, 'No value for');
+    row++;
+    for (const [name, categories] of dmus) {
+      sheet.write(row, 0, name);
+      sheet.write(row, 1, categories.join(', '));
+      row++;
+    }
+  };
+  const { outcome } = input;
+  list(
+    'Missing values replaced by dummy values',
+    missingByDmu(outcome.data).map(({ dmu, categories }) => [names[dmu]!, categories.sort()]),
+  );
+  list(
+    'DMUs left out because of missing values',
+    outcome.leftOut.map((dmu) => [input.input.dmuNames[dmu.index]!, dmu.categories]),
+  );
 }
 
 type SheetFunction = (ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string) => number;
@@ -360,12 +397,15 @@ type SheetFunction = (ctx: Context, sheet: Sheet, model: ModelOutcome, start: nu
  */
 export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
   const { outcome, params } = input;
-  const { data, dmuNames } = input.input;
+  const { data } = outcome;
+  const names = outcome.keptDmus.map((d) => input.input.dmuNames[d]!);
+  const missing = new Set((data.missing ?? []).map(([d, category]) => `${d},${category}`));
   const categoryColumns = new Map(data.categories.map((c, i) => [c, i]));
   const ctx: Context = {
-    names: dmuNames,
+    names,
     index: new Map(data.dmus.map((name, i) => [name, i])),
     values: data.values,
+    isMissing: (d, category) => missing.size > 0 && missing.has(`${d},${category}`),
     column: (category) => {
       const column = categoryColumns.get(category);
       if (column === undefined) throw new Error(`Unknown category: ${category}`);
@@ -390,6 +430,6 @@ export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
     });
   }
   const parameters = new Sheet();
-  parametersSheet(parameters, input);
+  parametersSheet(parameters, input, names);
   return [...sheets, parameters];
 }

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
+import { DeaError, makeParameters, prepareData, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { decodeText, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
@@ -28,7 +28,10 @@ async function readCase(name: string) {
 describe.each(referenceCases().filter((c) => !c.startsWith('error_')))('%s', (name) => {
   test('reads the data pyDEA read, with the same types of names', async () => {
     const reference = loadReference(name);
-    const { data, dmuNames } = tableToData(await readCase(name));
+    const input = tableToData(await readCase(name));
+    // missing values are left out or replaced by the run (reference-models.test.ts compares that data)
+    const { data, keptDmus } = prepareData(input.data, reference.parameters);
+    const dmuNames = keptDmus.map((d) => input.dmuNames[d]);
     const want = reference.data!;
     expect(dmuNames).toEqual(want.dmus);
     expect(data.dmus).toEqual(want.dmus.map(String));
@@ -62,12 +65,20 @@ describe('reading errors', () => {
     expect(() => tableToData(table)).toThrow(new DeaError('DMU <B> (row 3) has <abc> for category <I1>, which is not a number'));
   });
 
-  test('an empty cell stops webDEA; pyDEA leaves the DMU out (missing values, a later phase)', async () => {
-    const reference = loadReference('error_empty_cell');
-    expect(reference.errors).toEqual([]);
-    expect(reference.leftOutDmus).toEqual([['B', ['I1']]]);
-    const table = await readCase('error_empty_cell');
-    expect(() => tableToData(table)).toThrow(new DeaError('DMU <B> (row 3) has no value for category <I1>. Every value must be a number'));
+  test('an empty cell is a missing value, which nan is not', async () => {
+    const { data } = tableToData(await readCase('env_missing_one_gap'));
+    expect(data.values.map((row) => row[0])).toEqual([2, null, 3]);
+    expect(tableToData(readCsvData(',a,b\nA,,2\nB," ",3\nC,nan,4\n')).data.values).toEqual([[null, 2], [null, 3], [Number.NaN, 4]]);
+  });
+
+  test('an xlsx cell with only spaces is empty and does not move the later values', async () => {
+    // pyDEA b3d7870 drops the cell and reads B as I1 = 7, I2 = 4, O1 = 9 (fork issue 15)
+    const bytes = await writeXlsxFile([
+      ['', 'I1', 'I2', 'O1', 'X'],
+      ['A', 2, 3, 4, 5],
+      ['B', '  ', 7, 4, 9],
+    ]).toArrayBuffer();
+    expect(tableToData(await readXlsxData(bytes)).data.values).toEqual([[2, 3, 4, 5], [null, 7, 4, 9]]);
   });
 
   test('the text nan is read as a number, and the run stops with pyDEA\'s message', async () => {
@@ -175,13 +186,12 @@ describe('reading errors', () => {
     expect(sheets.map((s) => s.name)).not.toContain('WeightedData');
   });
 
-  test('a row with too few values is left for the run to reject', async () => {
-    // pyDEA b3d7870 leaves B out because of a missing value (missing values, a later phase)
+  test('the values a short row does not have are missing', async () => {
     const { data } = tableToData(readCsvData(',a,b\nA,1,2\nB,1\n'));
     expect(data.values).toEqual([[1, 2], [1]]);
-    expect(() => runDea(highs, data, makeParameters({ INPUT_CATEGORIES: 'a', OUTPUT_CATEGORIES: 'b', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' }))).toThrow(
-      new DeaError('Some of the input data is not correct: DMU <B> has 1 values, but there are 2 categories'),
-    );
+    const outcome = runDea(highs, data, makeParameters({ INPUT_CATEGORIES: 'a', OUTPUT_CATEGORIES: 'b', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' }));
+    expect(outcome.warnings).toEqual(['1 DMU(s) left out because of missing values: B (no value for b)']);
+    expect(outcome.models[0]!.dmus.map((d) => d.name)).toEqual(['A']);
   });
 });
 

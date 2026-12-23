@@ -11,7 +11,7 @@
  */
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
-import type { DeaData } from '../core/data.ts';
+import type { SourceData } from '../core/data.ts';
 import { unzipSync } from 'fflate';
 import { decodeText, readPythonCsv } from './text.ts';
 
@@ -142,6 +142,9 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
         if (reader.isPresent(cell)) {
           if (!reader.isText(cell)) values.push(cell as RawValue);
           else if (reader.isValidText(cell)) values.push(reader.toValue(pyStrip(cell as string)));
+          // a cell with only spaces is empty. pyDEA drops it, which moves the
+          // row's later values one column left (fork issue 15, docs/differences.md)
+          else values.push('');
         } else values.push('');
       }
     });
@@ -363,7 +366,8 @@ function cellKey(cell: Cell): string {
 
 /** The data of a run, with the DMU names as the file has them (for the output files). */
 export interface InputData {
-  data: DeaData;
+  /** The values as in the file; null for an empty cell. */
+  data: SourceData;
   /** DMU names in file order, with their type from the file. */
   dmuNames: Name[];
 }
@@ -374,9 +378,9 @@ function describeValue(value: RawValue): string {
 }
 
 /**
- * pyDEA's convert_to_dictionary: every value becomes a number. pyDEA's
- * command line stops with Python's "could not convert string to float" on an
- * empty or text cell; webDEA names the cell instead (docs/differences.md).
+ * pyDEA's convert_to_dictionary: every value becomes a number, or null for
+ * an empty cell (a missing value, which the run handles as MISSING_VALUES
+ * says). Text that is not a number stops the run; the message names the cell.
  * TRUE and FALSE cells are 1 and 0, as Python's float() makes them. Text
  * Python reads as a number (such as "nan" or "1e3") is that number.
  *
@@ -388,14 +392,10 @@ export function tableToData(table: DataTable): InputData {
   const categories = table.categories.map(nameText);
   table.rows.forEach((row) => {
     row.values.forEach((value, i) => {
-      if (typeof value === 'number' || typeof value === 'boolean') return;
+      if (typeof value === 'number' || typeof value === 'boolean' || value === '') return;
       const category = i < categories.length ? `category <${categories[i]}>` : `column ${i + 1} after the DMU name`;
       const where = `DMU <${nameText(row.dmu)}> (row ${row.line}${table.sheet ? ` of sheet <${table.sheet}>` : ''})`;
-      throw new DeaError(
-        value === ''
-          ? `${where} has no value for ${category}. Every value must be a number`
-          : `${where} has ${describeValue(value)} for ${category}, which is not a number`,
-      );
+      throw new DeaError(`${where} has ${describeValue(value)} for ${category}, which is not a number`);
     });
   });
   const seen = new Set<string>();
@@ -412,7 +412,7 @@ export function tableToData(table: DataTable): InputData {
     data: {
       dmus: table.rows.map((row) => nameText(row.dmu)),
       categories,
-      values: table.rows.map((row) => row.values.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)))),
+      values: table.rows.map((row) => row.values.map((v) => (v === '' ? null : typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)))),
     },
     dmuNames: table.rows.map((row) => row.dmu),
   };

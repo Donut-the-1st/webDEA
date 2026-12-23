@@ -258,6 +258,13 @@ def main(pydea_dir, case_file, out_dir):
             reference['leftOutDmus'] = [
                 [plain(dmu), [plain(c) for c in missing]]
                 for dmu, missing in data.left_out_dmus]
+            if data.missing_values:
+                # MISSING_VALUES = dummy values: the values pyDEA coded, in
+                # the order of the data; 'data' holds the dummy values
+                reference['missingValues'] = [
+                    [plain(data.DMU_code_to_user_name[c]), plain(cat)]
+                    for c in codes for cat in categories
+                    if data.is_missing(c, category_text(cat))]
             # pyDEA keeps categories in sets; this is the hash order
             # PYTHONHASHSEED gave
             reference['pyDEACategoryOrder'] = {

@@ -9,10 +9,12 @@ import { LpBuildError } from '../solver/lp.ts';
 import type { LpStatus } from '../solver/lp.ts';
 import type { Highs } from '../solver/highs.ts';
 import { checkUniqueDmuNames } from './data.ts';
-import type { DeaData, DmuResult } from './data.ts';
+import type { DeaData, DmuResult, SourceData } from './data.ts';
+import { prepareData } from './missing-values.ts';
+import type { PreparedData } from './missing-values.ts';
 import { createContext, isEfficient, runModel } from './models.ts';
 import type { DeaContext, DmuStatus, ModelOrientation, ModelRun, ModelSolution, ModelSpec, RunControl } from './models.ts';
-import { DeaError, isOn, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
+import { DeaError, isOn, parameterList, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
 import type { Parameters, ReturnsToScale } from './params.ts';
 import { createBounds } from './restrictions.ts';
 import { formatFloat } from './pyformat.ts';
@@ -48,11 +50,11 @@ export interface ModelOutcome {
   rtsLabel?: ReturnsToScale;
   /** The model's options, as runDea derived them from the parameters. */
   spec: ModelSpec;
-  /** One entry per DMU, in file order. */
+  /** One entry per DMU of the run (RunOutcome.data), in file order. */
   dmus: DmuOutcome[];
 }
 
-export interface RunOutcome {
+export interface RunOutcome extends PreparedData {
   models: ModelOutcome[];
   /** Errors pyDEA reports after writing the results (peel the onion stopped early). */
   errors: string[];
@@ -465,7 +467,7 @@ function outcome(ctx: DeaContext, plan: ModelPlan, solution: ModelSolution, phas
  * Throws DeaError with pyDEA's message (or a clearer one, see
  * docs/differences.md) when the parameters or data are not valid.
  */
-export function runDea(highs: Highs, data: DeaData, params: Parameters, options: RunOptions = {}): RunOutcome {
+export function runDea(highs: Highs, data: SourceData, params: Parameters, options: RunOptions = {}): RunOutcome {
   try {
     return runAll(highs, data, params, options);
   } catch (error) {
@@ -479,9 +481,11 @@ export function runDea(highs: Highs, data: DeaData, params: Parameters, options:
   }
 }
 
-function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOptions): RunOutcome {
-  parseMissingValues(params.MISSING_VALUES);
-  checkUniqueDmuNames(data, 'Some DMUs have the same name');
+function runAll(highs: Highs, source: SourceData, params: Parameters, options: RunOptions): RunOutcome {
+  const prepared = prepareData(source, params);
+  const { data } = prepared;
+  // of all the DMUs: pyDEA checks the names before it leaves DMUs out
+  checkUniqueDmuNames(source, 'Some DMUs have the same name');
   validateData(data);
   const { inputs, outputs } = inputAndOutputCategories(params, data, options);
   const plans = buildModels(params, data, inputs, outputs);
@@ -574,5 +578,5 @@ function runAll(highs: Highs, data: DeaData, params: Parameters, options: RunOpt
   }
   // pyDEA shows them as one message, one line each
   const errors = peelErrors.length ? [peelErrors.join('\n')] : [];
-  return { models, errors };
+  return { ...prepared, models, errors };
 }

@@ -1,0 +1,292 @@
+/**
+ * The missing values option checked on its own: the data step, and the
+ * scores with dummy values against the definition of Kuosmanen's model
+ * ("Data envelopment analysis with missing data", JORS 60, 2009). These are
+ * pyDEA's own checks (tests/test_missing_values.py); the reference cases
+ * *_missing_* compare whole runs with pyDEA's.
+ */
+import { beforeAll, describe, expect, test } from 'vitest';
+import { codeMissingValues, DeaError, leaveOutMissingValues, makeParameters, prepareData, runDea } from '../src/core/index.ts';
+import type { RunOutcome, SourceData } from '../src/core/index.ts';
+import { createHighs, ReusableLp } from '../src/solver/index.ts';
+import type { Highs, RowInput } from '../src/solver/index.ts';
+import { loadReference, referenceCases } from './reference.ts';
+
+let highs: Highs;
+beforeAll(async () => {
+  highs = await createHighs();
+});
+
+type Row = Record<string, number | null>;
+type Rows = Record<string, Row>;
+
+function source(rows: Rows, categories = Object.keys(Object.values(rows)[0]!)): SourceData {
+  return { dmus: Object.keys(rows), categories, values: Object.values(rows).map((row) => categories.map((c) => row[c] ?? null)) };
+}
+
+function run(rows: Rows, inputs: string[], outputs: string[], options: Record<string, string>): RunOutcome {
+  return runDea(
+    highs,
+    source(rows, [...inputs, ...outputs]),
+    makeParameters({
+      INPUT_CATEGORIES: inputs.join(';'),
+      OUTPUT_CATEGORIES: outputs.join(';'),
+      MULTIPLIER_MODEL_TOLERANCE: '0',
+      MISSING_VALUES: 'dummy values',
+      ...options,
+    }),
+  );
+}
+
+const sets = (inputs: string[], outputs: string[], excluded: string[] = [], nonDiscretionary: string[] = []) => ({
+  inputs: new Set(inputs),
+  outputs: new Set(outputs),
+  excluded: new Set(excluded),
+  nonDiscretionary: new Set(nonDiscretionary),
+});
+
+describe('the data step', () => {
+  test('leave out: DMUs with a gap in a used category, and unused categories with a gap', () => {
+    const data: SourceData = {
+      dmus: ['A', 'B', 'C', 'D'],
+      categories: ['I1', 'X', 'O1', 'Y'],
+      values: [[1, null, 2, 3], [null, 1, null, 3], [2, 1, 3, 4], [3, 1]],
+    };
+    // D's row is short: it has no value for O1 and Y
+    expect(leaveOutMissingValues(data, new Set(['I1', 'O1']))).toEqual({
+      data: { dmus: ['A', 'C'], categories: ['I1', 'O1'], values: [[1, 2], [2, 3]] },
+      keptDmus: [0, 2],
+      leftOut: [
+        { name: 'B', index: 1, categories: ['I1', 'O1'] },
+        { name: 'D', index: 3, categories: ['O1'] },
+      ],
+    });
+  });
+
+  test('dummy values: the largest value of an input, 0 for an output', () => {
+    const data: SourceData = {
+      dmus: ['A', 'B', 'C', 'D', 'E'],
+      categories: ['I1', 'I2', 'O1', 'X', 'O2'],
+      values: [[2, 1, 3, 1, 1], [null, 2, 4, null, 2], [8, 1, null, 2, 5], [null, 3, null, 1, 3], [9, 1, null, 1, null]],
+    };
+    // X is not used and has a gap; E has no output at all, so its 9 does not count
+    expect(codeMissingValues(data, sets(['I1', 'I2'], ['O1', 'O2']))).toEqual({
+      data: {
+        dmus: ['A', 'B', 'C', 'D'],
+        categories: ['I1', 'I2', 'O1', 'O2'],
+        values: [[2, 1, 3, 1], [8, 2, 4, 2], [8, 1, 0, 5], [8, 3, 0, 3]],
+        missing: [[1, 'I1'], [2, 'O1'], [3, 'I1'], [3, 'O1']],
+      },
+      keptDmus: [0, 1, 2, 3],
+      leftOut: [{ name: 'E', index: 4, categories: ['O1', 'O2'] }],
+    });
+  });
+
+  test('the dummy value of an input whose values are all 0 is 1', () => {
+    const data = source({ A: { I1: 0, I2: 1, O1: 1 }, B: { I1: null, I2: 1, O1: 1 } });
+    expect(codeMissingValues(data, sets(['I1', 'I2'], ['O1'])).data.values).toEqual([[0, 1, 1], [1, 1, 1]]);
+  });
+
+  test('gaps that dummy values cannot stand for', () => {
+    expect(() => codeMissingValues(source({ A: { I1: 1, C: 1, O1: 2 }, B: { I1: 2, C: null, O1: 3 } }), sets(['I1'], ['O1'], ['C']))).toThrow(
+      new DeaError('DMU <B> has no value for category <C>. Dummy values for missing data cannot be used for this category'),
+    );
+    expect(() => codeMissingValues(source({ A: { I1: 1, I2: null, O1: 2 }, B: { I1: 2, I2: null, O1: 3 } }), sets(['I1', 'I2'], ['O1']))).toThrow(
+      new DeaError('Category <I2> has no values'),
+    );
+  });
+
+  test('a DMU with no value for a discretionary category of a side is left out', () => {
+    const data = source({ A: { I1: 2, I2: 1, O1: 3 }, B: { I1: null, I2: 2, O1: 4 }, C: { I1: 3, I2: 1, O1: 5 } });
+    const base = { INPUT_CATEGORIES: 'I1;I2', OUTPUT_CATEGORIES: 'O1', MISSING_VALUES: 'dummy values' };
+    const prepared = prepareData(data, makeParameters({ ...base, NON_DISCRETIONARY_CATEGORIES: 'I2' }));
+    expect(prepared.keptDmus).toEqual([0, 2]);
+    expect(prepared.warnings).toEqual([
+      '1 DMU(s) left out because of no value for any discretionary input or for any discretionary output: B (no value for I1)',
+    ]);
+    // with I2 discretionary, B can be evaluated by it
+    expect(prepareData(data, makeParameters(base)).warnings).toEqual([
+      '1 missing value(s) replaced by dummy values, which the models leave out (Kuosmanen 2009): B (no value for I1)',
+    ]);
+  });
+
+  test('every DMU left out stops the run', () => {
+    const data = source({ A: { I1: 1, O1: null }, B: { I1: 2, O1: null } });
+    for (const MISSING_VALUES of ['', 'dummy values']) {
+      expect(() => prepareData(data, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', MISSING_VALUES }))).toThrow(
+        new DeaError('Every DMU has a missing value for a category the model uses: A (no value for O1); B (no value for O1)'),
+      );
+    }
+  });
+
+  test('complete data is used as it is, whatever the option', () => {
+    const data = source({ A: { I1: 1, O1: 2 }, B: { I1: 2, O1: 3 } });
+    for (const MISSING_VALUES of ['', 'leave out', 'dummy values']) {
+      const prepared = prepareData(data, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', MISSING_VALUES }));
+      expect(prepared).toEqual({ data, keptDmus: [0, 1], leftOut: [], warnings: [] });
+    }
+  });
+});
+
+const COMPLETE: Rows = {
+  A: { I1: 2, I2: 5, O1: 3, O2: 1 },
+  B: { I1: 4, I2: 2, O1: 4, O2: 2 },
+  C: { I1: 3, I2: 2, O1: 5, O2: 2 },
+  D: { I1: 4, I2: 3, O1: 2, O2: 3 },
+  E: { I1: 5, I2: 6, O1: 6, O2: 4 },
+  F: { I1: 1, I2: 7, O1: 2, O2: 2 },
+};
+const INPUTS = ['I1', 'I2'];
+const OUTPUTS = ['O1', 'O2'];
+
+describe('Theorem 1 of Kuosmanen (2009): the only DMU with gaps gets its score without those categories', () => {
+  const restrictions = ['PRICE_RATIO_RESTRICTIONS', 'ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS'];
+  const options: Record<string, string>[] = [
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'output' },
+    { DEA_FORM: 'multi', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'output' },
+    { DEA_FORM: 'multi', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'NIRS', ORIENTATION: 'input' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', MAXIMIZE_SLACKS: 'yes' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input', USE_SUPER_EFFICIENCY: 'yes' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'non', MODEL_TYPE: 'SBM' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input', MODEL_TYPE: 'SBM' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', PRICE_RATIO_RESTRICTIONS: 'I1/I2 >= 0.5; O2/O1 <= 2' },
+    { DEA_FORM: 'multi', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', ABS_WEIGHT_RESTRICTIONS: 'I1 >= 0.01; O1 <= 1' },
+    { DEA_FORM: 'env', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'output', VIRTUAL_WEIGHT_RESTRICTIONS: 'I1 >= 0.1; O2 >= 0.1' },
+  ];
+  describe.each(options)('$DEA_FORM $RETURN_TO_SCALE $ORIENTATION $MODEL_TYPE', (option) => {
+    test.each([[['I1']], [['O2']], [['I1', 'O1']], [['I2', 'O2']]])('without %j', (gaps) => {
+      const rows = structuredClone(COMPLETE);
+      for (const c of gaps) rows.E![c] = null;
+      const scoreOfE = (outcome: RunOutcome) => {
+        const e = outcome.models[0]!.dmus.find((d) => d.name === 'E')!;
+        return e.status === 'optimal' ? e.efficiency! : e.status;
+      };
+      const got = scoreOfE(run(rows, INPUTS, OUTPUTS, option));
+      const reduced = { ...option };
+      for (const name of restrictions) {
+        if (reduced[name]) reduced[name] = reduced[name].split(';').map((r) => r.trim()).filter((r) => !gaps.some((c) => r.includes(c))).join(';');
+      }
+      const without = (categories: string[]) => categories.filter((c) => !gaps.includes(c));
+      const want = scoreOfE(run(COMPLETE, without(INPUTS), without(OUTPUTS), reduced));
+      if (typeof want === 'string') expect(typeof got).toBe('string');
+      else expect(Math.abs((got as number) - want)).toBeLessThanOrEqual(1e-9);
+    });
+  });
+});
+
+/**
+ * An independent multiplier LP of Kuosmanen's model in the limit of a very
+ * large dummy input, written from the definition: a DMU with no value for an
+ * input that the DMU has gives no constraint; the weight of an input the DMU
+ * has no value for counts 1 for every DMU with no value for it and 0 for the
+ * others; a missing output is 0. I1/I2 >= ratio is left out if the DMU has
+ * no value for either. Returns null if the LP has no optimal solution.
+ */
+function limitScore(rows: Rows, dmu: string, rts: 'CRS' | 'VRS', orientation: 'input' | 'output', ratio?: number): number | null {
+  const own = rows[dmu]!;
+  const x = (other: Row, c: string): number => (own[c] === null ? (other[c] === null ? 1 : 0) : other[c]!);
+  // columns: v (inputs), u (outputs), w
+  const inputPart = (other: Row, sign: number) => INPUTS.map((c) => sign * x(other, c));
+  const outputPart = (other: Row, sign: number) => OUTPUTS.map((c) => sign * (other[c] ?? 0));
+  const free = rts === 'VRS' ? 1 : 0;
+  const cols = [0, 1, 2, 3, 4];
+  const input = orientation === 'input';
+  const zeros = [0, 0];
+  const lpRows: RowInput[] = [
+    { lower: 1, upper: 1, cols, values: input ? [...inputPart(own, 1), ...zeros, 0] : [...zeros, ...outputPart(own, 1), 0] },
+  ];
+  for (const other of Object.values(rows)) {
+    if (INPUTS.some((c) => own[c] !== null && other[c] === null)) continue;
+    // input: u y - v x + w <= 0; output: v x - u y + w >= 0
+    lpRows.push(
+      input
+        ? { lower: -Infinity, upper: 0, cols, values: [...inputPart(other, -1), ...outputPart(other, 1), free] }
+        : { lower: 0, upper: Infinity, cols, values: [...inputPart(other, 1), ...outputPart(other, -1), free] },
+    );
+  }
+  if (ratio !== undefined && INPUTS.every((c) => own[c] !== null)) lpRows.push({ lower: 0, upper: Infinity, cols, values: [1, -ratio, 0, 0, 0] });
+  using lp = new ReusableLp(highs, {
+    sense: input ? 'maximize' : 'minimize',
+    cost: input ? [...zeros, ...outputPart(own, 1), free] : [...inputPart(own, 1), ...zeros, free],
+    colLower: [0, 0, 0, 0, -Infinity],
+    colUpper: [Infinity, Infinity, Infinity, Infinity, Infinity],
+    rows: lpRows,
+  });
+  const solution = lp.solve();
+  if (solution.status !== 'optimal') return null;
+  return input ? solution.objective : 1 / solution.objective;
+}
+
+/** Two inputs and two outputs, I1 over `spread` orders of magnitude, and gaps that leave each DMU an input and an output. */
+function randomRows(seed: number, count: number, spread: number, gapShare: number): Rows {
+  let state = seed;
+  const random = () => {
+    // mulberry32
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  const uniform = (low: number, high: number) => low + (high - low) * random();
+  const rows: Rows = {};
+  for (let k = 0; k < count; k++) {
+    const i1 = 10 ** uniform(1, 1 + spread);
+    const i2 = uniform(10, 1000);
+    const row: Row = { I1: i1, I2: i2, O1: i1 ** 0.5 * i2 ** 0.3 * uniform(0.4, 1), O2: i1 ** 0.3 * i2 ** 0.4 * uniform(0.4, 1) };
+    for (const pair of [INPUTS, OUTPUTS]) {
+      const gap = pair.filter(() => random() < gapShare);
+      if (gap.length) row[gap[0]!] = null;
+    }
+    rows[`D${String(k).padStart(2, '0')}`] = row;
+  }
+  return rows;
+}
+
+describe('scores agree with an independent LP of the limit model', () => {
+  // with seed 7, I1 spans five orders of magnitude, where no finite dummy
+  // value is both large enough and safe for the solver
+  const cases = [[3, 2], [7, 5]].flatMap(([seed, spread]) =>
+    (['CRS', 'VRS'] as const).flatMap((rts) =>
+      (['input', 'output'] as const).flatMap((orientation) => ['env', 'multi'].map((form) => ({ seed: seed!, spread: spread!, rts, orientation, form }))),
+    ),
+  );
+  test.each(cases)('$form $rts $orientation, seed $seed', ({ seed, spread, rts, orientation, form }) => {
+    const rows = randomRows(seed, 30, spread, 0.15);
+    expect(Object.values(rows).flatMap((row) => Object.values(row)).filter((v) => v === null).length).toBeGreaterThanOrEqual(5);
+    const outcome = run(rows, INPUTS, OUTPUTS, { DEA_FORM: form, RETURN_TO_SCALE: rts, ORIENTATION: orientation, PRICE_RATIO_RESTRICTIONS: 'I1/I2 >= 0.5' });
+    for (const d of outcome.models[0]!.dmus) {
+      const want = limitScore(rows, d.name, rts, orientation, 0.5);
+      if (want === null) expect(d.efficiency, d.name).toBeUndefined();
+      else expect(Math.abs(d.efficiency! - want), `${d.name}: ${d.efficiency} vs ${want}`).toBeLessThanOrEqual(1e-7);
+    }
+  });
+});
+
+test.each(['env', 'multi'])('a DMU without an input is no peer of the DMUs that have it (%s form)', (form) => {
+  // G's outputs would make it the only peer; H has no value for I2 either
+  const rows: Rows = { ...COMPLETE, G: { I1: 1, I2: null, O1: 50, O2: 50 }, H: { I1: 2, I2: null, O1: 3, O2: 3 } };
+  const { dmus } = run(rows, INPUTS, OUTPUTS, { DEA_FORM: form, RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' }).models[0]!;
+  for (const d of dmus.filter((e) => e.name in COMPLETE)) expect(Object.keys(d.lambdas!), d.name).not.toContain('G');
+  const h = dmus.find((d) => d.name === 'H')!;
+  expect(Object.keys(h.lambdas!)).toContain('G');
+  expect(h.efficiency).toBeCloseTo(limitScore(rows, 'H', 'CRS', 'input')!, 12);
+});
+
+test.each(['env', 'multi'])('super efficiency with a virtual restriction on an input only one DMU has (%s form)', (form) => {
+  const rows: Rows = { A: { I1: 2, I2: 5, O1: 3 }, B: { I1: 4, I2: null, O1: 4 }, C: { I1: 3, I2: null, O1: 5 } };
+  const outcome = run(rows, INPUTS, ['O1'], {
+    DEA_FORM: form, RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input', USE_SUPER_EFFICIENCY: 'yes', VIRTUAL_WEIGHT_RESTRICTIONS: 'I2 >= 0.2',
+  });
+  expect(outcome.models[0]!.dmus.map((d) => d.name)).toEqual(['A', 'B', 'C']);
+  expect(outcome.models[0]!.dmus.every((d) => d.status !== 'notSolved')).toBe(true);
+});
+
+test('the reference set has cases for both options, every form and the errors', () => {
+  const cases = referenceCases().filter((c) => c.includes('_missing_'));
+  for (const prefix of ['env_missing_leave_out', 'multi_missing_leave_out', 'sbm_missing_leave_out', 'env_missing_dummy', 'multi_missing_dummy', 'sbm_missing_dummy', 'error_missing']) {
+    expect(cases.some((c) => c.startsWith(prefix)), prefix).toBe(true);
+  }
+  expect(loadReference('env_missing_dummy_rts').missingValues!.length).toBeGreaterThan(0);
+});

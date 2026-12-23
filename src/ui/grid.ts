@@ -6,8 +6,10 @@
  *
  * pyDEA's rules: a data cell is valid if Python's float() reads it and it is
  * not negative; 0 is valid but highlighted. A column can be an input or
- * output only if its header is a valid category name and every DMU has a
- * valid value in it. Columns that can't are left out of the run.
+ * output only if its header is a valid category name, it has at least one
+ * valid value and no invalid one. Empty cells are missing values, which the
+ * run handles as MISSING_VALUES says. Columns that can't are left out of the
+ * run.
  */
 import { categoryNameProblem, pyFloat, pyStrip } from '../core/params.ts';
 import { DeaError } from '../core/params.ts';
@@ -104,11 +106,8 @@ export function columnProblem(grid: Grid, column: number): string | null {
     if (kind === 'empty') empty++;
     else if (kind === 'invalid') invalid++;
   }
-  if (!empty && !invalid) return null;
-  const parts = [];
-  if (empty) parts.push(`${empty} empty ${empty === 1 ? 'cell' : 'cells'}`);
-  if (invalid) parts.push(`${invalid} ${invalid === 1 ? 'value that is' : 'values that are'} negative or not a number`);
-  return `The column has ${parts.join(' and ')}`;
+  if (invalid) return `The column has ${invalid} ${invalid === 1 ? 'value that is' : 'values that are'} negative or not a number`;
+  return empty === rows.length ? 'The column has no data' : null;
 }
 
 /** The categories a run can use, in column order (pyDEA's construct_categories). */
@@ -140,18 +139,19 @@ export function gridFromDeaData(data: DeaData): Grid {
 }
 
 /**
- * The data a run uses: the usable columns of the data rows, and the DMU
- * names as the file had them.
+ * The data a run is given: the usable columns of the data rows, null for an
+ * empty cell, and the DMU names as the file had them.
  */
 export function gridToInput(grid: Grid): InputData {
   const names = headerNames(grid);
   const columns = names.flatMap((_, c) => (columnProblem(grid, c) === null ? [c] : []));
   const rows = dataRowIndices(grid).map((r) => grid.rows[r]!);
+  const value = (text: string) => (cellKind(text) === 'empty' ? null : pyFloat(text));
   return {
     data: {
       dmus: rows.map((row) => row.name.trim()),
       categories: columns.map((c) => names[c]!),
-      values: rows.map((row) => columns.map((c) => pyFloat(row.values[c] ?? ''))),
+      values: rows.map((row) => columns.map((c) => value(row.values[c] ?? ''))),
     },
     dmuNames: rows.map((row) => (row.original !== undefined && nameText(row.original) === row.name.trim() ? row.original : row.name.trim())),
   };

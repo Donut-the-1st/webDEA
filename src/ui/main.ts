@@ -546,6 +546,7 @@ function renderOptions(): void {
     box.disabled = name === 'MAXIMIZE_SLACKS' ? off.twoPhase : name === 'USE_SUPER_EFFICIENCY' ? off.superEfficiency : false;
   }
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="measure"]')) radio.checked = radio.value === (pyStrip(p.MODEL_TYPE) || 'radial');
+  for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="missing"]')) radio.checked = radio.value === p.MISSING_VALUES;
   const tolerance = $<HTMLInputElement>('tolerance');
   if (tolerance.value !== p.MULTIPLIER_MODEL_TOLERANCE) tolerance.value = p.MULTIPLIER_MODEL_TOLERANCE;
   $('categorical').textContent = p.CATEGORICAL_CATEGORY || 'none';
@@ -569,6 +570,9 @@ options.addEventListener('change', (event) => {
       break;
     case 'measure':
       p = setMeasure(p, input.value as 'radial' | 'SBM');
+      break;
+    case 'missing':
+      p = { ...p, MISSING_VALUES: input.value };
       break;
     default:
       return;
@@ -760,6 +764,7 @@ async function run(): Promise<void> {
     renderSolutionTab();
     mainTabs.select($('tab-solution'));
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+    for (const warning of result.warnings) showMessage('warning', warning);
     for (const error of result.errors) showMessage('error', error);
   } catch (error) {
     progress.value = 0;

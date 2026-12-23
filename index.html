@@ -60,7 +60,8 @@
 
           <p class="legend" id="table-legend">
             <span class="swatch zero" aria-hidden="true">0</span> zero value
-            <span class="swatch invalid" aria-hidden="true">!</span> negative, empty or not a number: the column can't be an input or output.
+            <span class="swatch invalid" aria-hidden="true">!</span> negative or not a number: the column can't be an input or output.
+            An empty cell is a missing value: choose under <strong>Options</strong> what a run does with it.
           </p>
           <p class="hint" id="table-hint">
             Each row is a decision-making unit (DMU) and each column a category. To use a column in the model,
@@ -154,6 +155,15 @@
               <label><input type="radio" name="measure" value="radial" /> Radial</label>
               <label><input type="radio" name="measure" value="SBM" /> SBM</label>
             </fieldset>
+            <fieldset class="inline" aria-describedby="missing-note">
+              <legend>Missing values</legend>
+              <label><input type="radio" name="missing" value="leave out" /> Leave DMU out</label>
+              <label><input type="radio" name="missing" value="dummy values" /> Dummy values</label>
+            </fieldset>
+            <p class="muted small" id="missing-note">
+              Leave DMU out: a DMU with an empty cell in a category the model uses is not evaluated.
+              Dummy values: the DMU stays and is scored without the missing value (Kuosmanen 2009).
+            </p>
             <div class="field">
               <label for="tolerance">Multiplier model tolerance</label>
               <input type="text" id="tolerance" size="8" inputmode="decimal" autocomplete="off" />

@@ -20,6 +20,8 @@ export type RequestType = keyof Requests;
 
 export interface RunResult {
   sheets: OutputSheet[];
+  /** pyDEA's warnings about missing values: the DMUs left out and the dummy values used. */
+  warnings: string[];
   /** Errors pyDEA reports after the results (peel the onion stopped early). */
   errors: string[];
   milliseconds: number;

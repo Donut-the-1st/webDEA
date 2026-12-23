@@ -41,7 +41,7 @@ const handlers: Handlers = {
     });
     const milliseconds = performance.now() - start;
     const sheets = solutionSheets({ outcome, input, params, runDate, seconds: milliseconds / 1000 });
-    return { sheets, errors: outcome.errors, milliseconds, models: outcome.models.length };
+    return { sheets, warnings: outcome.warnings, errors: outcome.errors, milliseconds, models: outcome.models.length };
   },
   solutionFile: ({ sheets, params, format, csvStyle }) => solutionFile(sheets, params, format, csvStyle),
   dataFile: ({ fileName, table, sheet, existing }) => dataFileBytes(fileName, table, sheet, existing),

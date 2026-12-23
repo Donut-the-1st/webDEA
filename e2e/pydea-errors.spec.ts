@@ -9,12 +9,10 @@
  *   the GUI's warning (options_frame_gui.py: set_one_radio_btn,
  *   set_rts_check_btns, set_categorical_box), and the run then solves;
  * - categories that are not valid columns of the data (unknown, or a column
- *   with an empty, text or negative cell) are left out (params_frame_gui.py:
+ *   with a text or negative cell, or with no values) are left out (params_frame_gui.py:
  *   add_categories), and weight restrictions that don't parse or name such a
  *   category are left out of the weights editor (weight_frame_gui.py:
- *   _add_given_weights), without a message. (pyDEA b3d7870's GUI lets a
- *   column with empty cells be chosen and leaves those DMUs out; webDEA
- *   follows when missing values are ported, a later phase.)
+ *   _add_given_weights), without a message.
  * Every other case stops the run with the CLI's message (or webDEA's clearer
  * one, docs/differences.md).
  */
@@ -46,7 +44,13 @@ const EXPECTED: Record<string, Expected> = {
   error_price_ratio_category: {},
   error_unknown_category: {},
   error_weak_unknown: {},
-  error_empty_cell: { error: NO_CATEGORIES },
+  error_missing_bad_value: { warning: radioDefault('MISSING_VALUES') },
+  error_missing_categorical: { error: 'DMU <F> has no value for category <L>. Dummy values for missing data cannot be used for this category' },
+  error_missing_weak: { error: 'DMU <D> has no value for category <O2>. Dummy values for missing data cannot be used for this category' },
+  error_missing_category: { error: 'Category <I2> has no values in the DMUs that can be evaluated' },
+  error_missing_every_dmu: {
+    error: 'Every DMU has a missing value for a category the model uses: A (no value for I2); B (no value for I1); C (no value for I2, O1)',
+  },
   error_text_cell: { error: NO_CATEGORIES },
   error_negative_value: { error: NO_CATEGORIES },
   error_no_outputs: { error: NO_CATEGORIES },

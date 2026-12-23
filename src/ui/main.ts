@@ -283,6 +283,8 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   for (const name of CATEGORY_AND_DATA_PARAMETERS) cleared[name] = '';
   cleared.DATA_FILE = file?.name ?? '';
   state.params = cleared;
+  // the restrictions belong to the old data (pyDEA's remove_all_weights)
+  for (const { name } of RESTRICTION_KINDS) state.weightTexts[name] = '';
   state.weightLines = null;
   table.page = 1;
   table.selectedRows.clear();
@@ -291,6 +293,7 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   renderTable();
   renderFileName();
   renderAfterCategories();
+  renderWeights();
 }
 
 /** Sets the columns' Use as lists to match the parameters (pyDEA's on_load_categories). */
@@ -614,6 +617,7 @@ async function loadParameters(files: File[]): Promise<void> {
   }
   const withoutData = $<HTMLInputElement>('load-without-data').checked;
   let params: Parameters;
+  let keepWeights = withoutData;
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
     const wanted = dataFileName(loaded);
@@ -630,16 +634,20 @@ async function loadParameters(files: File[]): Promise<void> {
         `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. To load both, select the parameters file and ${wanted || 'its data file'} together.`,
       );
       params = keepDataFields(loaded, state.params);
+      keepWeights = true;
     }
   }
   const usable = usableCategories(state.grid);
-  // the weights editor keeps only restrictions it can read (pyDEA's WeightFrame)
-  for (const { name } of RESTRICTION_KINDS) {
-    const checked = checkRestrictions(restrictionsText(params[name]), name, usable);
-    params[name] = checked.value;
-    state.weightTexts[name] = restrictionsText(checked.value);
+  // with the data kept, the weights editor stays as it is, with lines not validated yet, as in pyDEA
+  if (!keepWeights) {
+    // the weights editor keeps only restrictions it can read (pyDEA's WeightFrame)
+    for (const { name } of RESTRICTION_KINDS) {
+      const checked = checkRestrictions(restrictionsText(params[name]), name, usable);
+      params[name] = checked.value;
+      state.weightTexts[name] = restrictionsText(checked.value);
+    }
+    state.weightLines = null;
   }
-  state.weightLines = null;
   const normalized = normalizeLoaded(params, usable);
   for (const warning of normalized.warnings) showMessage('warning', warning);
   state.params = normalized.params;

@@ -71,6 +71,16 @@ describe('reading errors', () => {
     expect(tableToData(readCsvData(',a,b\nA,,2\nB," ",3\nC,nan,4\n')).data.values).toEqual([[null, 2], [null, 3], [Number.NaN, 4]]);
   });
 
+  test.each([
+    ['a named DMU column', 'DMU,I1,I2,O1,X\nA,2,5,3,1\n,4,2,4,2\nC,3,2,5,3\n', 3],
+    ['an unnamed DMU column', ',I1,I2,O1,X\nA,2,5,3,1\n,4,2,4,2\nC,3,2,5,3\n', 3],
+    ['the first row', ',I1,I2,O1,X\n,2,5,3,1\nB,4,2,4,2\n', 2],
+    ['every row', 'DMU,I1,I2,O1\n,2,5,3\n,4,2,4\n', 2],
+  ])('a row without a DMU name is refused, not read one column to the left: %s', (_, text, line) => {
+    // pyDEA b3d7870 reads the row as a DMU named 4 with I1 = 2, I2 = 4, O1 = 2
+    expect(() => readCsvData(text)).toThrow(`Row ${line} has no DMU name, so its values can't be matched to the categories`);
+  });
+
   test('an xlsx cell with only spaces is empty and does not move the later values', async () => {
     // pyDEA b3d7870 drops the cell and reads B as I1 = 7, I2 = 4, O1 = 9 (fork issue 15)
     const bytes = await writeXlsxFile([

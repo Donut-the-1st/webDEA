@@ -109,6 +109,7 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
   let header: Cell[] | null = null;
   let dmuColumn = -1;
   const rows: DataRow[] = [];
+  const firsts: number[] = [];
   grid.forEach((row, index) => {
     if (!row.some((cell) => reader.isPresent(cell) || reader.isValidText(cell))) return;
     if (!header) {
@@ -150,6 +151,7 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
     });
     if (dmuColumn === -1) dmuColumn = column;
     rows.push({ dmu, values, line: index + 1, key });
+    firsts.push(first);
   });
   let dmuColumnName: Name | null = null;
   if (header) {
@@ -160,6 +162,15 @@ function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], 
     }
   }
   if (!header) categories = [];
+  // A row's first value is its DMU name. If the name cell is empty, a data
+  // value is taken for the name and the others end up one category to the
+  // left, which now looks like a missing value at the end. pyDEA solves with
+  // the shifted row (docs/differences.md)
+  if (rows.some((_, r) => columns.filter((c) => c > firsts[r]!).length !== categories.length)) {
+    const nameColumn = Math.min(...firsts);
+    const blank = Math.max(firsts.findIndex((first) => first > nameColumn), 0);
+    throw new DeaError(`Row ${rows[blank]!.line} has no DMU name, so its values can't be matched to the categories`);
+  }
   return { categories, dmuColumnName, rows };
 }
 

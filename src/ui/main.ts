@@ -7,7 +7,7 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { formatParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
+import { formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, OutputSheet } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
@@ -696,6 +696,13 @@ $('params-save').addEventListener('click', () => {
   validateWeights();
   const params = { ...state.params, DATA_FILE: state.dataFile?.name ?? state.params.DATA_FILE };
   download(state.paramsFile ?? 'parameters.txt', formatParameters(params), MIME.text);
+  const lost = unsavableParameters(params);
+  if (lost.length) {
+    showMessage(
+      'warning',
+      `The parameters file can't be loaded again in full: ${lost.map((name) => `<${name}>`).join(', ')} contains a # or a line break, which the file format can't hold. Rename the category or the data file, then save again.`,
+    );
+  }
 });
 
 // ---------------------------------------------------------------- weights editor

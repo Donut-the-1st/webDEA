@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, PARAMETER_NAMES } from '../src/core/index.ts';
-import { dataFileName, formatParameters, matchDataFile, parseParameters, readParametersFile } from '../src/io/index.ts';
+import { dataFileName, formatParameters, matchDataFile, parseParameters, readParametersFile, unsavableParameters } from '../src/io/index.ts';
 import { REFERENCE_ROOT, loadReference, referenceCases } from './reference.ts';
 
 describe('parameters file', () => {
@@ -21,6 +21,11 @@ describe('parameters file', () => {
     expect(text.split('\n')).toHaveLength(PARAMETER_NAMES.length + 1);
     expect(text.startsWith('<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {a; b}\n<OUTPUT_CATEGORIES> {}\n')).toBe(true);
     expect(parseParameters(text)).toEqual(params);
+  });
+
+  test('values the file can\'t hold are found', () => {
+    expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: 'I1;I2', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 0.5; I2 >= 1', DATA_FILE: 'a } b.csv' }))).toEqual([]);
+    expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: '# Doctors;Nurses', OUTPUT_CATEGORIES: 'Out\nput', DATA_FILE: 'data#1.csv' })).sort()).toEqual(['DATA_FILE', 'INPUT_CATEGORIES', 'OUTPUT_CATEGORIES']);
   });
 
   test('comments, unknown and repeated names, spaces', () => {

@@ -2,7 +2,9 @@
  * Saving the data table the user edited, as pyDEA's
  * save_data_to_file.save_data_to_xlsx does: a header row (the DMU column's
  * header, then the categories, each stripped), then one row per DMU. Values
- * Python's float() reads are written as numbers, anything else as text.
+ * Python's float() reads are written as numbers, anything else as text. DMU
+ * names stay as they are: pyDEA's xlsx turns a name such as 001 into 1
+ * (docs/differences.md).
  *
  * xlsx: the data goes on the sheet named (pyDEA's "Data" for Save as, the
  * sheet it was loaded from for Save). Given the loaded workbook, its other
@@ -47,16 +49,18 @@ function numberText(value: number): string {
   return String(value);
 }
 
+/** A row as it is written: the DMU name as it is, values as numbers where they read as one. */
+const cellsToWrite = (row: readonly TableValue[]): TableValue[] => row.map((v, c) => (c === 0 ? v : asNumberIfPossible(v)));
+
 /** One csv field, quoted as Python's csv module does when it must be (a comma, quote or line break). */
-function csvField(value: TableValue): string {
-  const v = asNumberIfPossible(value);
+function csvField(v: TableValue): string {
   if (typeof v === 'number') return numberText(v);
   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
 /** The table as csv text, which pyDEA and webDEA read back unchanged. */
 export function dataToCsv(table: DataTableToSave): string {
-  const lines = [table.header.map((h) => csvField(pyStrip(h))), ...table.rows.map((row) => row.map(csvField))];
+  const lines = [table.header.map((h) => csvField(pyStrip(h))), ...table.rows.map((row) => cellsToWrite(row).map(csvField))];
   return lines.map((cells) => cells.join(',')).join('\n') + '\n';
 }
 
@@ -80,7 +84,7 @@ export async function dataToXlsx(table: DataTableToSave, sheet: string, existing
   if (!sheet) throw new DeaError('Sheet name is not specified');
   const data: Row[] = [
     table.header.map((h) => xlsxCell(pyStrip(h))),
-    ...table.rows.map((row) => row.map((v) => xlsxCell(asNumberIfPossible(v)))),
+    ...table.rows.map((row) => cellsToWrite(row).map(xlsxCell)),
   ];
   const sheets: { sheet: string; data: Row[] }[] = [];
   if (existing) {

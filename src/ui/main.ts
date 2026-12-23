@@ -86,6 +86,8 @@ const state = {
   parked: [] as (Parked | null)[],
   dataFile: null as LoadedFile | null,
   dataModified: false,
+  /** Counts the edits, so that a save that waited for a run knows whether the table changed since. */
+  dataRevision: 0,
   params: defaultParameters(),
   paramsFile: null as string | null,
   weightTexts: { ABS_WEIGHT_RESTRICTIONS: '', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' } as Record<RestrictionKind, string>,
@@ -120,7 +122,8 @@ client.ready.then(
 // ---------------------------------------------------------------- errors
 
 function reportError(error: unknown, what: string): void {
-  if (error instanceof DOMException && error.name === 'AbortError') return;
+  // cancelling a run stops the worker, and with it the files that waited for the run
+  if (error instanceof DOMException && error.name === 'AbortError') return showMessage('warning', `${what}, because the run was cancelled. Try again.`);
   if (error instanceof UserError) showMessage('error', error.message);
   else showMessage('error', `${what}: ${error instanceof Error ? error.message : String(error)}`);
 }
@@ -278,6 +281,7 @@ function renderTable(): void {
 
 function markDataModified(): void {
   state.dataModified = true;
+  state.dataRevision++;
   renderFileName();
 }
 
@@ -455,18 +459,28 @@ $('clear-all').addEventListener('click', () => {
 // saving the data (pyDEA's Save and Save as...)
 
 async function saveData(fileName: string, sheet: string, existing?: Uint8Array): Promise<void> {
+  // the save waits for a run in progress, and the table can change meanwhile
+  const grid = state.grid;
+  const revision = state.dataRevision;
   try {
-    const bytes = await client.request('dataFile', { fileName, table: gridToSave(state.grid), sheet, existing });
+    const bytes = await client.request('dataFile', { fileName, table: gridToSave(grid), sheet, existing });
     // a name with no extension keeps the format of the file it replaces, else xlsx (dataFileBytes)
     const isXlsx = detectFileFormat(fileName, fileExtension(fileName) ? undefined : existing, 'xlsx') === 'xlsx';
     download(fileName, bytes, isXlsx ? MIME.xlsx : MIME.csv);
+    if (state.grid !== grid) {
+      // other data was loaded: the file is not its file
+      status.textContent = `Saved the earlier data as ${fileName}.`;
+      return;
+    }
     // the saved bytes stay with the file: an xlsx keeps its other sheets, and a
     // name with no extension keeps its format at the next save
     state.dataFile = { name: fileName, bytes, sheet: isXlsx ? sheet : '' };
     state.params = { ...state.params, DATA_FILE: fileName };
-    state.dataModified = false;
+    const changed = state.dataRevision !== revision;
+    if (!changed) state.dataModified = false;
     renderFileName();
     status.textContent = `Saved the data as ${fileName}.`;
+    if (changed) showMessage('warning', `${fileName} does not have the changes made after you pressed Save. Save again to include them.`);
   } catch (error) {
     reportError(error, 'Could not save the data');
   }

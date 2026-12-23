@@ -1,0 +1,21 @@
+
+"SBM input orientation, CRS"
+DMU,Peer,Lambda
+A,C,0.600000
+B,C,0.800000
+C,C,1.000000
+"SBM output orientation, CRS"
+DMU,Peer,Lambda
+A,C,0.666667
+B,C,1.000000
+C,C,1.000000
+"SBM input orientation, VRS"
+DMU,Peer,Lambda
+A,A,1.000000
+B,C,1.000000
+C,C,1.000000
+"SBM output orientation, VRS"
+DMU,Peer,Lambda
+A,A,1.000000
+B,C,1.000000
+C,C,1.000000

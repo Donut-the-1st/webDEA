@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { solveEnvelopment } from '../src/core/index.ts';
 import type { RadialModelSpec } from '../src/core/index.ts';
 import { createHighs, ReusableLp } from '../src/solver/index.ts';
+import { LpProblem } from '../src/solver/problem.ts';
 import type { Highs, LpInput } from '../src/solver/index.ts';
 import { loadFixture, specOf } from './fixtures.ts';
 
@@ -65,6 +66,39 @@ test('edits are applied to the kept model and solved from the last basis', () =>
   lp.setCoefficient(0, 1, 2);
   expect(lp.solve()).toMatchObject({ status: 'optimal', objective: 2, reused: true });
   expect(lp.counts).toMatchObject({ solves: 3, reused: 2, rejected: 0 });
+});
+
+test('variable bounds are changed in the kept model, and count in its certificate', () => {
+  using lp = new ReusableLp(highs, { sense: 'maximize', cost: [2, 1], colLower: [0, 0], colUpper: [Infinity, Infinity],
+    rows: [{ lower: -Infinity, upper: 4, cols: [0, 1], values: [1, 1] }] });
+  expect(lp.solve()).toMatchObject({ objective: 8, reused: false });
+  for (const [upper, objective] of [[0, 4], [1, 5], [Infinity, 8]] as const) {
+    lp.setColBounds(0, 0, upper);
+    const hot = lp.solve();
+    expect(hot).toMatchObject({ status: 'optimal', objective, reused: true });
+    using fresh = new ReusableLp(highs, { sense: 'maximize', cost: [2, 1], colLower: [0, 0], colUpper: [upper, Infinity],
+      rows: [{ lower: -Infinity, upper: 4, cols: [0, 1], values: [1, 1] }] });
+    expect(Array.from(fresh.solve().colValue)).toEqual(Array.from(hot.colValue));
+  }
+  expect(lp.counts).toMatchObject({ solves: 4, reused: 3, rejected: 0 });
+});
+
+test('LpProblem passes bound changes on, and keeps rows in the order PuLP does', () => {
+  using p = new LpProblem(highs, 'p', 'maximize');
+  const x = p.addVariable('x', 0, null);
+  const y = p.addVariable('y', 0, null);
+  p.setObjective([[x, 2], [y, 1]]);
+  const row = p.addConstraint('row', [[x, 1], [y, 1]], 'LE', 4);
+  p.solve(undefined, true);
+  p.setBounds(x, 0, 1);
+  expect(p.solve(undefined, true)).toBe('optimal');
+  expect([x.value, y.value]).toEqual([1, 3]);
+  expect(p.counts).toMatchObject({ solves: 2, reused: 1 });
+  // PuLP 4 removes an entry set to 0; a value set later goes to the end of the row
+  p.setCoefficient(row, x, 0);
+  expect([...row.entries.keys()]).toEqual([y.id]);
+  p.setCoefficient(row, x, 1);
+  expect([...row.entries.keys()]).toEqual([y.id, x.id]);
 });
 
 test('Wasm memory stays flat over thousands of solves', () => {

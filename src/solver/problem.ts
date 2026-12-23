@@ -8,11 +8,11 @@
  * - Column j is the variable created j-th, row i the constraint created i-th
  *   (PuLP 4's HiGHS interface does the same).
  * - The HiGHS model is built at the first solve, from the problem as it is
- *   then. Later edits of coefficients, right-hand sides and objective
- *   coefficients are passed on, so a resolve starts from the last basis
- *   (see ReusableLp). Adding variables or constraints, or changing bounds or
- *   the sense after the first solve, makes the next solve build the model
- *   again; pyDEA's models never do this.
+ *   then. Later edits of coefficients, right-hand sides, variable bounds and
+ *   objective coefficients are passed on, so a resolve starts from the last
+ *   basis (see ReusableLp). Adding variables or constraints, or changing the
+ *   sense after the first solve, makes the next solve build the model again;
+ *   pyDEA's models never do this.
  * - solve() mirrors pyDEA's dea_utils.solve_lp: with options, the LP is
  *   solved once in a model of its own with those options added (PuLP builds
  *   a new model for a solver it did not build the current one with), and the
@@ -116,7 +116,7 @@ export class LpProblem {
   setBounds(variable: Variable, lowBound: number | null, upBound: number | null): void {
     variable.lowBound = lowBound ?? -Infinity;
     variable.upBound = upBound ?? Infinity;
-    this.invalidate();
+    this.lp?.setColBounds(variable.id, variable.lowBound, variable.upBound);
   }
 
   addConstraint(
@@ -145,9 +145,14 @@ export class LpProblem {
     return this.constraintsByName.has(name);
   }
 
-  /** pyDEA's set_constraint_coefficient (constraint[variable] = value). */
+  /**
+   * pyDEA's set_constraint_coefficient (constraint[variable] = value). PuLP
+   * removes the entry when the value is 0, so a value set later goes to the
+   * end of the row.
+   */
   setCoefficient(constraint: Constraint, variable: Variable, value: number): void {
-    constraint.entries.set(variable.id, value);
+    if (value === 0) constraint.entries.delete(variable.id);
+    else constraint.entries.set(variable.id, value);
     this.lp?.setCoefficient(constraint.id, variable.id, value);
   }
 

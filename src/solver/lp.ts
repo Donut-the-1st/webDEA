@@ -138,6 +138,7 @@ export class ReusableLp {
   /** Edited entries, keyed by row * numCols + col; the last edit of an entry wins. */
   private pendingCoefficients = new Map<number, number>();
   private pendingRowBounds = new Set<number>();
+  private pendingColBounds = new Set<number>();
   private pendingCosts = new Set<number>();
   /** The whole objective was replaced since the last solve (PuLP's objective_replaced). */
   private objectiveReplaced = false;
@@ -190,6 +191,12 @@ export class ReusableLp {
     this.rowLower[row] = lower;
     this.rowUpper[row] = upper;
     this.pendingRowBounds.add(row);
+  }
+
+  setColBounds(col: number, lower: number, upper: number): void {
+    this.colLower[col] = lower;
+    this.colUpper[col] = upper;
+    this.pendingColBounds.add(col);
   }
 
   setCost(col: number, cost: number): void {
@@ -412,7 +419,7 @@ export class ReusableLp {
 
   /**
    * Applies edits with the calls PuLP 4's applyChanges makes, in its order:
-   * sense, coefficients, row bounds, then offset and costs. A maximisation
+   * sense, coefficients, row bounds, column bounds, then offset and costs. A maximisation
    * problem is solved as minimisation of the negated objective, as pyDEA's
    * _DEASolver does; it restores the sense and objective after each solve,
    * so PuLP reports a changed sense and a replaced objective on every resolve.
@@ -434,6 +441,14 @@ export class ReusableLp {
         Float64Array.from(rows, (r) => this.rowUpper[r]!),
       );
     }
+    if (this.pendingColBounds.size) {
+      const changed = [...this.pendingColBounds].sort((a, b) => a - b);
+      model.changeColsBounds(
+        { kind: 'set', indices: Int32Array.from(changed) },
+        Float64Array.from(changed, (c) => this.colLower[c]!),
+        Float64Array.from(changed, (c) => this.colUpper[c]!),
+      );
+    }
     let cols: number[];
     if (flipped || this.objectiveReplaced) {
       model.changeObjectiveOffset(0);
@@ -453,6 +468,7 @@ export class ReusableLp {
   private clearPending(): void {
     this.pendingCoefficients.clear();
     this.pendingRowBounds.clear();
+    this.pendingColBounds.clear();
     this.pendingCosts.clear();
     this.objectiveReplaced = false;
   }

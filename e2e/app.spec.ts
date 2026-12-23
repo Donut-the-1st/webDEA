@@ -405,6 +405,19 @@ test('both csv styles neutralise formulas and quote text', async ({ page }) => {
   expect(pydea).toContain('\n"input orientation, VRS"');
 });
 
+test('the Solution tab shows names as they are', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\n"Smith, John",2,1\n-North,4,3\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+  await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
+  await runAndWait(page);
+  await page.getByRole('tab', { name: 'EfficiencyScores' }).click();
+  const solution = page.locator('#solution-view');
+  await expect(solution.getByRole('cell', { name: 'Smith, John', exact: true })).toHaveCount(1);
+  await expect(solution.getByRole('cell', { name: '-North', exact: true })).toHaveCount(1);
+});
+
 test('saving the edited data as csv', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,0.1234567,3\nB,4,1\n'));

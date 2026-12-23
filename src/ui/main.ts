@@ -194,19 +194,26 @@ function onHeaderNamed(column: number): void {
       state.parked[d] = null;
     }
   });
-  // an old name that another column's header now has is that column's category
-  const oldTaken = state.grid.categories.some((h, d) => d !== column && pyStrip(h) === old && headerProblem(state.grid, d) === null);
-  if (old !== null && old !== name && !oldTaken) {
-    state.params = renameCategory(state.params, old, name);
-    for (const { name: kind } of RESTRICTION_KINDS) {
-      state.weightTexts[kind] = state.weightTexts[kind]
-        .split('\n')
-        .map((line) => (pyStrip(line) ? renameCategory(makeParameters({ [kind]: line }), old, name)[kind] : line))
-        .join('\n');
-    }
-    renderWeights();
-  }
+  // an old name that another column's header now has is that column's category,
+  // unless that column has a name of its own that syncRoles still has to change
+  const oldTaken = state.grid.categories.some((h, d) => {
+    const own = state.names[d] ?? null;
+    return d !== column && pyStrip(h) === old && headerProblem(state.grid, d) === null && (own === null || own === old);
+  });
+  if (old !== null && old !== name && !oldTaken) renameEverywhere(old, name);
   state.names[column] = name;
+}
+
+/** Renames a category in the parameters and the weights editor. */
+function renameEverywhere(old: string, name: string): void {
+  state.params = renameCategory(state.params, old, name);
+  for (const { name: kind } of RESTRICTION_KINDS) {
+    state.weightTexts[kind] = state.weightTexts[kind]
+      .split('\n')
+      .map((line) => (pyStrip(line) ? renameCategory(makeParameters({ [kind]: line }), old, name)[kind] : line))
+      .join('\n');
+  }
+  renderWeights();
 }
 
 /**
@@ -218,6 +225,14 @@ function onHeaderNamed(column: number): void {
  */
 function syncRoles(): void {
   const usable = usableCategories(state.grid);
+  // a header can become valid without being edited, when the column it duplicated is renamed or removed
+  state.grid.categories.forEach((header, c) => {
+    if (headerProblem(state.grid, c) !== null) return;
+    const name = pyStrip(header);
+    const old = state.names[c] ?? null;
+    if (old !== null && old !== name) renameEverywhere(old, name);
+    state.names[c] = name;
+  });
   state.grid.categories.forEach((header, c) => {
     const p = state.params;
     if (columnProblem(state.grid, c) !== null) {

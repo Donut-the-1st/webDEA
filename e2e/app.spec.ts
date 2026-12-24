@@ -94,18 +94,18 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   await expect(useAs).toBeEnabled();
   await useAs.selectOption('Input');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
-  // a negative value makes the column unusable, and it leaves the inputs
+  // a negative value leaves the column chosen, and stops the run
   await cellInput(1, 0).fill('-1');
   await expect(cellInput(1, 0)).toHaveAttribute('aria-invalid', 'true');
-  await expect(useAs).toBeDisabled();
-  // the kept choice is not shown as in effect
-  await expect(useAs).toHaveAttribute('class', 'role');
+  await expect(useAs).toBeEnabled();
+  await expect(useAs).toHaveValue('input');
   // the reason is shown in words under the list
-  await expect(page.locator('tr.column-controls td[data-column="0"]')).toContainText("Can't use: check its cells");
-  await expect(page.locator('#input-categories')).toContainText('None.');
-  // a valid value again: the column is an input again (its choice was kept)
-  await cellInput(1, 0).fill('2');
+  await expect(page.locator('tr.column-controls td[data-column="0"]')).toContainText('Run stops: check its cells');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'DMU <DMU2> has the value -1 for category <Category1>. Values must not be negative. Correct it, or stop using Category1.' })).toBeVisible();
+  await cellInput(1, 0).fill('2');
+  await expect(page.locator('tr.column-controls td[data-column="0"]')).not.toContainText('Run stops');
   // renaming the column renames the input category
   await page.locator('input[data-kind="header"][data-column="0"]').fill('Labour');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Labour']);
@@ -220,7 +220,7 @@ test('a column whose name was a duplicate keeps its marks and restrictions once 
   // retyping a cell passes through a value the column can't have
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
   await cellInput.fill('-');
-  await expect(page.locator('#input-categories')).toContainText('None.');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1']);
   await cellInput.fill('2');
   await expect(page.getByRole('checkbox', { name: 'I1 is non-discretionary' })).toBeChecked();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
@@ -249,6 +249,140 @@ test('restrictions follow their columns when a new name is a duplicate for a whi
   await expect(page.getByRole('checkbox', { name: 'C is non-discretionary' })).not.toBeChecked();
 });
 
+// B is efficient with I2 (1.000000), and not without it (0.625000)
+const TWO_INPUTS = 'DMU,I1,I2,O\nA,5,10,1\nB,8,5,1\n';
+
+async function chooseTwoInputs(page: Page): Promise<void> {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile(TWO_INPUTS));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  for (const [name, use] of [['I1', 'Input'], ['I2', 'Input'], ['O', 'Output']] as const) {
+    await page.getByRole('combobox', { name: `Use ${name} as` }).selectOption(use);
+  }
+  await page.locator('input[name="rts"][value="CRS"]').check();
+  await page.locator('input[name="rts"][value="VRS"]').uncheck();
+}
+
+const scoreOfB = (page: Page) => page.locator('#solution-view tr', { has: page.getByRole('cell', { name: 'B', exact: true }) }).first().getByRole('cell').nth(1);
+
+test('a chosen column with a bad value stays chosen and stops the run; unticked, the run leaves it out', async ({ page }) => {
+  await chooseTwoInputs(page);
+  const i2 = page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]');
+  await i2.fill('8,5');
+  const useAs = page.getByRole('combobox', { name: 'Use I2 as' });
+  await expect(useAs).toHaveValue('input');
+  await expect(useAs).toBeEnabled();
+  await expect(useAs).toHaveAccessibleDescription('Run stops: check its cells');
+  const header = page.locator('input[data-kind="header"][data-column="1"]');
+  await expect(header).toHaveAttribute('title', 'This column is chosen and has a value that can\'t be used, so a run stops');
+  await expect(header.locator('..')).toHaveClass('invalid');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  const message = 'DMU <A> has <8,5> for category <I2>, which is not a number. Correct it, or stop using I2.';
+  await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
+
+  // unticked with the keyboard, the list becomes unavailable and the focus moves to the heading
+  await useAs.focus();
+  await useAs.selectOption('Not used');
+  await expect(useAs).toBeDisabled();
+  await expect(header).toBeFocused();
+  await expect(header).toHaveAttribute('aria-invalid', 'false');
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('0.625000');
+
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await i2.fill('10');
+  await useAs.selectOption('Input');
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('1.000000');
+});
+
+test('a chosen column keeps its marks and restrictions through a bad value and a bad heading', async ({ page }) => {
+  await chooseTwoInputs(page);
+  await page.getByRole('checkbox', { name: 'I2 is non-discretionary' }).check();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  await absolute.fill('I2 <= 0.5');
+  await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  const i2 = page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]');
+  const header = page.locator('input[data-kind="header"][data-column="1"]');
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  const alert = (text: string) => expect(page.getByRole('alert').filter({ hasText: text })).toBeVisible();
+  /** The parameters file has the column's role, mark and restriction, under this name. */
+  const expectSaved = async (name: string) => {
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save parameters' }).click();
+    const saved = strFromU8(await bytesOf(await downloading));
+    // a renamed category is written with a space after the semicolon
+    expect(saved).toMatch(new RegExp(`<INPUT_CATEGORIES> \\{I1; ?${name}\\}`));
+    expect(saved).toContain(`<NON_DISCRETIONARY_CATEGORIES> {${name}}`);
+    expect(saved).toContain(`<ABS_WEIGHT_RESTRICTIONS> {${name} <= 0.5}`);
+  };
+
+  await i2.fill('-3');
+  await run.click();
+  await alert('DMU <A> has the value -3 for category <I2>. Values must not be negative. Correct it, or stop using I2.');
+  await expectSaved('I2');
+  await i2.fill('10');
+
+  await header.fill('');
+  await run.click();
+  await alert('Column C is chosen, but it has no heading.');
+  await expectSaved('I2');
+  await header.fill('I1');
+  await run.click();
+  await alert("Column C is chosen, but its heading <I1> can't be used.");
+  await expect(page.locator('tr.column-controls td[data-column="1"]')).toContainText('Run stops: check its name');
+  await header.fill('New');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', 'New']);
+  await expect(page.getByRole('checkbox', { name: 'New is non-discretionary' })).toBeChecked();
+  await expectSaved('New');
+});
+
+test('a parameters file keeps a column with a bad value chosen, and names one the data does not have', async ({ page }) => {
+  await open(page);
+  const params = '<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {I1;I9}\n<OUTPUT_CATEGORIES> {O}\n<DEA_FORM> {env}\n<RETURN_TO_SCALE> {CRS}\n<ORIENTATION> {input}\n<NON_DISCRETIONARY_CATEGORIES> {}\n<ABS_WEIGHT_RESTRICTIONS> {I1 <= 0.5}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n';
+  await page.locator('#params-file').setInputFiles([
+    { name: 'params.txt', mimeType: 'text/plain', buffer: Buffer.from(params) },
+    csvFile('DMU,I1,O\nA,x,1\nB,8,1\n'),
+  ]);
+  await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+  const warning = page.getByRole('alert').filter({ hasText: 'not in the data' });
+  await expect(warning).toContainText('The parameters name <I9>, which is not in the data.');
+  await expect(warning).toContainText('DMU <A> has <x> for category <I1>, which is not a number. Correct it, or stop using I1.');
+  await expect(page.getByRole('combobox', { name: 'Use I1 as' })).toHaveValue('input');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1']);
+  await page.getByRole('tab', { name: 'Weights editor*' }).click();
+  await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('I1 <= 0.5');
+});
+
+test('a column of two with one heading can be chosen once the first is removed', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,H,H,O\nA,1,2,3\n'));
+  const lists = page.locator('select[data-kind="role"]');
+  await expect(lists.nth(0)).toBeEnabled();
+  await expect(lists.nth(1)).toBeDisabled();
+  await page.locator('#modify-table > summary').click();
+  await page.locator('input[data-kind="select-column"][data-column="0"]').check();
+  await page.getByRole('button', { name: 'Remove selected columns' }).click();
+  await expect(lists.nth(0)).toBeEnabled();
+});
+
+test('removing the categorical column clears the choice, also when another column takes its name', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,C,D,O\nA,1,2,3\n'));
+  await page.getByRole('combobox', { name: 'Use C as' }).selectOption('Categorical');
+  await page.getByRole('combobox', { name: 'Use D as' }).selectOption('Output');
+  // D keeps its name while its heading is the categorical column's
+  await page.locator('input[data-kind="header"][data-column="1"]').fill('C');
+  await page.locator('#modify-table > summary').click();
+  await page.locator('input[data-kind="select-column"][data-column="0"]').check();
+  await page.getByRole('button', { name: 'Remove selected columns' }).click();
+  await expect(page.locator('#output-categories th[scope="row"]')).toHaveText(['C']);
+  await expect(page.locator('#categorical')).toHaveText('none');
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));
@@ -271,7 +405,7 @@ test('one column can be the categorical variable', async ({ page }) => {
   await cellInput.fill('');
   await expect(page.locator('#categorical')).toHaveText('C1');
   await cellInput.fill('-');
-  await expect(page.locator('#categorical')).toHaveText('none');
+  await expect(page.locator('#categorical')).toHaveText('C1');
   await cellInput.fill('3');
   await expect(page.locator('#categorical')).toHaveText('C1');
 });

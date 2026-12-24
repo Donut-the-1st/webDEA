@@ -8,7 +8,7 @@
  * selection: the controller owns the grid and is told about every edit.
  */
 import { el } from './dom.ts';
-import { cell, cellKind, columnProblem, headerProblem, isUnnamed, pageCount, tableRow } from './grid.ts';
+import { cell, cellKind, columnProblem, headerProblem, isUnnamed, markedProblem, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
 import type { ColumnUse } from './settings.ts';
 
@@ -25,6 +25,13 @@ function shortProblem(problem: string): string {
   if (problem === 'The column has no data') return 'no data';
   if (problem === 'A category needs a name') return 'no heading';
   return problem.startsWith('The column has') ? 'check its cells' : 'check its name';
+}
+
+/** Why a chosen column stops the run: in a few words under its "Use as" list, and in full as a tooltip. */
+function stopText(grid: Grid, c: number, marked: 'heading' | 'cells'): { short: string; full: string } {
+  if (marked === 'cells') return { short: 'check its cells', full: 'This column is chosen and has a value that can\'t be used, so a run stops' };
+  const short = (grid.categories[c] ?? '').trim() === '' ? 'no heading' : 'check its name';
+  return { short, full: 'This column is chosen and its heading can\'t be used, so a run stops' };
 }
 
 const KIND_TITLE = { zero: 'Zero value', invalid: 'Negative or not a number', valid: '', empty: '' };
@@ -87,7 +94,7 @@ export class DataTable {
     for (let c = 0; c < columns; c++) {
       selects.append(el('td', { 'data-column': c }, this.selectControl(c)));
       controls.append(el('td', { 'data-column': c }, ...this.roleControl(c)));
-      headers.append(el('th', { scope: 'col', 'data-column': c }, this.headerInput(c)));
+      headers.append(this.headerCell(c));
     }
     const body = el('tbody');
     for (let r = start; r < end; r++) body.append(this.row(r));
@@ -110,22 +117,27 @@ export class DataTable {
     return this.grid.categories[c]?.trim() || `column ${c + 1}`;
   }
 
-  private headerInput(c: number): HTMLInputElement {
+  private headerCell(c: number): HTMLTableCellElement {
     // a column loaded without a header is told apart by the letter the warning gives it
     const letter = this.grid.fileLetters?.[c];
     const label = `Name of category in column ${c + 1}${letter ? ` (column ${letter} of the file)` : ''}`;
     const input = this.textInput(undefined, this.grid.categories[c] ?? '', label, { 'data-kind': 'header', 'data-column': c });
     if (letter) input.placeholder = `Column ${letter}`;
-    this.markHeader(input, c);
-    return input;
+    const th = el('th', { scope: 'col', 'data-column': c }, input);
+    this.markHeader(th, input, c);
+    return th;
   }
 
-  private markHeader(input: HTMLInputElement, c: number): void {
+  /** Marks a header that is not a valid name, and the header of a chosen column that stops the run. */
+  private markHeader(th: HTMLElement, input: HTMLInputElement, c: number): void {
     // an empty header of an empty column is just an unused column
     const problem = (this.grid.categories[c] ?? '').trim() === '' ? null : headerProblem(this.grid, c);
+    const marked = markedProblem(this.grid, c, this.roles[c] ?? null);
+    th.className = marked ? 'invalid' : '';
     input.classList.toggle('invalid', problem !== null);
-    input.setAttribute('aria-invalid', String(problem !== null));
-    input.title = problem ?? '';
+    input.setAttribute('aria-invalid', String(problem !== null || marked === 'heading'));
+    input.title = problem ?? (marked ? stopText(this.grid, c, marked).full : '');
+    if (!this.grid.fileLetters?.[c]) input.placeholder = marked === 'heading' ? 'No heading' : '';
   }
 
   private selectControl(c: number): Node {
@@ -146,18 +158,22 @@ export class DataTable {
     const label = this.categoryLabel(c);
     const problem = columnProblem(this.grid, c);
     const role = this.roles[c] ?? null;
+    const marked = markedProblem(this.grid, c, role);
+    const stop = marked && stopText(this.grid, c, marked);
+    // a chosen column's list stays usable, so that the column can always be unticked
+    const unusable = role ? null : problem;
+    const note = stop || unusable;
     const option = (value: string, text: string) => el('option', { value, selected: (role ?? '') === value }, text);
     const select = el(
       'select',
       {
         'data-kind': 'role',
         'data-column': c,
-        disabled: problem !== null,
-        // a role that is kept while the column can't be used is not shown as in effect
-        className: role && !problem ? `role ${role}` : 'role',
+        disabled: unusable !== null,
+        className: role ? `role ${role}` : 'role',
         'aria-label': `Use ${label} as`,
-        'aria-describedby': problem ? `problem-${c}` : undefined,
-        title: problem ?? '',
+        'aria-describedby': note ? `problem-${c}` : undefined,
+        title: stop ? stop.full : (unusable ?? ''),
       },
       option('', 'Not used'),
       option('input', 'Input'),
@@ -165,11 +181,12 @@ export class DataTable {
       option('categorical', 'Categorical'),
     );
     const nodes: Node[] = [select];
-    // the reason is visible, not only in a tooltip; a ticked role comes back when the column is usable again
+    // the reason is visible, not only in a tooltip
     // a column with no name and no data is simply unused: no note
     const unused = (this.grid.categories[c] ?? '').trim() === '' && this.grid.rows.every((_, r) => cell(this.grid, r, c).trim() === '');
-    if (problem && unused && !role) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, problem));
-    else if (problem) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: problem }, `Can't use: ${shortProblem(problem)}`));
+    if (stop) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop.full }, `Run stops: ${stop.short}`));
+    else if (unusable && unused) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
+    else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: unusable }, `Can't use: ${shortProblem(unusable)}`));
     return nodes;
   }
 
@@ -221,7 +238,7 @@ export class DataTable {
       const select = this.wrap.querySelector<HTMLElement>(`tr.column-select td[data-column="${c}"]`);
       select?.replaceChildren(this.selectControl(c));
       const header = this.wrap.querySelector<HTMLInputElement>(`input[data-kind="header"][data-column="${c}"]`);
-      if (header) this.markHeader(header, c);
+      if (header) this.markHeader(header.parentElement!, header, c);
     }
     // a cell, a name or a header can change whether a name is marked
     for (const name of this.wrap.querySelectorAll<HTMLInputElement>('input[data-kind="name"]')) {
@@ -263,8 +280,13 @@ export class DataTable {
     } else if (kind === 'role') {
       const column = Number(input.dataset.column);
       this.events.role(column, (input.value || null) as ColumnUse | null);
-      // the controls are redrawn: keep the keyboard focus on this column's list
-      if (!input.isConnected) this.wrap.querySelector<HTMLSelectElement>(`select[data-kind="role"][data-column="${column}"]`)?.focus();
+      // the controls are redrawn: keep the keyboard focus on this column's list,
+      // or on its heading if the list is now unavailable
+      if (!input.isConnected) {
+        const list = this.wrap.querySelector<HTMLSelectElement>(`select[data-kind="role"][data-column="${column}"]`);
+        if (list?.disabled) this.wrap.querySelector<HTMLInputElement>(`input[data-kind="header"][data-column="${column}"]`)?.focus();
+        else list?.focus();
+      }
     }
   }
 

@@ -3,15 +3,23 @@
  * (src/ui/grid.ts) and the options as parameter changes (src/ui/settings.ts).
  */
 import { describe, expect, test } from 'vitest';
-import { makeParameters } from '../src/core/index.ts';
+import { makeParameters, runDea } from '../src/core/index.ts';
+import { createHighs } from '../src/solver/index.ts';
 import {
+  badChosenCells,
+  categoryNames,
   cellKind,
+  chosenColumnProblem,
+  claimColumn,
+  claimNames,
   columnProblem,
   emptyGrid,
   gridFromTable,
   gridToInput,
+  headerNames,
   gridToSave,
   isUnnamed,
+  markedProblem,
   nameProblems,
   removeColumns,
   setCell,
@@ -20,7 +28,7 @@ import {
   usableCategories,
 } from '../src/ui/grid.ts';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
-import { dataFileBytes, readCsvData, readDataFile, readXlsxData } from '../src/io/index.ts';
+import { dataFileBytes, describeBadCells, readCsvData, readDataFile, readXlsxData } from '../src/io/index.ts';
 import type { Grid } from '../src/ui/grid.ts';
 import {
   categoricalChoices,
@@ -29,6 +37,7 @@ import {
   dropUnusable,
   fitToData,
   keepDataFields,
+  missingFromData,
   normalizeLoaded,
   setFlag,
   setForm,
@@ -57,7 +66,9 @@ describe('data table', () => {
     ['-1', 'invalid'],
     ['abc', 'invalid'],
     ['', 'empty'],
-    ['nan', 'valid'],
+    // pyDEA's is_valid_coeff: only finite numbers
+    ['nan', 'invalid'],
+    ['inf', 'invalid'],
   ] as const)('a cell %j is %s (pyDEA is_valid_coeff)', (text, kind) => {
     expect(cellKind(text)).toBe(kind);
   });
@@ -354,5 +365,161 @@ describe('options', () => {
     const ratio = checkRestrictions('I1/I2 <= 5\nI1 <= 1', 'PRICE_RATIO_RESTRICTIONS', usable);
     expect(ratio.value).toBe('I1/I2 <= 5');
     expect(ratio.lines[1]!.error).toBe('Constraint I1 <= 1 is not a price ratio constraint');
+  });
+});
+
+describe('bad cells (pyDEA describe_bad_cells)', () => {
+  const rows = [['A', 2, 5], ['D', 3, '8,5']];
+
+  test('names the DMU, value and category, only in the columns used', () => {
+    expect(describeBadCells(['I1', 'I2'], rows, ['I1', 'I2'])).toBe(
+      'DMU <D> has <8,5> for category <I2>, which is not a number. Correct it, or stop using I2.',
+    );
+    expect(describeBadCells(['I1', 'I2'], rows, ['I1'])).toBeNull();
+  });
+
+  test.each([
+    [-5, 'DMU <A> has the value -5.0 for category <I>. Values must not be negative.'],
+    ['-5', 'DMU <A> has the value -5 for category <I>. Values must not be negative.'],
+    [Number.NaN, 'DMU <A> has the value nan for category <I>. Values must be finite numbers.'],
+    [Number.NEGATIVE_INFINITY, 'DMU <A> has the value -inf for category <I>. Values must be finite numbers.'],
+    ['inf', 'DMU <A> has the value inf for category <I>. Values must be finite numbers.'],
+    ['a \n  b', 'DMU <A> has <a b> for category <I>, which is not a number.'],
+    ['x'.repeat(81), `DMU <A> has <${'x'.repeat(79)}…> for category <I>, which is not a number.`],
+  ])('%j', (value, sentence) => {
+    expect(describeBadCells(['I'], [['A', value]], ['I'])).toBe(`${sentence} Correct it, or stop using I.`);
+  });
+
+  test.each([0, '0', '', '  ', null, '1e3', ' 5 ', '1_000'])('%j is not bad', (value) => {
+    expect(describeBadCells(['I'], [['A', value]], ['I'])).toBeNull();
+  });
+
+  test('the first three are listed, the others counted, and the categories in column order', () => {
+    const five = [['A', 'x', 'y'], ['B', 1, 'z'], ['C', 'u', 'v']];
+    expect(describeBadCells(['I1', 'I2'], five, ['I2', 'I1'])).toBe(
+      'DMU <A> has <x> for category <I1>, which is not a number. DMU <A> has <y> for category <I2>, which is not a number. ' +
+        'DMU <B> has <z> for category <I2>, which is not a number. There are 2 more like this. Correct them, or stop using I1, I2.',
+    );
+    expect(describeBadCells(['I1', 'I2'], five.slice(0, 2).concat([['C', 1, 'v']]), ['I1', 'I2'])).toContain(' There is 1 more like this.');
+  });
+});
+
+describe('chosen columns', () => {
+  type Use = 'input' | 'output' | 'categorical' | null;
+  const load = (csv: string) => {
+    const g = gridFromTable(readCsvData(csv));
+    claimNames(g, []);
+    return g;
+  };
+  const names = (g: Grid) => g.categories.map((_, c) => g.names?.[c]?.held ? g.names[c]!.name : '');
+
+  test('of two columns with one heading the first has the name, until it is renamed', () => {
+    const g = load('DMU,A,H,H\nX,1,2,3\n');
+    expect(names(g)).toEqual(['A', 'H', '']);
+    expect(columnProblem(g, 1)).toBeNull();
+    expect(columnProblem(g, 2)).toBe('Another category has this name');
+    g.categories[1] = 'J';
+    expect(claimNames(g, [])).toEqual([['H', 'J']]);
+    expect(names(g)).toEqual(['A', 'J', 'H']);
+  });
+
+  test('a column that is not chosen lets go of its name when it can\'t be used', () => {
+    const g = load('DMU,H,H\nX,abc,3\n');
+    expect(names(g)).toEqual(['', 'H']);
+    expect(categoryNames(g)).toEqual(['H']);
+  });
+
+  test('a chosen column keeps its name through an empty and a repeated heading, and the name stays taken', () => {
+    const g = load('DMU,I1,I2,O\nX,1,2,3\n');
+    const roles: Use[] = ['input', 'input', 'output'];
+    g.categories[1] = '';
+    expect(claimNames(g, roles)).toEqual([]);
+    expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but it has no heading.');
+    expect(markedProblem(g, 1, 'input')).toBe('heading');
+    // another column can't take the kept name
+    g.categories.push('I2');
+    g.rows[0]!.values.push('4');
+    claimNames(g, roles);
+    expect(columnProblem(g, 3)).toBe('Another category has this name');
+    g.categories[1] = 'I1';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but its heading <I1> can\'t be used.');
+    g.categories[0] = '7';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe(
+      'Column B is chosen, but its heading <7> can\'t be used. Column C is chosen, but its heading <I1> can\'t be used.',
+    );
+    g.categories[0] = 'L';
+    g.categories[1] = 'M';
+    expect(claimNames(g, roles)).toEqual([['I1', 'L'], ['I2', 'M']]);
+    expect(names(g)).toEqual(['L', 'M', 'O', 'I2']);
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+    // unticked, a column can give its name up
+    expect(markedProblem(g, 1, null)).toBeNull();
+  });
+
+  test('a chosen column with a bad or emptied cell is marked, and its bad cells are described as typed or as loaded', () => {
+    const g = load('DMU,I,O\nX,-5,3\nY,2,4\n');
+    expect(columnProblem(g, 0)).not.toBeNull();
+    const roles: Use[] = ['input', 'output'];
+    claimColumn(g, 'I');
+    claimNames(g, roles);
+    expect(markedProblem(g, 0, 'input')).toBe('cells');
+    expect(markedProblem(g, 0, null)).toBeNull();
+    expect(badChosenCells(g, roles)).toBe('DMU <X> has the value -5.0 for category <I>. Values must not be negative. Correct it, or stop using I.');
+    setCell(g, 0, 0, '-5');
+    expect(badChosenCells(g, roles)).toContain('has the value -5 for');
+    expect(badChosenCells(g, [null, 'output'])).toBeNull();
+    setCell(g, 0, 0, '');
+    setCell(g, 1, 0, '');
+    claimNames(g, roles);
+    // no values: not marked, and the run is given the column, to report them as missing
+    expect(markedProblem(g, 0, 'input')).toBeNull();
+    expect(gridToInput(g).data).toEqual({ dmus: ['X', 'Y'], categories: ['I', 'O'], values: [[null, 3], [null, 4]] });
+  });
+
+  test('a date cell is shown as pyDEA shows it', async () => {
+    const bytes = await writeXlsxFile([['DMU', 'I'], ['A', { value: new Date(Date.UTC(2025, 2, 4)), type: Date, format: 'yyyy-mm-dd' }]]).toArrayBuffer();
+    const g = gridFromTable(await readXlsxData(bytes));
+    claimColumn(g, 'I');
+    expect(badChosenCells(g, ['input'])).toBe('DMU <A> has <2025-03-04> for category <I>, which is not a number. Correct it, or stop using I.');
+  });
+
+  test('a changed cell does not pass a name to another column, as in pyDEA', () => {
+    const g = load('DMU,A,B,C\nX,1,2,3\n');
+    const roles: Use[] = ['input', null, null];
+    g.categories[0] = 'C';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe('Column B is chosen, but its heading <C> can\'t be used.');
+    // the column that has the name lets go of it
+    setCell(g, 0, 2, 'x');
+    expect(claimNames(g, roles, [2])).toEqual([]);
+    expect(names(g)).toEqual(['A', 'B', '']);
+    // the next change of a heading or a choice passes it on
+    expect(claimNames(g, roles)).toEqual([['A', 'C']]);
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+    // the edited column takes its name back once it can be used
+    setCell(g, 0, 1, 'x');
+    claimNames(g, roles, [1]);
+    expect(names(g)).toEqual(['C', '', '']);
+    setCell(g, 0, 1, '2');
+    claimNames(g, roles, [1]);
+    expect(names(g)).toEqual(['C', 'B', '']);
+  });
+
+  test('a parameters file claims a column that can\'t be used, and names the ones the data does not have', () => {
+    const g = load('DMU,I,H,H,O\nX,abc,1,2,3\n');
+    expect(claimColumn(g, 'I')).toBe(0);
+    expect(claimColumn(g, 'H')).toBe(1);
+    expect(claimColumn(g, 'Z')).toBeNull();
+    const loaded = makeParameters({ INPUT_CATEGORIES: 'I;Z;Y', OUTPUT_CATEGORIES: 'O;B' });
+    expect(missingFromData(loaded, headerNames(g))).toEqual(['Y', 'Z', 'B']);
+  });
+
+  test('the core stops on a bad value in a used category, before anything else', async () => {
+    const highs = await createHighs();
+    const data = { dmus: ['A', 'B'], categories: ['I', 'O'], values: [[-1, 1], [null, 1]] };
+    const params = { ...defaultParameters(), INPUT_CATEGORIES: 'I', OUTPUT_CATEGORIES: 'O' };
+    expect(() => runDea(highs, data, params)).toThrow('DMU <A> has the value -1.0 for category <I>. Values must not be negative. Correct it, or stop using I.');
   });
 });

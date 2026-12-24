@@ -4,20 +4,25 @@
  * the categories) and one row per DMU of cell texts. No DOM, so it is tested
  * in Node.
  *
- * pyDEA's rules: a data cell is valid if Python's float() reads it and it is
- * not negative; 0 is valid but highlighted. A column can be an input or
- * output only if its header is a valid category name, it has at least one
- * valid value and no invalid one. Empty cells are missing values, which the
- * run handles as MISSING_VALUES says. Columns that can't are left out of the
- * run. A row is a DMU only if it has a name or a value in a column with a
- * header, so a note beside the table is kept but never reaches a run.
+ * pyDEA's rules: a data cell is valid if Python's float() reads it as a
+ * finite number that is not negative; 0 is valid but highlighted. A column can
+ * be chosen (input, output or categorical variable) only if its header is a
+ * valid category name, it has at least one valid value and no invalid one.
+ * Empty cells are missing values, which the run handles as MISSING_VALUES
+ * says. A column that is chosen stays chosen whatever happens to its cells or
+ * header, and stops the run while it can't be used; other columns that can't
+ * be used are left out of the run. A row is a DMU only if it has a name or a
+ * value in a column with a header, so a note beside the table is kept but
+ * never reaches a run.
  */
 import { categoryNameProblem, pyFloat, pyStrip } from '../core/params.ts';
+import { isBadValue } from '../core/bad-cells.ts';
 import { DeaError } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
-import { columnLetter, describeNameProblems, describeSameKeys, nameText } from '../io/read-data.ts';
+import { columnLetter, describeBadCells, describeNameProblems, describeSameKeys, nameText, shownText } from '../io/read-data.ts';
 import type { DataTable, InputData, Name, RawValue } from '../io/read-data.ts';
 import type { DataTableToSave } from '../io/data-file.ts';
+import type { ColumnUse } from './settings.ts';
 
 export interface GridRow {
   /** The DMU name as shown. */
@@ -30,6 +35,19 @@ export interface GridRow {
   values: string[];
   /** The date and TRUE/FALSE cells of the file by column, saved with their type until typed over. */
   originals?: (Date | boolean | undefined)[];
+  /** The bad values typed since the file was read: a message shows them as typed, and others as the number read. */
+  typed?: (boolean | undefined)[];
+}
+
+/** The category name of a column: what the parameters and weight restrictions call it (pyDEA's current_categories). */
+export interface ColumnName {
+  name: string;
+  /**
+   * Whether the name is the column's, so that no other column can have it: it
+   * is chosen, or can be used under this heading. Otherwise the name is only
+   * remembered, to rename the category when the heading changes.
+   */
+  held: boolean;
 }
 
 export interface Grid {
@@ -38,6 +56,8 @@ export interface Grid {
   rows: GridRow[];
   /** By column: the file's letter of a column loaded with values but no header, to find it by. */
   fileLetters?: (string | undefined)[];
+  /** By column, as claimNames keeps them. Without them, columns are told apart by their headers alone. */
+  names?: (ColumnName | undefined)[];
 }
 
 /** pyDEA's is_valid_coeff, plus an empty cell. */
@@ -67,8 +87,7 @@ export function cellKind(text: string): CellKind {
     if (error instanceof DeaError) return 'invalid';
     throw error;
   }
-  // Python: nan < 0 and nan == 0 are both false, so nan is "valid" (the run then refuses it)
-  if (value < 0) return 'invalid';
+  if (isBadValue(value)) return 'invalid';
   if (value === 0) return 'zero';
   return 'valid';
 }
@@ -106,23 +125,28 @@ export function isUnnamed(grid: Grid, index: number): boolean {
 }
 
 /** The category names as pyDEA's GUI checks them (stripped). */
-function headerNames(grid: Grid): string[] {
+export function headerNames(grid: Grid): string[] {
   return grid.categories.map(pyStrip);
 }
 
 /** Why a column's header is not a valid category, or null. */
 export function headerProblem(grid: Grid, column: number): string | null {
-  const names = headerNames(grid);
-  return categoryNameProblem(names[column]!, column, names);
+  const headings = headerNames(grid);
+  // with names kept, a header is a duplicate of the name another column holds
+  const others = grid.names ? grid.categories.map((_, c) => (grid.names![c]?.held ? grid.names![c]!.name : '')) : headings;
+  return categoryNameProblem(headings[column]!, column, others);
 }
 
 /**
- * Why a column can't be an input or output (pyDEA's
- * change_state_based_on_data), or null if it can.
+ * Why a column can't be chosen (pyDEA's change_state_based_on_data), or null
+ * if it can.
  */
 export function columnProblem(grid: Grid, column: number): string | null {
-  const header = headerProblem(grid, column);
-  if (header) return header;
+  return headerProblem(grid, column) ?? valuesProblem(grid, column);
+}
+
+/** Why the values of a column can't be used, or null. */
+function valuesProblem(grid: Grid, column: number): string | null {
   const rows = dataRowIndices(grid);
   if (!rows.length) return 'The column has no data';
   let empty = 0;
@@ -134,6 +158,124 @@ export function columnProblem(grid: Grid, column: number): string | null {
   }
   if (invalid) return `The column has ${invalid} ${invalid === 1 ? 'value that is' : 'values that are'} negative or not a number`;
   return empty === rows.length ? 'The column has no data' : null;
+}
+
+/** Whether a column's values include one that can't be used (empty cells are missing values). */
+function hasBadCell(grid: Grid, column: number): boolean {
+  return dataRowIndices(grid).some((r) => cellKind(cell(grid, r, column)) === 'invalid');
+}
+
+/**
+ * Gives columns their names after the table or a choice changed (pyDEA's
+ * _recheck_columns), and returns the renamed categories, to rename in the
+ * parameters and weight restrictions, in order. A chosen column keeps its name
+ * while its header can't be used. A column that is not chosen lets go of a
+ * name it can't use, so that another column can have it.
+ *
+ * After a change of cells only (`edited`, the columns changed), pyDEA passes
+ * no name on: only a column that was edited, is not chosen and has no name can
+ * take one. Without `edited`, after a heading, a choice or the columns
+ * changed, every column can.
+ */
+export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edited?: readonly number[]): [string, string][] {
+  const headings = headerNames(grid);
+  const names = grid.categories.map((_, c) => grid.names?.[c]);
+  grid.names = names;
+  const chosen = (c: number) => (roles[c] ?? null) !== null;
+  const usable = grid.categories.map((_, c) => valuesProblem(grid, c) === null);
+  names.forEach((own, c) => {
+    if (own) own.held = chosen(c) || (own.held && usable[c]! && own.name === headings[c]);
+  });
+  const taken = (name: string, column: number) => names.some((n, c) => c !== column && n?.held && n.name === name);
+  const renames: [string, string][] = [];
+  // until nothing changes: a column that is renamed can free a name for one before it
+  for (let changed = true; changed; ) {
+    changed = false;
+    headings.forEach((heading, c) => {
+      if (categoryNameProblem(heading, c, []) !== null || taken(heading, c)) return;
+      const own = names[c];
+      const held = chosen(c) || usable[c]!;
+      if (edited && (!held || chosen(c) || own?.held || !edited.includes(c))) return;
+      if (own?.name === heading && own.held === held) return;
+      if (own && own.name !== heading) renames.push([own.name, heading]);
+      if (held) forgetName(names, heading);
+      names[c] = { name: heading, held };
+      changed = true;
+    });
+  }
+  return renames;
+}
+
+/** A column takes this name: no other may rename it as its old name. */
+function forgetName(names: (ColumnName | undefined)[], name: string): void {
+  names.forEach((n, c) => {
+    if (n?.name === name) names[c] = undefined;
+  });
+}
+
+/**
+ * The column a parameters file means by a name, or null if the data has none
+ * (pyDEA's claim_columns). It can be one with values that can't be used, which
+ * then has the name, so that it can be chosen.
+ */
+export function claimColumn(grid: Grid, name: string): number | null {
+  const names = (grid.names ??= []);
+  const holder = names.findIndex((n) => n?.held && n.name === name);
+  if (holder >= 0) return holder;
+  const column = headerNames(grid).findIndex((heading, c) => heading === name && !names[c]?.held && categoryNameProblem(heading, c, []) === null);
+  if (column < 0) return null;
+  forgetName(names, name);
+  names[column] = { name, held: true };
+  return column;
+}
+
+/** The names that columns hold, in column order. */
+export function categoryNames(grid: Grid): string[] {
+  return (grid.names ?? []).flatMap((n) => (n?.held ? [n.name] : []));
+}
+
+/** What stops a run in a chosen column, to mark it: its header, or its cells. */
+export function markedProblem(grid: Grid, column: number, use: ColumnUse | null): 'heading' | 'cells' | null {
+  if (!use) return null;
+  if (headerNames(grid)[column] !== grid.names?.[column]?.name) return 'heading';
+  return hasBadCell(grid, column) ? 'cells' : null;
+}
+
+/** pyDEA's find_heading_problem: the chosen columns with no header, or one that can't be used, or null. */
+export function chosenColumnProblem(grid: Grid, roles: readonly (ColumnUse | null)[]): string | null {
+  const problems = headerNames(grid).flatMap((heading, c) => {
+    if (!roles[c] || heading === grid.names?.[c]?.name) return [];
+    // the DMU names are in column A
+    const column = `Column ${columnLetter(c + 2)} is chosen, but`;
+    return [heading === '' ? `${column} it has no heading.` : `${column} its heading <${shownText(heading)}> can't be used.`];
+  });
+  return problems.length ? problems.join(' ') : null;
+}
+
+/** A cell as a message about it shows it (see describeBadCells). */
+function shownValue(row: GridRow, column: number): string | number | null {
+  const text = row.values[column] ?? '';
+  if (text.trim() === '') return null;
+  // a date at midnight without its time, and a time without the day Excel counts from
+  if (row.originals?.[column] instanceof Date) return text.replace(/^1899-12-30 | 00:00:00$/, '');
+  if (row.typed?.[column] || cellKind(text) !== 'invalid') return text;
+  try {
+    return pyFloat(text);
+  } catch (error) {
+    if (error instanceof DeaError) return text;
+    throw error;
+  }
+}
+
+/** The values that can't be used in the chosen columns, as pyDEA describes them, or null. */
+export function badChosenCells(grid: Grid, roles: readonly (ColumnUse | null)[]): string | null {
+  const headings = headerNames(grid);
+  const categories = headings.map((heading, c) => (grid.names?.[c]?.held && grid.names[c]!.name === heading ? heading : ''));
+  return describeBadCells(
+    categories,
+    dataRowIndices(grid).map((r) => [grid.rows[r]!.name.trim(), ...categories.map((_, c) => shownValue(grid.rows[r]!, c))]),
+    categories.filter((name, c) => name !== '' && roles[c]),
+  );
 }
 
 /** The categories a run can use, in column order (pyDEA's construct_categories). */
@@ -171,11 +313,16 @@ export function gridFromDeaData(data: DeaData): Grid {
 
 /**
  * The data a run is given: the usable columns of the data rows, null for an
- * empty cell, and the DMU names as the file had them.
+ * empty cell, and the DMU names as the file had them. A chosen column with no
+ * values is given too, for the run to report them as missing.
  */
 export function gridToInput(grid: Grid): InputData {
   const names = headerNames(grid);
-  const columns = names.flatMap((_, c) => (columnProblem(grid, c) === null ? [c] : []));
+  const columns = names.flatMap((name, c) => {
+    const own = grid.names?.[c];
+    const given = grid.names ? own?.held && own.name === name && !hasBadCell(grid, c) : columnProblem(grid, c) === null;
+    return given ? [c] : [];
+  });
   const rows = dataRowIndices(grid).map((r) => grid.rows[r]!);
   const value = (text: string) => (cellKind(text) === 'empty' ? null : pyFloat(text));
   return {
@@ -225,6 +372,8 @@ export function setCell(grid: Grid, row: number, column: number, text: string): 
   const target = grid.rows[row]!;
   while (target.values.length <= column) target.values.push('');
   target.values[column] = text;
+  if (cellKind(text) === 'invalid') (target.typed ??= [])[column] = true;
+  else if (target.typed) target.typed[column] = false;
   // a typed cell is saved as typed
   if (target.originals && column < target.originals.length) target.originals[column] = undefined;
   const edit: CellEdit = {};
@@ -269,9 +418,12 @@ export function removeColumns(grid: Grid, columns: ReadonlySet<number>): string[
   const kept = <T>(list: T[]) => list.filter((_, c) => !columns.has(c));
   grid.categories = kept(grid.categories);
   if (grid.fileLetters) grid.fileLetters = kept(grid.fileLetters);
+  // Array.from: a filter would drop the holes of a sparse array, and move what comes after them
+  if (grid.names) grid.names = kept(Array.from(grid.names));
   for (const row of grid.rows) {
     row.values = kept(row.values);
     if (row.originals) row.originals = kept(row.originals);
+    if (row.typed) row.typed = kept(Array.from(row.typed));
   }
   return removed;
 }

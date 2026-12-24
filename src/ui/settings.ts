@@ -132,17 +132,18 @@ export function categoricalChoices(params: Parameters, usable: readonly string[]
 }
 
 /**
- * Keeps the category parameters consistent with the data's usable
- * categories, as pyDEA's table does when a column becomes unusable or is
- * removed: such a category stops being an input, output or the categorical
- * variable. Restrictions are left to the weights editor.
+ * Takes out of the parameters the categories that no column has any more: such
+ * a category stops being an input, output or the categorical variable.
+ * `categories` are the names that columns hold (categoryNames), so a chosen
+ * column stays, whether or not it can be used. Restrictions are left to the
+ * weights editor.
  */
-export function dropUnusable(params: Parameters, usable: readonly string[]): Parameters {
+export function dropUnusable(params: Parameters, categories: readonly string[]): Parameters {
   let p = params;
   for (const c of [...parameterList(p.INPUT_CATEGORIES), ...parameterList(p.OUTPUT_CATEGORIES)]) {
-    if (!usable.includes(c)) p = setRole(p, c, null);
+    if (!categories.includes(c)) p = setRole(p, c, null);
   }
-  if (p.CATEGORICAL_CATEGORY && !usable.includes(p.CATEGORICAL_CATEGORY)) p = { ...p, CATEGORICAL_CATEGORY: '' };
+  if (p.CATEGORICAL_CATEGORY && !categories.includes(p.CATEGORICAL_CATEGORY)) p = { ...p, CATEGORICAL_CATEGORY: '' };
   return p;
 }
 
@@ -209,11 +210,15 @@ export function keepDataFields(loaded: Parameters, current: Parameters): Paramet
   return p;
 }
 
+/** The inputs and then the outputs the parameters name that no column has, each sorted, as pyDEA lists them. */
+export function missingFromData(params: Parameters, headings: readonly string[]): string[] {
+  return [params.INPUT_CATEGORIES, params.OUTPUT_CATEGORIES].flatMap((value) => parameterList(value).filter((c) => !headings.includes(c)).sort());
+}
+
 /**
  * Loading a parameters file with data: inputs and outputs that the data
- * doesn't have (as a usable column) are dropped, as pyDEA's
- * load_data_file_and_related_params does, and so are their
- * non-discretionary and weakly disposable marks.
+ * doesn't have are dropped, as pyDEA's load_data_file_and_related_params
+ * does, and so are their non-discretionary and weakly disposable marks.
  */
 export function fitToData(params: Parameters, usable: readonly string[]): Parameters {
   const p = { ...params };

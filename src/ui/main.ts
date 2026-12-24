@@ -17,14 +17,18 @@ import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, 
 import {
   addColumns,
   addRows,
-  columnProblem,
+  badChosenCells,
+  categoryNames,
+  chosenColumnProblem,
+  claimColumn,
+  claimNames,
   dataRowIndices,
   emptyGrid,
   gridFromDeaData,
   gridFromTable,
   gridToInput,
   gridToSave,
-  headerProblem,
+  headerNames,
   nameProblems,
   numberText,
   removeColumns,
@@ -32,7 +36,6 @@ import {
   setCell,
   setName,
   unheadedLetters,
-  usableCategories,
 } from './grid.ts';
 import type { Grid } from './grid.ts';
 import {
@@ -42,11 +45,11 @@ import {
   fitToData,
   hasFlag,
   keepDataFields,
+  missingFromData,
   normalizeLoaded,
   RESTRICTION_KINDS,
   restrictionsText,
   returnsToScale,
-  roleOf,
   setFlag,
   setForm,
   setMeasure,
@@ -67,11 +70,6 @@ interface LoadedFile {
   sheet: string;
 }
 
-interface Parked {
-  nonDiscretionary: boolean;
-  weaklyDisposable: boolean;
-}
-
 interface Solution {
   sheets: OutputSheet[];
   params: Parameters;
@@ -81,12 +79,8 @@ interface Solution {
 
 const state = {
   grid: emptyGrid(20, 5),
-  /** The Use as choice of each column (pyDEA's In/Out boxes and categorical choice); kept while a column can't be used, and applied again when it can (as pyDEA's tick variables). */
+  /** The Use as choice of each column (pyDEA's In/Out boxes and categorical choice). Only the user unticks it, also while the column can't be used. */
   roles: [] as (ColumnUse | null)[],
-  /** Each column's last valid category name, to rename it in the parameters (kept while the header is being retyped, as pyDEA's current_categories). */
-  names: [] as (string | null)[],
-  /** The marks of a column's category while the column can't be used (e.g. while a cell is retyped), put back when it can be used again. */
-  parked: [] as (Parked | null)[],
   dataFile: null as LoadedFile | null,
   dataModified: false,
   /** Counts the edits, so that a save that waited for a run knows whether the table changed since. */
@@ -135,9 +129,7 @@ function reportError(error: unknown, what: string): void {
 
 const table = new DataTable($('data-table-wrap'), $('data-pager'), {
   cell(row, column, text) {
-    const before = columnProblem(state.grid, column) === null;
     const edit = setCell(state.grid, row, column, text);
-    if (edit.namedColumn !== undefined) onHeaderNamed(column);
     markDataModified();
     if (edit.namedRow !== undefined || edit.namedColumn !== undefined) {
       // pyDEA names the row and the column; show the names
@@ -148,17 +140,16 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
       again?.focus();
       if (again && selection !== null) again.setSelectionRange(selection, selection);
     }
-    if (before !== (columnProblem(state.grid, column) === null)) columnsChanged();
-    else if (row >= 0) table.refreshColumns(state.roles);
+    // a column named by this edit has a new heading
+    columnsChanged(edit.namedColumn === undefined ? [column] : undefined);
   },
   name(row, text) {
     setName(state.grid, row, text);
     markDataModified();
-    columnsChanged();
+    columnsChanged([]);
   },
   header(column, text) {
     state.grid.categories[column] = text;
-    onHeaderNamed(column);
     markDataModified();
     columnsChanged();
   },
@@ -170,6 +161,11 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     // there is one categorical variable: choosing it for a column takes it from any other
     if (role === 'categorical') state.roles = state.roles.map((r) => (r === 'categorical' ? null : r));
     state.roles[column] = role;
+    // the list can be used only for a column that has a name
+    const { name } = state.grid.names![column]!;
+    state.params = setRole(state.params, name, role === 'categorical' ? null : role);
+    if (role === 'categorical') state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
+    else if (state.params.CATEGORICAL_CATEGORY === name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
     columnsChanged();
   },
 });
@@ -186,30 +182,6 @@ modifyTable.addEventListener('toggle', () => {
   }
 });
 
-/** A column's header changed: rename the category in the parameters if it was and is a valid name (pyDEA's change_category_name). */
-function onHeaderNamed(column: number): void {
-  const valid = headerProblem(state.grid, column) === null;
-  const name = pyStrip(state.grid.categories[column]!);
-  const old = state.names[column] ?? null;
-  // an invalid name (empty, a number, a duplicate) is a step in retyping: keep the last valid one
-  if (!valid) return;
-  // the name now belongs to this column: no other column may rename or clear it as its old name
-  state.names.forEach((n, d) => {
-    if (d !== column && n === name) {
-      state.names[d] = null;
-      state.parked[d] = null;
-    }
-  });
-  // an old name that another column's header now has is that column's category,
-  // unless that column has a name of its own that syncRoles still has to change
-  const oldTaken = state.grid.categories.some((h, d) => {
-    const own = state.names[d] ?? null;
-    return d !== column && pyStrip(h) === old && headerProblem(state.grid, d) === null && (own === null || own === old);
-  });
-  if (old !== null && old !== name && !oldTaken) renameEverywhere(old, name);
-  state.names[column] = name;
-}
-
 /** Renames a category in the parameters and the weights editor. */
 function renameEverywhere(old: string, name: string): void {
   state.params = renameCategory(state.params, old, name);
@@ -223,62 +195,19 @@ function renameEverywhere(old: string, name: string): void {
 }
 
 /**
- * Makes the input and output parameters match the In/Out boxes of the
- * usable columns. A column that can't be used leaves the parameters, as in
- * pyDEA; its non-discretionary, weakly disposable and categorical marks are
- * kept aside and put back when it can be used again, so that retyping a
- * cell or a header doesn't lose them.
+ * After the table or a choice changed: columns take and give up names, and the
+ * parameters and restrictions follow. `edited` is given when only cells
+ * changed (claimNames).
  */
-function syncRoles(): void {
-  const usable = usableCategories(state.grid);
-  // a header can become valid without being edited, when the column it duplicated is renamed or removed
-  state.grid.categories.forEach((header, c) => {
-    if (headerProblem(state.grid, c) !== null) return;
-    const name = pyStrip(header);
-    const old = state.names[c] ?? null;
-    if (old !== null && old !== name) renameEverywhere(old, name);
-    state.names[c] = name;
-  });
-  state.grid.categories.forEach((header, c) => {
-    const p = state.params;
-    if (columnProblem(state.grid, c) !== null) {
-      const name = state.names[c];
-      const leaving = name && !usable.includes(name) && roleOf(p, name) !== null;
-      if (leaving) {
-        state.parked[c] = {
-          nonDiscretionary: hasFlag(p, 'NON_DISCRETIONARY_CATEGORIES', name),
-          weaklyDisposable: hasFlag(p, 'WEAKLY_DISPOSAL_CATEGORIES', name),
-        };
-      }
-      return;
-    }
-    const name = pyStrip(header);
-    const use = state.roles[c] ?? null;
-    const wanted = use === 'categorical' ? null : use;
-    const parked = state.parked[c];
-    if (roleOf(p, name) !== wanted) state.params = setRole(p, name, wanted);
-    if (use === 'categorical') state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
-    else if (state.params.CATEGORICAL_CATEGORY === name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
-    // a usable column's name is unique, so the marks go to this column's category
-    if (wanted && parked) {
-      state.params = setFlag(state.params, 'NON_DISCRETIONARY_CATEGORIES', name, parked.nonDiscretionary);
-      state.params = setFlag(state.params, 'WEAKLY_DISPOSAL_CATEGORIES', name, parked.weaklyDisposable);
-    }
-    state.parked[c] = null;
-  });
-  state.params = dropUnusable(state.params, usable);
-}
-
-function columnsChanged(): void {
-  syncRoles();
+function columnsChanged(edited?: readonly number[]): void {
+  for (const [old, name] of claimNames(state.grid, state.roles, edited)) renameEverywhere(old, name);
+  state.params = dropUnusable(state.params, categoryNames(state.grid));
   table.refreshColumns(state.roles);
   renderAfterCategories();
 }
 
 function renderTable(): void {
   while (state.roles.length < state.grid.categories.length) state.roles.push(null);
-  while (state.names.length < state.grid.categories.length) state.names.push(null);
-  while (state.parked.length < state.grid.categories.length) state.parked.push(null);
   table.render(state.grid, state.roles);
 }
 
@@ -320,8 +249,7 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   headingWarning = null;
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
-  state.parked = grid.categories.map(() => null);
-  state.names = grid.categories.map((_, c) => (headerProblem(grid, c) === null ? pyStrip(grid.categories[c]!) : null));
+  claimNames(grid, state.roles);
   state.dataFile = file;
   state.dataModified = false;
   const cleared = { ...state.params };
@@ -341,13 +269,16 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   renderWeights();
 }
 
-/** Sets the columns' Use as lists to match the parameters (pyDEA's on_load_categories). */
+/** Sets the columns' Use as lists to match the parameters (pyDEA's on_load_categories), also of columns that can't be used. */
 function rolesFromParams(): void {
-  state.roles = state.grid.categories.map((header, c) => {
-    if (columnProblem(state.grid, c) !== null) return null;
-    const name = pyStrip(header);
-    return name === state.params.CATEGORICAL_CATEGORY ? 'categorical' : roleOf(state.params, name);
-  });
+  state.roles = state.grid.categories.map(() => null);
+  const choose = (name: string, use: ColumnUse) => {
+    const column = claimColumn(state.grid, name);
+    if (column !== null) state.roles[column] ??= use;
+  };
+  for (const name of parameterList(state.params.INPUT_CATEGORIES)) choose(name, 'input');
+  for (const name of parameterList(state.params.OUTPUT_CATEGORIES)) choose(name, 'output');
+  if (state.params.CATEGORICAL_CATEGORY) choose(state.params.CATEGORICAL_CATEGORY, 'categorical');
 }
 
 /**
@@ -511,7 +442,6 @@ $('add-rows').addEventListener('click', () => {
 $('add-columns').addEventListener('click', () => {
   const n = countFrom('column-count');
   addColumns(state.grid, n);
-  for (let i = 0; i < n; i++) state.roles.push(null), state.names.push(null), state.parked.push(null);
   renderTable();
 });
 $('remove-rows').addEventListener('click', () => {
@@ -520,19 +450,20 @@ $('remove-rows').addEventListener('click', () => {
   table.selectedRows.clear();
   markDataModified();
   renderTable();
-  columnsChanged();
+  columnsChanged([...state.grid.categories.keys()]);
 });
 $('remove-columns').addEventListener('click', () => {
   if (!table.selectedColumns.size) return showMessage('info', 'Tick the Select box above each column to remove, then press Remove selected columns.');
   const removed = table.selectedColumns;
   for (const c of removed) {
-    const name = state.names[c];
-    if (name) state.params = setRole(state.params, name, null);
+    const own = state.grid.names?.[c];
+    if (!own?.held) continue;
+    state.params = setRole(state.params, own.name, null);
+    // before another column can take the name
+    if (state.params.CATEGORICAL_CATEGORY === own.name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
   }
   removeColumns(state.grid, removed);
   state.roles = state.roles.filter((_, c) => !removed.has(c));
-  state.names = state.names.filter((_, c) => !removed.has(c));
-  state.parked = state.parked.filter((_, c) => !removed.has(c));
   table.selectedColumns.clear();
   markDataModified();
   renderTable();
@@ -732,49 +663,55 @@ async function loadParameters(files: File[]): Promise<void> {
   }
   const withoutData = $<HTMLInputElement>('load-without-data').checked;
   let params: Parameters;
-  let keepWeights = withoutData;
+  /** The names the parameters give that the data does not have; null if they are loaded without data. */
+  let missing: string[] | null = null;
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
     const wanted = dataFileName(loaded);
     const chosen = matchDataFile(loaded, files.filter((f) => f !== paramsFile));
     const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
-    if (chosen) {
-      if (!(await loadData(chosen))) return;
-      params = { ...fitToData(loaded, usableCategories(state.grid)), DATA_FILE: chosen.name };
-    } else if (current) {
-      params = { ...fitToData(loaded, usableCategories(state.grid)), DATA_FILE: state.dataFile!.name };
+    if (chosen || current) {
+      if (chosen && !(await loadData(chosen))) return;
+      // the columns the file names get those names, also ones with values that can't be used
+      for (const name of [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]) {
+        if (name) claimColumn(state.grid, name);
+      }
+      missing = missingFromData(loaded, headerNames(state.grid));
+      params = { ...fitToData(loaded, categoryNames(state.grid)), DATA_FILE: chosen ? chosen.name : state.dataFile!.name };
     } else {
       showMessage(
         'warning',
         `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. To load both, select the parameters file and ${wanted || 'its data file'} together.`,
       );
       params = keepDataFields(loaded, state.params);
-      keepWeights = true;
     }
   }
-  const usable = usableCategories(state.grid);
+  const categories = categoryNames(state.grid);
   // with the data kept, the weights editor stays as it is, with lines not validated yet, as in pyDEA
-  if (!keepWeights) {
+  if (missing) {
     // the weights editor keeps only restrictions it can read (pyDEA's WeightFrame)
     for (const { name } of RESTRICTION_KINDS) {
-      const checked = checkRestrictions(restrictionsText(params[name]), name, usable);
+      const checked = checkRestrictions(restrictionsText(params[name]), name, categories);
       params[name] = checked.value;
       state.weightTexts[name] = restrictionsText(checked.value);
     }
     state.weightLines = null;
   }
-  const normalized = normalizeLoaded(params, usable);
+  const normalized = normalizeLoaded(params, categories);
   for (const warning of normalized.warnings) showMessage('warning', warning);
   state.params = normalized.params;
   state.paramsFile = paramsFile.name;
-  // marks kept aside belong to the parameters before this file
-  state.parked = state.grid.categories.map(() => null);
   rolesFromParams();
-  syncRoles();
   $('params-file-name').textContent = `Parameters loaded from file: ${paramsFile.name}`;
   renderTable();
-  renderAfterCategories();
+  columnsChanged();
   renderWeights();
+  if (missing) {
+    const lines = missing.map((name) => `The parameters name <${name}>, which is not in the data.`);
+    const bad = badChosenCells(state.grid, state.roles);
+    if (bad) lines.push(bad);
+    if (lines.length) showMessage('warning', el('div', {}, ...lines.map((line) => el('div', {}, line))));
+  }
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }
 
@@ -834,10 +771,10 @@ $('weights').addEventListener('input', (event) => {
 
 /** pyDEA's on_validate_weights: the parameters get the valid lines, and invalid ones are shown. Returns whether all were valid. */
 function validateWeights(): boolean {
-  const usable = usableCategories(state.grid);
+  const categories = categoryNames(state.grid);
   const lines = {} as Record<RestrictionKind, CheckedLine[]>;
   for (const { name } of RESTRICTION_KINDS) {
-    const checked = checkRestrictions(state.weightTexts[name], name, usable);
+    const checked = checkRestrictions(state.weightTexts[name], name, categories);
     lines[name] = checked.lines;
     state.params = { ...state.params, [name]: checked.value };
   }
@@ -865,10 +802,11 @@ cancelButton.addEventListener('click', () => {
 async function run(): Promise<void> {
   if (state.running) return;
   clearMessages();
+  // pyDEA's order, and before the restrictions are checked, so that a run that stops here loses none
+  const problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
+  if (problem) return void showMessage('error', problem);
   const weightsOk = validateWeights();
   if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
-  const problems = nameProblems(state.grid);
-  if (problems) return void showMessage('error', problems);
   const input = gridToInput(state.grid);
   const dataFile = state.dataFile?.name ?? '';
   const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };

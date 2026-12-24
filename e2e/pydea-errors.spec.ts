@@ -8,11 +8,12 @@
  * - a value the option controls don't have is replaced by the default, with
  *   the GUI's warning (options_frame_gui.py: set_one_radio_btn,
  *   set_rts_check_btns, set_categorical_box), and the run then solves;
- * - categories that are not valid columns of the data (unknown, or a column
- *   with a text or negative cell, or with no values) are left out (params_frame_gui.py:
- *   add_categories), and weight restrictions that don't parse or name such a
- *   category are left out of the weights editor (weight_frame_gui.py:
- *   _add_given_weights), without a message.
+ * - categories that are not columns of the data are left out, with a warning
+ *   (params_frame_gui.py: add_categories), and weight restrictions that don't
+ *   parse or name such a category are left out of the weights editor
+ *   (weight_frame_gui.py: _add_given_weights), without a message;
+ * - a column with a text, negative or non-finite value stays chosen, with a
+ *   warning, and the run stops.
  * Every other case stops the run with the CLI's message (or webDEA's clearer
  * one, docs/differences.md).
  */
@@ -31,6 +32,9 @@ interface Expected {
 
 const radioDefault = (name: string) => `Parameter <${name}> does not have valid values. It will be set to default`;
 const NO_CATEGORIES = 'Both input and output categories must be specified';
+const missing = (name: string) => `The parameters name <${name}>, which is not in the data.`;
+/** A bad cell: shown when the parameters are loaded, and again when the run stops. */
+const bad = (message: string) => ({ warning: message, error: message });
 
 const EXPECTED: Record<string, Expected> = {
   error_bad_form: { warning: radioDefault('DEA_FORM') },
@@ -42,7 +46,7 @@ const EXPECTED: Record<string, Expected> = {
   error_constraint_category: {},
   error_constraint_syntax: {},
   error_price_ratio_category: {},
-  error_unknown_category: {},
+  error_unknown_category: { warning: missing('Beds') },
   error_weak_unknown: {},
   error_missing_bad_value: { warning: radioDefault('MISSING_VALUES') },
   error_missing_categorical: { error: 'DMU <F> has no value for category <L>. Dummy values for missing data cannot be used for this category' },
@@ -51,12 +55,12 @@ const EXPECTED: Record<string, Expected> = {
   error_missing_every_dmu: {
     error: 'Every DMU has a missing value for a category the model uses: A (no value for I2); B (no value for I1); C (no value for I2, O1)',
   },
-  error_text_cell: { error: NO_CATEGORIES },
-  error_negative_value: { error: NO_CATEGORIES },
+  error_text_cell: bad('DMU <B> has <abc> for category <I1>, which is not a number. Correct it, or stop using I1.'),
+  error_negative_value: bad('DMU <B> has the value -1.0 for category <I1>. Values must not be negative. Correct it, or stop using I1.'),
   error_no_outputs: { error: NO_CATEGORIES },
   error_category_both_sides: { error: 'Category: Nurses was previously added to input categories' },
   error_duplicate_names: { error: 'DMU <A> appears more than once, in rows 2 and 4.' },
-  error_nan_cell: { error: 'Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers' },
+  error_nan_cell: bad('DMU <B> has the value nan for category <I1>. Values must be finite numbers. Correct it, or stop using I1.'),
   error_nd_all_inputs: { error: 'Too many non-discretionary categories. At least one input must be discretionary' },
   error_nd_wrong_side: { error: 'For input-oriented model only input categories can be non-discretionary' },
   error_non_radial: { error: 'Orientation <non> (non-oriented) is only available with <MODEL_TYPE> SBM' },

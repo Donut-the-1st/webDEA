@@ -40,7 +40,7 @@ If you do not have any data handy, there are some examples built in.
 5. **Press Run.** If it is taking too long, **Cancel** will stop it.
 6. **Save the solution** as either an Excel workbook or a zip file of csv files.
 
-Every value in a category you use must be a number that is zero or more. The table highlights any zeros, along with any cells that are negative or not a number. Zeros are allowed, but a category with any of the other problems can't be used until those cells are fixed.
+Every value in a category you use must be a number that is zero or more. The table highlights any zeros, along with any cells that are negative or not a number. Zeros are allowed, but a column with any of the other problems can't be chosen until those cells are fixed. A column you have already chosen stays chosen if a cell or its heading goes bad: it is marked, and **Run** tells you what is wrong instead of solving. Correct it, or set the column to **Not used**. Columns you don't use never stop a run.
 
 Empty cells are treated as missing values. By default a DMU with a missing value in a category you use is left out of the run, and webDEA will tell you which ones were left out. The **Missing values** option can keep them in instead.
 

@@ -334,7 +334,10 @@ export function compareCsv(got: Map<string, string>, want: Map<string, string>, 
     const gotText = got.get(name)!;
     if (!gotText.startsWith(UTF8_MARK)) out.push(`${label}: no UTF-8 marker`);
     if (!wantText.startsWith(UTF8_MARK)) out.push(`${label}: pyDEA's file has no UTF-8 marker`);
-    const lines = (text: string) => (text.startsWith(UTF8_MARK) ? text.slice(1) : text).split(/\r?\n/);
+    if (gotText.startsWith(UTF8_MARK + UTF8_MARK)) out.push(`${label}: a second UTF-8 marker`);
+    if (wantText.startsWith(UTF8_MARK + UTF8_MARK)) out.push(`${label}: pyDEA's file has a second UTF-8 marker`);
+    // reported above, so the lines are compared without any
+    const lines = (text: string) => text.replace(/^\uFEFF+/, '').split(/\r?\n/);
     let g = lines(gotText);
     let w = lines(wantText);
     if (name === 'Parameters') {

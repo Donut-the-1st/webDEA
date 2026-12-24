@@ -119,6 +119,14 @@ describe('csv', () => {
     expect(compareCsv(want, without, options)).toEqual(["EfficiencyScores.csv: pyDEA's file has no UTF-8 marker"]);
   });
 
+  // the Parameters sheet's first three lines are not compared, so only the marker check can see it there
+  test.each(['EfficiencyScores', 'Parameters'])('a second UTF-8 marker in %s.csv is reported, from either program', (name) => {
+    const want = pydeaCsvFiles(ENV);
+    const doubled = new Map(want).set(name, `\uFEFF${want.get(name)!}`);
+    expect(compareCsv(doubled, want, options)).toEqual([`${name}.csv: a second UTF-8 marker`]);
+    expect(compareCsv(want, doubled, options)).toEqual([`${name}.csv: pyDEA's file has a second UTF-8 marker`]);
+  });
+
   test("pyDEA's Windows line ends are accepted, a changed line still reported", () => {
     const want = new Map([...pydeaCsvFiles(ENV)].map(([name, text]) => [name, text.replace(/\r?\n/g, '\r\n')]));
     expect(compareCsv(pydeaCsvFiles(ENV), want, options)).toEqual([]);

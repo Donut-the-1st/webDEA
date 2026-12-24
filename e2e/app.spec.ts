@@ -846,6 +846,9 @@ test('a save that waits for a run: later edits stay unsaved, and cancelling says
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
   const save = page.getByRole('button', { name: 'Save data', exact: true });
   const alerts = page.getByRole('alert');
+  // Four models, so that the run is still going on when the page is used: when it
+  // ends, the page shows the solution, and the data and its Save button are hidden.
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
   await cellInput.fill('11');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const downloading = page.waitForEvent('download', { timeout: 90_000 });
@@ -857,7 +860,6 @@ test('a save that waits for a run: later edits stay unsaved, and cancelling says
   await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
 
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({ timeout: 90_000 });
-  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
   await page.getByRole('tab', { name: 'Data', exact: true }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await save.click();

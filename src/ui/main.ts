@@ -7,8 +7,8 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { blankHeadingMessage, describeBlankHeadings, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
-import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet } from '../io/index.ts';
+import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
+import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
@@ -350,7 +350,12 @@ function rolesFromParams(): void {
   });
 }
 
-async function readDataFile(file: File, askSheet = true): Promise<{ table: FileTable; bytes: Uint8Array } | null> {
+/**
+ * Reads a data file, asking what it has to: the sheet, whether to leave out a
+ * title, and the decimal mark. Null if the user cancels, or there is nothing
+ * to load. `leftOut` is the title that was left out.
+ */
+async function readDataFile(file: File, askSheet = true): Promise<{ table: FileTable; bytes: Uint8Array; leftOut?: TitleGuess } | null> {
   const buffer = await readFile(file);
   const bytes = new Uint8Array(buffer);
   let sheet = '';
@@ -366,14 +371,32 @@ async function readDataFile(file: File, askSheet = true): Promise<{ table: FileT
       sheet = chosen;
     } else sheet = names[0]!;
   }
-  const read = (decimalMark?: DecimalMark) => client.request('readData', { fileName: file.name, bytes: buffer.slice(0), sheet, decimalMark });
+  let headingRow: number | undefined;
+  const read = (decimalMark?: DecimalMark) => client.request('readData', { fileName: file.name, bytes: buffer.slice(0), sheet, decimalMark, headingRow });
   let table = await read();
+  // the title first: without it, the headings are not taken for values when the decimal mark is worked out
+  let leftOut: TitleGuess | undefined;
+  if (table.titleGuess) {
+    const answer = await askAboutTitle(table.titleGuess);
+    if (answer === 'cancel') return null;
+    if (answer === 'yes') {
+      leftOut = table.titleGuess;
+      headingRow = leftOut.headingRow;
+      table = await read();
+    }
+  }
   if (table.decimalQuestion !== undefined) {
     const mark = await chooseDecimalMark(table.decimalQuestion);
     if (!mark) return null;
     table = await read(mark);
   }
-  return { table, bytes };
+  return { table, bytes, leftOut };
+}
+
+/** Asks whether the headings below a title should be used (pyDEA's ask_about_title). */
+async function askAboutTitle(guess: TitleGuess): Promise<'yes' | 'no' | 'cancel'> {
+  $('title-question').textContent = describeTitle(guess);
+  return (await openDialog($<HTMLDialogElement>('title-dialog'))) as 'yes' | 'no' | 'cancel';
 }
 
 async function chooseSheet(names: string[]): Promise<string | null> {
@@ -418,6 +441,11 @@ async function loadData(file: File): Promise<boolean> {
     }
     setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
     status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${dataRowIndices(state.grid).length} DMUs.`;
+    if (read.leftOut) {
+      const { titleRow, headingRow } = read.leftOut;
+      status.textContent += headingRow - 1 === titleRow ? ` The title in row ${titleRow} was left out.` : ` Rows ${titleRow} to ${headingRow - 1}, above the headings, were left out.`;
+      showMessage('warning', describeLeftOutRows(read.leftOut));
+    }
     showHeadingWarning(describeBlankHeadings(read.table));
     return true;
   } catch (error) {

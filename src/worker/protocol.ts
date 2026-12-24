@@ -7,7 +7,7 @@ export interface Requests {
   /** The sheet names of an xlsx file. */
   sheetNames: { request: { bytes: ArrayBuffer }; response: string[] };
   /** A data file read as pyDEA reads it. */
-  readData: { request: { fileName: string; bytes: ArrayBuffer; sheet: string; decimalMark?: DecimalMark }; response: DataTable };
+  readData: { request: { fileName: string; bytes: ArrayBuffer; sheet: string; decimalMark?: DecimalMark; headingRow?: number }; response: DataTable };
   /** A run of every model the parameters ask for, and its solution sheets. */
   run: { request: { input: InputData; params: Parameters }; response: RunResult };
   /** A solution file: xlsx, or a zip file of csv files. */

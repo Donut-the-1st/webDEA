@@ -4,9 +4,10 @@
  * run uses, as its convert_to_dictionary does.
  *
  * A cell with only spaces, or with an xlsx error, is empty. The first
- * non-empty row holds the categories. The DMU names are in the column
- * dmuColumnOf finds; its heading, if any, names that column and is not a
- * category. A column right of the names with values but no heading is read
+ * non-empty row holds the categories, unless the caller gives the row of the
+ * headings; a first row that looks like a title is reported (findTitle). The
+ * DMU names are in the column dmuColumnOf finds; its heading, if any, names
+ * that column and is not a category. A column right of the names with values but no heading is read
  * too, with an empty category, but a run doesn't use it. A later row is read
  * if it has a name or a value in some column.
  */
@@ -59,6 +60,20 @@ export interface DataTable {
    * the answer.
    */
   decimalQuestion?: string;
+  /** Set if the first row looks like a title above the headings; not set when the heading row was given. */
+  titleGuess?: TitleGuess;
+}
+
+/** A first row that looks like a title, not like headings (pyDEA's TitleGuess). */
+export interface TitleGuess {
+  /** The title as it is shown: on one line, and cut short if long. */
+  title: string;
+  /** The title's row in the file or sheet (1 for the first). */
+  titleRow: number;
+  /** The row that would be the headings. */
+  headingRow: number;
+  /** The cells of that row that have something in them. */
+  headings: string[];
 }
 
 export type DecimalMark = ',' | '.';
@@ -183,6 +198,49 @@ function cellName(cell: string | number | boolean | Date): Name {
   return typeof cell === 'number' ? cell : nameText(cell);
 }
 
+/** A longer title is cut short where it is shown. */
+const MAX_TITLE_LENGTH = 80;
+
+/** A title as it is shown: a date without a time of midnight, on one line, cut short if long. */
+function titleText(title: Name): string {
+  const line = nameText(title)
+    .split(/[\s\u001c-\u001f\u0085]+/)
+    .filter(Boolean)
+    .join(' ');
+  const characters = [...line];
+  return characters.length > MAX_TITLE_LENGTH ? `${pyStrip(characters.slice(0, MAX_TITLE_LENGTH - 1).join(''))}\u2026` : line;
+}
+
+/**
+ * pyDEA's find_title: a title is suspected when the first non-empty row has
+ * one filled cell and a later row has at least three. The first row below it
+ * with at least two filled cells is offered as the headings.
+ */
+function findTitle(grid: Cell[][]): TitleGuess | undefined {
+  const rows = grid.flatMap((row, index) => {
+    const filled = filledColumns(row);
+    return filled.length ? [{ cells: filled.map((column) => cellName(row[column]!)), line: index + 1 }] : [];
+  });
+  const title = rows[0];
+  if (!title || title.cells.length !== 1 || !rows.some((row) => row.cells.length >= 3)) return undefined;
+  const headings = rows.find((row) => row.cells.length >= 2)!;
+  // a date at midnight is a date without a time
+  const value = title.cells[0]!;
+  const date = grid[title.line - 1]!.some((cell) => cell instanceof Date) ? nameText(value).replace(/ 00:00:00$/, '') : value;
+  return { title: titleText(date), titleRow: title.line, headingRow: headings.line, headings: headings.cells.map(nameText) };
+}
+
+/** The rows from `headingRow` on: those above it are left empty, so that every row keeps its number. */
+function fromRow(grid: Cell[][], headingRow: number): Cell[][] {
+  return grid.map((row, index) => (index < headingRow - 1 ? [] : row));
+}
+
+/** The title of a table read without a given heading row, as the property it adds to the table. */
+function titleOf(grid: Cell[][], headingRow: number | undefined): { titleGuess?: TitleGuess } {
+  const titleGuess = headingRow === undefined ? findTitle(grid) : undefined;
+  return titleGuess ? { titleGuess } : {};
+}
+
 /** pyDEA's read_data_table on rows of cells. */
 function readRows(grid: Cell[][], toValue: ToValue): Omit<DataTable, 'sheet'> {
   /** The category of each column that is read, '' where it has no heading. */
@@ -249,6 +307,19 @@ export function describeBlankHeadings(table: DataTable): string[] {
   return table.categories.flatMap((category, i) => (category === '' ? [blankHeadingMessage(columnLetter(table.columns[i]!))] : []));
 }
 
+/** pyDEA's describe_title, as its window asks it. */
+export function describeTitle({ title, titleRow, headingRow, headings }: TitleGuess): string {
+  return `Row ${titleRow} looks like a title: ${title}. Use row ${headingRow} as the headings? Row ${headingRow} has: ${headings.join(', ')}.`;
+}
+
+/** pyDEA's describe_left_out_rows: what was left out when the headings below a title were used. */
+export function describeLeftOutRows({ titleRow, headingRow }: TitleGuess): string {
+  const last = headingRow - 1;
+  return last === titleRow
+    ? `Row ${last}, above the headings, was left out. Saved data will not include it.`
+    : `Rows ${titleRow} to ${last}, above the headings, were left out. Saved data will not include them.`;
+}
+
 /** A semicolon file's table, with decimal commas or points (docs/differences.md). */
 function readSemicolonRows(grid: Cell[][], mark: DecimalMark | undefined): Omit<DataTable, 'sheet'> {
   // the cells that could be values, as text: a csv file has no other cells
@@ -259,19 +330,48 @@ function readSemicolonRows(grid: Cell[][], mark: DecimalMark | undefined): Omit<
   return { ...table, decimalQuestion: (texts.find(isUnclear) ?? texts.find(dependsOnMark))! };
 }
 
+/** A row, read with ',' as the delimiter, that shows the file is delimited by ';': one cell, with semicolons and no commas. */
+const isSemicolonRow = (row: string[] | undefined): boolean => row !== undefined && row.length === 1 && row[0]!.includes(';');
+
+/** Whether a row has something in it, to choose the delimiter by. */
+const hasText = (row: string[]): boolean => row.some((cell) => cell !== '');
+
 /**
- * Reads csv text. A file whose first non-empty row has semicolons and no
- * commas is read with ';' as the delimiter, and with the decimal mark given
- * or the one its values show (docs/differences.md); any other file is read
- * as pyDEA reads it.
+ * The delimiter of a csv file, from its rows read with each. The row of the
+ * headings decides: the first non-empty one, or the one below a title. A
+ * title above the headings does not.
  */
-export function readCsvData(text: string, mark?: DecimalMark): DataTable {
-  const grid = readPythonCsv(text, ',');
-  const firstRow = grid.find((row) => row.some((cell) => cell !== ''));
-  if (firstRow && firstRow.length === 1 && firstRow[0]!.includes(';')) {
-    return { ...readSemicolonRows(readPythonCsv(text, ';'), mark), sheet: '', delimiter: ';' };
+function delimiterOf(commas: string[][], semicolons: () => string[][], headingRow: number | undefined): ',' | ';' {
+  if (headingRow !== undefined) return isSemicolonRow(commas.slice(headingRow - 1).find(hasText)) ? ';' : ',';
+  const first = commas.find(hasText);
+  if (isSemicolonRow(first)) {
+    // a comma file whose title has a semicolon: nothing from the headings down has one
+    const title = findTitle(commas);
+    return title && !commas.slice(title.headingRow - 1).some((row) => row.some((cell) => cell.includes(';'))) ? ',' : ';';
   }
-  return { ...readRows(grid, pyFloatOrText), sheet: '', delimiter: ',' };
+  // a title of a semicolon file typed without its semicolons, or with a
+  // comma and padded with them ("Banks, 2025;;")
+  if (!first || (first.length > 1 && !first.at(-1)!.endsWith(';'))) return ',';
+  // a comma file with a title: its headings have no semicolon
+  const commaTitle = findTitle(commas);
+  if (commaTitle && !commas[commaTitle.headingRow - 1]!.some((cell) => cell.includes(';'))) return ',';
+  const title = findTitle(semicolons());
+  return title && isSemicolonRow(commas[title.headingRow - 1]) ? ';' : ',';
+}
+
+/**
+ * Reads csv text. A file whose headings have semicolons and no commas is read
+ * with ';' as the delimiter, and with the decimal mark given or the one its
+ * values show (docs/differences.md); any other file is read as pyDEA reads it.
+ * With `headingRow`, the rows above it are ignored.
+ */
+export function readCsvData(text: string, mark?: DecimalMark, headingRow?: number): DataTable {
+  const commas = readPythonCsv(text, ',');
+  const delimiter = delimiterOf(commas, () => readPythonCsv(text, ';'), headingRow);
+  const rows = delimiter === ',' ? commas : readPythonCsv(text, ';');
+  const grid = fromRow(rows, headingRow ?? 1);
+  const table = delimiter === ',' ? readRows(grid, pyFloatOrText) : readSemicolonRows(grid, mark);
+  return { ...table, sheet: '', delimiter, ...titleOf(rows, headingRow) };
 }
 
 /** The sheet names of an xlsx file, in workbook order. */
@@ -321,7 +421,7 @@ function xlsxNumber(text: string): number {
 }
 
 /** Reads the named sheet of an xlsx file, or the first sheet if no name is given (pyDEA's XLSXReader). */
-export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''): Promise<DataTable> {
+export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = '', headingRow?: number): Promise<DataTable> {
   const input = toUint8Array(bytes);
   let name = sheet;
   if (!name) {
@@ -332,7 +432,7 @@ export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''):
   const data = await readXlsxSheet(input, name);
   // whole numbers too large for a double, by position, to refuse them as names
   const largeIntegers = new Map<string, string>();
-  const grid: Cell[][] = data.map((row, r) =>
+  const cells: Cell[][] = data.map((row, r) =>
     row.map((cell, c) => {
       // XML reads CR LF as a line feed, as openpyxl does; read-excel-file keeps both
       if (typeof cell === 'string') return cell.replace(/\r\n/g, '\n');
@@ -342,9 +442,10 @@ export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''):
       return value;
     }),
   );
+  const grid = fromRow(cells, headingRow ?? 1);
   const table = readRows(grid, pyFloatOrText);
   if (largeIntegers.size) checkNameIntegers(grid, table, name, largeIntegers);
-  return { ...table, sheet: name };
+  return { ...table, sheet: name, ...titleOf(cells, headingRow) };
 }
 
 /**
@@ -426,10 +527,17 @@ export function detectFileFormat(fileName: string, bytes?: Uint8Array | ArrayBuf
  * Reads a data file as pyDEA's read_data does: .xlsx or .csv by its
  * extension (case ignored, see docs/differences.md), or by its content when
  * the name has no extension (detectFileFormat). `mark` is the decimal mark
- * of a semicolon file, if the user has said.
+ * of a semicolon file, if the user has said. With `headingRow` (the row below
+ * a title), that row holds the categories and the rows above are ignored.
  */
-export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBuffer, sheet = '', mark?: DecimalMark): Promise<DataTable> {
-  return detectFileFormat(fileName, bytes) === 'xlsx' ? readXlsxData(bytes, sheet) : readCsvData(decodeText(bytes), mark);
+export async function readDataFile(
+  fileName: string,
+  bytes: Uint8Array | ArrayBuffer,
+  sheet = '',
+  mark?: DecimalMark,
+  headingRow?: number,
+): Promise<DataTable> {
+  return detectFileFormat(fileName, bytes) === 'xlsx' ? readXlsxData(bytes, sheet, headingRow) : readCsvData(decodeText(bytes), mark, headingRow);
 }
 
 /**

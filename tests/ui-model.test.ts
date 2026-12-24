@@ -554,6 +554,14 @@ describe('chosen columns', () => {
     expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but its heading <7> can\'t be used.');
   });
 
+  test('of two columns with one number heading a parameters file claims the one whose values can be used', () => {
+    const claimed = (csv: string) => claimColumn(load(csv), '7');
+    expect(claimed('DMU,7,7,O\nD0,5,9,1\nD1,-1,5,1\n')).toBe(1);
+    expect(claimed('DMU,7,7,O\nD0,5,9,1\nD1,1,5,1\n')).toBe(0);
+    // neither can be used: the first, to be marked
+    expect(claimed('DMU,7,7,O\nD0,x,9,1\nD1,1,-5,1\n')).toBe(0);
+  });
+
   test('a parameters file claims a column that can\'t be used, and names the ones the data does not have', () => {
     const g = load('DMU,I,H,H,O\nX,abc,1,2,3\n');
     expect(claimColumn(g, 'I')).toBe(0);

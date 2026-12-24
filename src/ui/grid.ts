@@ -256,8 +256,11 @@ export function claimColumn(grid: Grid, name: string): number | null {
   const names = (grid.names ??= []);
   const holder = names.findIndex((n) => n?.held && n.name === name);
   if (holder >= 0) return holder;
-  const column = headerNames(grid).findIndex((heading, c) => heading === name && name !== '' && !names[c]?.held);
-  if (column < 0) return null;
+  const headings = headerNames(grid);
+  const free = [...headings.keys()].filter((c) => headings[c] === name && name !== '' && !names[c]?.held);
+  // as for a heading that can be typed, a column whose values can be used comes first
+  const column = free.find((c) => valuesProblem(grid, c) === null) ?? free[0];
+  if (column === undefined) return null;
   forgetName(names, name);
   names[column] = { name, held: true, claimed: categoryNameProblem(name, column, []) !== null };
   return column;

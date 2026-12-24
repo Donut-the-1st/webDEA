@@ -20,6 +20,7 @@ import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
 import { roundSignificant } from '../core/pyformat.ts';
 import { detectFileFormat, fileExtension } from './read-data.ts';
 import type { FileFormat } from './read-data.ts';
+import { csvBytes } from './text.ts';
 
 /** A cell of the edited table: its text, or a number. */
 export type TableValue = string | number;
@@ -114,5 +115,5 @@ export async function dataFileBytes(fileName: string, table: DataTableToSave, sh
     if (error instanceof DeaError) throw new DeaError(`File ${fileName} has unsupported output format`);
     throw error;
   }
-  return format === 'xlsx' ? dataToXlsx(table, sheet, existing) : new TextEncoder().encode(dataToCsv(table));
+  return format === 'xlsx' ? dataToXlsx(table, sheet, existing) : csvBytes(dataToCsv(table));
 }

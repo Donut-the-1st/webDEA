@@ -329,22 +329,68 @@ function rolesFromParams(): void {
 }
 
 /**
- * Reads a data file, asking what it has to: the sheet, whether to leave out a
- * title, and the decimal mark. Null if the user cancels, or there is nothing
- * to load. `leftOut` is the title that was left out.
+ * One choice of data to load: a data file, an example, or a parameters file
+ * with its data. Loading waits for files, for a run and for the user's
+ * answers, and another choice can be made meanwhile: only the last one counts.
  */
-async function readDataFile(file: File, askSheet = true): Promise<{ table: FileTable; bytes: Uint8Array; leftOut?: TitleGuess } | null> {
+interface Load {
+  /** Loads are numbered as the user chooses them. */
+  order: number;
+  /** Aborted when a later load starts, to close a question that is open. */
+  stop: AbortController;
+  /** To call when the load is over: it was used, failed, or was cancelled or replaced. */
+  finish: () => void;
+  /** Resolves when all loads chosen before this one are over. */
+  earlierFinished: Promise<unknown>;
+}
+
+let loadsChosen = 0;
+let allFinished: Promise<unknown> = Promise.resolve();
+function newLoad(): Load {
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const earlierFinished = allFinished;
+  allFinished = Promise.all([earlierFinished, finished]);
+  return { order: ++loadsChosen, stop: new AbortController(), finish, earlierFinished };
+}
+/** The last load of data that started. */
+let lastLoad = newLoad();
+lastLoad.finish();
+/** The order of the last parameters file that could be read, and whose data, if it has any, started to load. */
+let lastParameters = 0;
+
+/** Whether a later load of data has started, so that this one must stop. */
+function isReplaced(load: Load): boolean {
+  return load.order < lastLoad.order;
+}
+
+/** Starts a load, once the user agreed to discard the data: earlier ones stop. */
+function startLoad(load: Load): void {
+  lastLoad.stop.abort();
+  lastLoad.finish();
+  lastLoad = load;
+}
+
+/**
+ * Reads a data file, asking what it has to: the sheet, whether to leave out a
+ * title, and the decimal mark. Null if the user cancels, there is nothing to
+ * load, or a later load has started. `leftOut` is the title that was left out.
+ */
+async function readDataFile(file: File, load: Load): Promise<{ table: FileTable; bytes: Uint8Array; leftOut?: TitleGuess } | null> {
+  const { signal } = load.stop;
   const buffer = await readFile(file);
+  if (signal.aborted) return null;
   const bytes = new Uint8Array(buffer);
   let sheet = '';
   if (detectFileFormat(file.name, bytes) === 'xlsx') {
     const names = await client.request('sheetNames', { bytes: buffer.slice(0) });
+    if (signal.aborted) return null;
     if (names.length === 0) {
       showMessage('error', 'The workbook has no sheets');
       return null;
     }
-    if (names.length > 1 && askSheet) {
-      const chosen = await chooseSheet(names);
+    if (names.length > 1) {
+      const chosen = await chooseSheet(names, signal);
       if (!chosen) return null;
       sheet = chosen;
     } else sheet = names[0]!;
@@ -352,40 +398,43 @@ async function readDataFile(file: File, askSheet = true): Promise<{ table: FileT
   let headingRow: number | undefined;
   const read = (decimalMark?: DecimalMark) => client.request('readData', { fileName: file.name, bytes: buffer.slice(0), sheet, decimalMark, headingRow });
   let table = await read();
+  if (signal.aborted) return null;
   // the title first: without it, the headings are not taken for values when the decimal mark is worked out
   let leftOut: TitleGuess | undefined;
   if (table.titleGuess) {
-    const answer = await askAboutTitle(table.titleGuess);
+    const answer = await askAboutTitle(table.titleGuess, signal);
     if (answer === 'cancel') return null;
     if (answer === 'yes') {
       leftOut = table.titleGuess;
       headingRow = leftOut.headingRow;
       table = await read();
+      if (signal.aborted) return null;
     }
   }
   if (table.decimalQuestion !== undefined) {
-    const mark = await chooseDecimalMark(table.decimalQuestion);
+    const mark = await chooseDecimalMark(table.decimalQuestion, signal);
     if (!mark) return null;
     table = await read(mark);
+    if (signal.aborted) return null;
   }
   return { table, bytes, leftOut };
 }
 
 /** Asks whether the headings below a title should be used (pyDEA's ask_about_title). */
-async function askAboutTitle(guess: TitleGuess): Promise<'yes' | 'no' | 'cancel'> {
+async function askAboutTitle(guess: TitleGuess, signal: AbortSignal): Promise<'yes' | 'no' | 'cancel'> {
   $('title-question').textContent = describeTitle(guess);
-  return (await openDialog($<HTMLDialogElement>('title-dialog'))) as 'yes' | 'no' | 'cancel';
+  return (await openDialog($<HTMLDialogElement>('title-dialog'), signal)) as 'yes' | 'no' | 'cancel';
 }
 
-async function chooseSheet(names: string[]): Promise<string | null> {
+async function chooseSheet(names: string[], signal: AbortSignal): Promise<string | null> {
   const dialog = $<HTMLDialogElement>('sheet-dialog');
   const select = $<HTMLSelectElement>('sheet-select');
   select.replaceChildren(...names.map((name) => el('option', { value: name }, name)));
-  return (await openDialog(dialog)) === 'ok' ? select.value : null;
+  return (await openDialog(dialog, signal)) === 'ok' ? select.value : null;
 }
 
 /** Asks what the decimal mark of a semicolon file is, showing how each answer reads `value`. */
-async function chooseDecimalMark(value: string): Promise<DecimalMark | null> {
+async function chooseDecimalMark(value: string, signal: AbortSignal): Promise<DecimalMark | null> {
   const readings = ([',', '.'] as const).map((mark) => {
     const number = readNumber(value, mark);
     return { mark, number: typeof number === 'number' ? numberText(number) : null };
@@ -404,17 +453,26 @@ async function chooseDecimalMark(value: string): Promise<DecimalMark | null> {
     $(mark === ',' ? 'decimal-comma' : 'decimal-point').textContent =
       `${name} is the decimal mark: ${value} ${number === null ? 'is not a number' : `is read as ${number}`}`;
   }
-  const answer = await openDialog($<HTMLDialogElement>('decimal-dialog'));
+  const answer = await openDialog($<HTMLDialogElement>('decimal-dialog'), signal);
   return answer === ',' || answer === '.' ? answer : null;
 }
 
-async function loadData(file: File): Promise<boolean> {
-  if (!confirmDiscardData()) return false;
-  status.textContent = `Reading ${file.name}…`;
+/** Loads a data file; false if it was not loaded, or a later load has started. */
+async function loadData(file: File, load: Load): Promise<boolean> {
+  if (isReplaced(load) || !confirmDiscardData()) return false;
+  startLoad(load);
+  const revision = state.dataRevision;
+  const reading = `Reading ${file.name}…`;
+  status.textContent = reading;
   try {
-    const read = await readDataFile(file);
+    const read = await readDataFile(file, load);
+    if (isReplaced(load)) return false;
     if (!read) {
       status.textContent = 'Ready.';
+      return false;
+    }
+    if (!confirmDiscardEdits(revision)) {
+      if (status.textContent === reading) status.textContent = 'Ready.';
       return false;
     }
     setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
@@ -428,6 +486,7 @@ async function loadData(file: File): Promise<boolean> {
     showHeadingWarning(describeBlankHeadings(read.table));
     return true;
   } catch (error) {
+    if (isReplaced(load)) return false;
     status.textContent = 'Ready.';
     reportError(error, `Could not read ${file.name}`);
     return false;
@@ -438,11 +497,26 @@ function confirmDiscardData(): boolean {
   return !state.dataModified || window.confirm('The data has changes that are not saved. Discard them?');
 }
 
+/**
+ * Asks again if the data was edited since `revision` (state.dataRevision when
+ * the user answered): reading a file waits for a run in progress, and the
+ * table can change meanwhile.
+ */
+function confirmDiscardEdits(revision: number): boolean {
+  return state.dataRevision === revision || confirmDiscardData();
+}
+
 $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
-  if (file) await loadData(file);
+  if (!file) return;
+  const load = newLoad();
+  try {
+    await loadData(file, load);
+  } finally {
+    load.finish();
+  }
 });
 
 interface Sample {
@@ -457,11 +531,22 @@ $<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
   const key = select.value;
   select.value = '';
   if (!key || !confirmDiscardData()) return;
+  const load = newLoad();
+  startLoad(load);
+  const revision = state.dataRevision;
+  // instead of the status of an earlier load
+  const reading = 'Reading the example…';
+  status.textContent = reading;
+  const notLoaded = () => {
+    if (status.textContent === reading) status.textContent = 'Ready.';
+  };
   try {
     // BASE_URL is the GitHub Pages base path in production builds
     const response = await fetch(`${import.meta.env.BASE_URL}samples/${key}.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sample = (await response.json()) as Sample;
+    if (isReplaced(load)) return;
+    if (!confirmDiscardEdits(revision)) return notLoaded();
     setGrid(gridFromDeaData(sample.data), { name: `${key}.csv`, sheet: '' });
     for (const c of sample.inputs) state.params = setRole(state.params, c, 'input');
     for (const c of sample.outputs) state.params = setRole(state.params, c, 'output');
@@ -470,7 +555,11 @@ $<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
     renderAfterCategories();
     status.textContent = `Loaded the example ${sample.title}.`;
   } catch (error) {
+    if (isReplaced(load)) return;
+    notLoaded();
     reportError(error, 'Could not load the example');
+  } finally {
+    load.finish();
   }
 });
 
@@ -692,17 +781,31 @@ $<HTMLInputElement>('params-file').addEventListener('change', async (event) => {
   const input = event.target as HTMLInputElement;
   const files = [...(input.files ?? [])];
   input.value = '';
-  if (files.length) await loadParameters(files);
+  if (!files.length) return;
+  const load = newLoad();
+  try {
+    await loadParameters(files, load);
+  } finally {
+    load.finish();
+  }
 });
 
 const notInData = (name: string) => `The parameters name <${name}>, which is not in the data.`;
 
-async function loadParameters(files: File[]): Promise<void> {
+/**
+ * Loads a parameters file. With its data file, it is one load, which replaces
+ * an earlier one. Alone, it waits for data that is still loading, and is then
+ * used as if it had been chosen afterwards. A later choice of data or of a
+ * parameters file takes its place; the user is told, unless they chose another
+ * parameters file.
+ */
+async function loadParameters(files: File[], load: Load): Promise<void> {
   const isData = (f: File) => ['.xlsx', '.csv'].includes(fileExtension(f.name).toLowerCase());
   // a data file can have no extension (pyDEA reads it by its content), so a
   // .txt file is taken as the parameters file first
   const others = files.filter((f) => !isData(f));
   const paramsFile = others.find((f) => fileExtension(f.name).toLowerCase() === '.txt') ?? others[0];
+  const withoutData = $<HTMLInputElement>('load-without-data').checked;
   if (!paramsFile) return void showMessage('error', 'Choose a parameters file (a text file), with its data file if you want to load both.');
   let loaded: Parameters;
   try {
@@ -710,19 +813,34 @@ async function loadParameters(files: File[]): Promise<void> {
   } catch (error) {
     return reportError(error, `Could not read ${paramsFile.name}`);
   }
+  const chosen = withoutData ? null : matchDataFile(loaded, files.filter((f) => f !== paramsFile));
+  /** A later choice took its place. The user knows if it was another parameters file. */
+  const replaced = () => {
+    if (lastParameters > load.order) return;
+    showMessage('warning', `The parameters file ${paramsFile.name} was not loaded, because other data was chosen after it. To use it, load it again.`);
+  };
+  if (!chosen) {
+    lastParameters = Math.max(lastParameters, load.order);
+    // seen only if there is something to wait for: else the next status comes at once
+    if (!isReplaced(load) && lastParameters === load.order) status.textContent = `Waiting for the data before loading ${paramsFile.name}…`;
+    await load.earlierFinished;
+    if (isReplaced(load) || lastParameters > load.order) return replaced();
+  }
   // it was about the parameters being replaced
   showRunError('');
-  const withoutData = $<HTMLInputElement>('load-without-data').checked;
   let params: Parameters;
   /** The names the parameters give that the data does not have; null if they are loaded without data. */
   let missing: string[] | null = null;
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
     const wanted = dataFileName(loaded);
-    const chosen = matchDataFile(loaded, files.filter((f) => f !== paramsFile));
     const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
     if (chosen || current) {
-      if (chosen && !(await loadData(chosen))) return;
+      if (chosen) {
+        const loading = loadData(chosen, load);
+        if (lastLoad === load) lastParameters = Math.max(lastParameters, load.order);
+        if (!(await loading)) return isReplaced(load) ? replaced() : undefined;
+      }
       // the columns the file names get those names, also ones with values that can't be used
       namesFromHeadings(state.grid);
       for (const name of [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]) {

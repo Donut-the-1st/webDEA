@@ -1,7 +1,8 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Reference: pyDEA `b3d7870` (branch
-`master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7, PuLP 4.3.1,
+pyDEA's results for webDEA's tests. Generated from pyDEA `9685b4c`
+(`b3d7870` with names written as typed, not yet in `master`),
+`PYTHONHASHSEED=0`, Windows, Python 3.14.7, PuLP 4.3.1,
 highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends on Windows;
 the csv and json files here have them changed to `\n`, as webDEA writes.
 

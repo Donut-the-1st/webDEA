@@ -10,31 +10,32 @@ import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import { formatFixed, roundSignificant } from '../core/pyformat.ts';
 import { baseName } from './params-file.ts';
-import { detectFileFormat, fileExtension } from './read-data.ts';
+import { detectFileFormat, fileExtension, nameText } from './read-data.ts';
 import { sheetCells } from './solution-sheets.ts';
 import type { OutputSheet, OutputValue } from './solution-sheets.ts';
 
 /**
- * pyDEA's dea_utils.format_data: every value Python's float() accepts is
- * written with '%.6f' (also text such as a DMU named "1", which becomes
- * "1.000000", or "nan"); any other text as it is.
+ * The text of a cell, as pyDEA's csv writer and solution window write it
+ * (dea_utils.format_data and write_name): a number with '%.6f', text as it
+ * is, also when it reads as a number (a DMU named "001"). A DMU name that is
+ * a number is written as its plain number (2019, not 2019.000000).
  */
-export function formatData(value: OutputValue): string {
-  if (typeof value === 'number') return formatFixed(value);
-  return isPyFloat(value) ? formatFixed(pyFloat(value)) : value;
+export function formatCell(value: OutputValue, kind?: 'name'): string {
+  if (typeof value === 'string') return value;
+  return kind === 'name' ? nameText(value) : formatFixed(value);
 }
 
 /** The characters pyDEA's FORMULA_PREFIXES lists: text starting with one is a formula to a spreadsheet. */
 const PYDEA_FORMULA_PREFIXES = ['=', '+', '-', '@', '\t', '\r'];
 
 /**
- * pyDEA's SolutionTextWriter.format_field for a csv file: format_data's
+ * pyDEA's SolutionTextWriter.format_field for a csv file: formatCell's
  * text; text that is not a number, longer than one character and starting
  * with a formula character gets a leading `'`; a field with a comma, a
  * double quote or a line break is quoted, with quotes doubled (RFC 4180).
  */
-export function pyDeaCsvField(value: OutputValue): string {
-  let text = formatData(value);
+export function pyDeaCsvField(value: OutputValue, kind?: 'name'): string {
+  let text = formatCell(value, kind);
   if (typeof value === 'string' && !isPyFloat(value) && text.length > 1 && PYDEA_FORMULA_PREFIXES.some((p) => text.startsWith(p))) {
     text = `'${text}`;
   }
@@ -42,9 +43,9 @@ export function pyDeaCsvField(value: OutputValue): string {
 }
 
 /** One csv field in the given style (see CsvStyle). */
-export function formatCsvValue(value: OutputValue, safe = false): string {
-  if (!safe) return pyDeaCsvField(value);
-  return typeof value === 'string' && !isPyFloat(value) ? safeCsvText(value) : formatData(value);
+export function formatCsvValue(value: OutputValue, safe = false, kind?: 'name'): string {
+  // numbers, and text that reads as a number, can't be formulas: both styles write them alike
+  return safe && typeof value === 'string' && !isPyFloat(value) ? safeCsvText(value) : pyDeaCsvField(value, kind);
 }
 
 /**
@@ -84,14 +85,14 @@ export function sheetToCsv(sheet: OutputSheet, style: CsvStyle = 'pydea'): strin
   let text = '';
   let currentRow = -1;
   let currentColumn = -1;
-  for (const [row, column, value] of sheet.writes) {
+  for (const [row, column, value, kind] of sheet.writes) {
     if (row !== currentRow) {
       text += '\n';
       if (currentColumn !== -1 && column !== 0) text += ',';
     } else text += ',';
     currentRow = row;
     currentColumn = column;
-    text += formatCsvValue(value, style === 'safe');
+    text += formatCsvValue(value, style === 'safe', kind);
   }
   return text;
 }

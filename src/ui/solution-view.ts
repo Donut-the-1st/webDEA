@@ -1,10 +1,10 @@
 /**
  * The Solution tab: one tab per output sheet, as pyDEA's solution notebook
  * has (gui_modules/solution_frame_gui.py). Values are shown as pyDEA shows
- * them, numbers with six decimals and text as it is, without the csv files'
+ * them, numbers with six decimals and text and DMU names as they are, without the csv files'
  * quotes and formula guard. Long sheets are shown in pages.
  */
-import { formatData, sheetCells } from '../io/index.ts';
+import { formatCell } from '../io/index.ts';
 import type { OutputSheet } from '../io/index.ts';
 import { el, setUpTabs } from './dom.ts';
 import { pageCount } from './grid.ts';
@@ -17,20 +17,14 @@ interface SheetTable {
 }
 
 function sheetTable(sheet: OutputSheet): SheetTable {
-  const cells = sheetCells(sheet);
-  let rowCount = 0;
+  const cells: string[][] = [];
   let width = 0;
-  for (const [r, row] of cells) {
-    rowCount = Math.max(rowCount, r + 1);
-    for (const c of row.keys()) width = Math.max(width, c + 1);
+  // the last value written to a cell is the one shown
+  for (const [r, c, value, kind] of sheet.writes) {
+    (cells[r] ??= [])[c] = formatCell(value, kind);
+    width = Math.max(width, c + 1);
   }
-  const rows: (string | undefined)[][] = Array.from({ length: rowCount }, (_, r) => {
-    const row = cells.get(r);
-    return Array.from({ length: width }, (_, c) => {
-      const value = row?.get(c);
-      return value === undefined ? undefined : formatData(value);
-    });
-  });
+  const rows = Array.from({ length: cells.length }, (_, r) => Array.from({ length: width }, (_, c) => cells[r]?.[c]));
   return { rows, width };
 }
 

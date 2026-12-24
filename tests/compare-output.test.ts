@@ -116,7 +116,7 @@ describe('csv', () => {
     const want = new Map([...pydeaCsvFiles(ENV)].map(([name, text]) => [name, text.replace(/\r?\n/g, '\r\n')]));
     expect(compareCsv(pydeaCsvFiles(ENV), want, options)).toEqual([]);
     const got = new Map(pydeaCsvFiles(ENV));
-    got.set('EfficiencyScores', got.get('EfficiencyScores')!.replace('59.000000,0.897367', '59.000000,0.8'));
+    got.set('EfficiencyScores', got.get('EfficiencyScores')!.replace('59,0.897367', '59,0.8'));
     expect(compareCsv(got, want, options)).toHaveLength(1);
   });
 
@@ -129,9 +129,9 @@ describe('csv', () => {
       got.set('EfficiencyScores', text.replace(from, to));
       return compareCsv(got, want, options);
     };
-    expect(change('59.000000,0.897367', '59.000000,0.897368')).toEqual([]);
-    expect(change('59.000000,0.897367', '59.000000,0.897369')).toHaveLength(1);
-    expect(change('59.000000,0.897367', '59.000000,x')).toHaveLength(1);
+    expect(change('59,0.897367', '59,0.897368')).toEqual([]);
+    expect(change('59,0.897367', '59,0.897369')).toHaveLength(1);
+    expect(change('59,0.897367', '59,x')).toHaveLength(1);
   });
 
   test('categories in another order are the same file', () => {

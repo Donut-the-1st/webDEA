@@ -1,8 +1,9 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `b14bffa`
-(`b3d7870` with names written as typed and text files read and written as
-UTF-8, not yet in `master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
+pyDEA's results for webDEA's tests. Generated from pyDEA `cb63a06`
+(`b3d7870` with names written as typed, text files read and written as UTF-8,
+and missing or repeated DMU names reported with their rows, not yet in
+`master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
 PuLP 4.3.1, highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends
 on Windows; the csv and json files here have them changed to `\n`, as webDEA
 writes. The csv files start with the UTF-8 byte order mark.

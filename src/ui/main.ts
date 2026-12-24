@@ -29,6 +29,7 @@ import {
   gridToInput,
   gridToSave,
   nameProblems,
+  namesFromHeadings,
   numberText,
   removeColumns,
   removeRows,
@@ -112,7 +113,8 @@ client.ready.then(
   },
   (error: Error) => {
     status.textContent = `Error: ${error.message}`;
-    showMessage('error', `The solver could not be loaded: ${error.message}`);
+    // a run that waits for the solver reports the failure itself
+    if (!state.running) showMessage('error', `The solver could not be loaded: ${error.message}`);
   },
 );
 
@@ -132,10 +134,16 @@ function reportError(error: unknown, what: string): void {
 /** Shows why a run stopped beside the Run button, where it is in view; '' takes it away. */
 function showRunError(text: string): void {
   const box = $('run-error');
-  box.textContent = text && `Error: ${text}`;
+  box.replaceChildren();
+  if (!text) return;
+  // its × is drawn by the style sheet, so that the box's text is the message
+  const close = el('button', { type: 'button', className: 'close', 'aria-label': 'Dismiss error' });
+  close.addEventListener('click', () => {
+    showRunError('');
+    $('run').focus();
+  });
   // a long message scrolls, also with the keyboard
-  if (text) box.tabIndex = 0;
-  else box.removeAttribute('tabindex');
+  box.append(el('div', { className: 'run-error-text', tabindex: '0' }, `Error: ${text}`), close);
 }
 
 // the page leaves room below it for the run bar, which an error makes taller
@@ -687,6 +695,8 @@ async function loadParameters(files: File[]): Promise<void> {
   } catch (error) {
     return reportError(error, `Could not read ${paramsFile.name}`);
   }
+  // it was about the parameters being replaced
+  showRunError('');
   const withoutData = $<HTMLInputElement>('load-without-data').checked;
   let params: Parameters;
   /** The names the parameters give that the data does not have; null if they are loaded without data. */
@@ -699,6 +709,7 @@ async function loadParameters(files: File[]): Promise<void> {
     if (chosen || current) {
       if (chosen && !(await loadData(chosen))) return;
       // the columns the file names get those names, also ones with values that can't be used
+      namesFromHeadings(state.grid);
       for (const name of [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]) {
         if (name) claimColumn(state.grid, name);
       }

@@ -236,6 +236,17 @@ function forgetName(names: (ColumnName | undefined)[], name: string): void {
 }
 
 /**
+ * Forgets the names kept from headings the columns no longer have, and gives
+ * columns the names of their headings: what a parameters file means by a name,
+ * as pyDEA reads the data anew before it chooses the file's columns.
+ */
+export function namesFromHeadings(grid: Grid): void {
+  const headings = headerNames(grid);
+  grid.names = grid.names?.map((own, c) => (own?.name === headings[c] ? own : undefined));
+  claimNames(grid, []);
+}
+
+/**
  * The column a parameters file means by a name, or null if the data has none
  * (pyDEA's claim_columns). It can be one with values that can't be used, which
  * then has the name, so that it can be chosen. As in pyDEA, it can also have a

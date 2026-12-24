@@ -534,6 +534,61 @@ test('every name of a parameters file that is not used is named', async ({ page 
   await expect(messages).toContainText('The weight restriction <nn <= 2> was left out:');
 });
 
+test('a run error can be closed, takes little of a small window and can be scrolled with the keyboard', async ({ page }) => {
+  // 320 by 256 is 1280 by 1024 at 400% zoom
+  await page.setViewportSize({ width: 320, height: 256 });
+  await chooseTwoInputs(page);
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]').fill('8,5');
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await run.click();
+  const error = page.locator('#run-error');
+  const text = error.locator('.run-error-text');
+  await expect(text).toContainText('which is not a number');
+  expect((await error.boundingBox())!.height).toBeLessThanOrEqual(72);
+  expect(await text.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await text.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => text.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await error.getByRole('button', { name: 'Dismiss error' }).press('Enter');
+  await expect(error).toHaveText('');
+  await expect(run).toBeFocused();
+});
+
+test('loading parameters takes a run error away', async ({ page }) => {
+  await chooseTwoInputs(page);
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]').fill('x');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toContainText('which is not a number');
+  await page.locator('#params-file').setInputFiles([paramsFile('<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O}\n')]);
+  await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+  await expect(page.locator('#run-error')).toHaveText('');
+});
+
+test('after loading parameters a name goes to the column that is headed by it now', async ({ page }) => {
+  await loadBoth(page, '<INPUT_CATEGORIES> {A}\n<OUTPUT_CATEGORIES> {O}\n', 'DMU,A,B,O\nX,1,2,3\n');
+  const header = (c: number) => page.locator(`input[data-kind="header"][data-column="${c}"]`);
+  await header(0).fill('');
+  await header(1).fill('A');
+  await page.locator('#params-file').setInputFiles([paramsFile('<INPUT_CATEGORIES> {A}\n<OUTPUT_CATEGORIES> {O}\n')]);
+  await expect(page.locator('tr.column-controls select[data-column="1"]')).toHaveValue('input');
+  await expect(page.locator('tr.column-controls select[data-column="0"]')).toHaveValue('');
+});
+
+test('a worker that fails while a run waits for it shows one message', async ({ page }) => {
+  let fail!: () => void;
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(/solver\.worker.*\.js/, async (route) => {
+    await failed;
+    await route.abort();
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  fail();
+  await expect(page.locator('#status')).toHaveText(/error/i);
+  await expect(page.locator('#run-error')).toContainText('The run failed');
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(1);
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));

@@ -55,7 +55,8 @@ export interface DataTable {
   /**
    * The value to ask about when a semicolon file doesn't show its decimal
    * mark and none was given. The values that depend on the mark are then
-   * left as text.
+   * left as text, and the table must not be used: read the file again with
+   * the answer.
    */
   decimalQuestion?: string;
 }
@@ -76,18 +77,23 @@ function isFilled(cell: Cell | undefined): cell is string | number | boolean | D
 
 /**
  * Numbers with thousands marks, by the decimal mark: groups of three after
- * one to three digits. A number with an exponent has none.
+ * one to three digits, the first of them not 0 (0.123 is not 123). A number
+ * with an exponent has none.
  */
 const GROUPED: Record<DecimalMark, RegExp> = {
-  ',': /^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d*)?$/,
-  '.': /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/,
+  ',': /^[+-]?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/,
+  '.': /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/,
 };
+
+/** Zero written like one group of thousands, such as 0.000: it is 0 whichever the mark. */
+const GROUPED_ZERO = /^[+-]?0{1,3}[.,]000$/;
 
 /**
  * The number a value of a semicolon file is when `mark` is its decimal mark
  * and the other of ',' and '.' groups thousands, else the text as it is.
  */
 export function readNumber(text: string, mark: DecimalMark): number | string {
+  if (GROUPED_ZERO.test(text)) return pyFloat(text.replace(',', '.'));
   const group = mark === ',' ? '.' : ',';
   let plain = text;
   if (GROUPED[mark].test(text)) plain = text.replaceAll(group, '');

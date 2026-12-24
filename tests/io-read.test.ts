@@ -290,7 +290,10 @@ describe('the decimal mark of a semicolon file', () => {
     // signs and exponents; an exponent has no thousands marks
     [['-1.234', '+1,234'], 'ask'], [['-2,5e3'], ','], [['1.234e5'], '.'],
     // both readings are the same number
-    [['0.000'], null],
+    [['0.000'], null], [['0,000'], null], [['-0.000', '987'], null], [['0.000', '1.234'], 'ask'],
+    // no number with thousands marks starts with 0
+    [['2,5', '0.123'], 'ask'], [['0,123'], ','], [['0.123'], '.'], [['-0,123'], ','], [['0.123', '1.234'], '.'],
+    [['012.345'], '.'], [['0.123,5'], null],
   ])('decimalMark(%j) is %s', (cells, mark) => expect(decimalMark(cells)).toBe(mark));
 
   test('an unclear value is asked about, and read as the answer says', () => {
@@ -322,6 +325,63 @@ describe('the decimal mark of a semicolon file', () => {
     expect(values(text, '.')).toEqual(['2,5', 2.5, 12.34]);
     // the value that could be read both ways comes first
     expect(readCsvData('DMU;a\nA;2,5\nB;2.5\nC;1.234\n').decimalQuestion).toBe('1.234');
+  });
+
+  const cellsOf = (text: string, mark?: ',' | '.') => readCsvData(text, mark).rows.map((row) => row.values);
+
+  test.each([
+    ['DMU;I;O\nA;0.123;2,5\nB;0.456;3,5\n', [['0.123?', 2.5], ['0.456?', 3.5]], [[0.123, '2,5'], [0.456, '3,5']]],
+    ['DMU;I;O\nA;0,123;2.5\n', [[0.123, '2.5?']], [['0,123', 2.5]]],
+    ['DMU;I;O\nA;012.345;2,5\n', [['012.345?', 2.5]], [[12.345, '2,5']]],
+  ])('a value that starts with 0 is never read as thousands: %j', (text, comma, point) => {
+    // the two marks are both there, so it asks
+    expect(readCsvData(text).decimalQuestion).toBeDefined();
+    expect(cellsOf(text, ',')).toEqual(comma);
+    expect(cellsOf(text, '.')).toEqual(point);
+  });
+
+  test('a value that starts with 0 shows its mark, and zero is zero under either', () => {
+    for (const [text, value] of [['012.345', 12.345], ['0.123', 0.123], ['-0,123', -0.123]] as const) {
+      const table = readCsvData(`DMU;a\nA;${text}\n`);
+      expect(table.decimalQuestion).toBeUndefined();
+      expect(table.rows[0]!.values).toEqual([value]);
+    }
+    for (const mark of [',', '.', undefined] as const) expect(cellsOf('DMU;a;b\nA;0.000;0,000\n', mark)).toEqual([[0, 0]]);
+  });
+
+  test.each([',', '.'] as const)('generated values written with "%s" are read as written, asked about or bad', (mark) => {
+    const other = mark === ',' ? '.' : ',';
+    // a small fixed-seed generator, so that a failure can be repeated
+    let seed = 20261225;
+    const below = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const digits = (count: number) => Array.from({ length: count }, () => below(10)).join('');
+    const written = Array.from({ length: 4000 }, () => {
+      const zeros = '0'.repeat(below(4) === 0 ? 1 + below(3) : 0);
+      const whole = zeros + (below(5) === 0 ? '' : digits(1 + below(7))) || '0';
+      const fraction = below(3) === 0 ? '' : below(5) === 0 ? '000' : digits(1 + below(6));
+      const sign = below(8) === 0 ? '-' : '';
+      const grouped = !whole.startsWith('0') && below(2) === 0 ? whole.replace(/\B(?=(\d{3})+$)/g, other) : whole;
+      return {
+        text: sign + grouped + (fraction && mark + fraction),
+        value: Number(sign + whole + (fraction && `.${fraction}`)),
+      };
+    });
+    // what can be read both ways: one mark, a first group that doesn't start with 0, then three digits
+    const eitherWay = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
+    const wrong: string[] = [];
+    for (const { text, value } of written) {
+      const shown = decimalMark([text]);
+      if (shown === other || (shown === 'ask' && !eitherWay.test(text))) wrong.push(`${text} shows ${shown}`);
+      for (const answer of [mark, other] as const) {
+        const read = cellsOf(`DMU;a\nA;${text}\n`, answer)[0]![0]!;
+        // the other answer may only change a value that can be read both ways, which is what is asked
+        const asked = answer === other && eitherWay.test(text);
+        if (typeof read === 'string' ? answer === mark || cellKind(read) !== 'invalid' : !asked && !Object.is(read, value)) {
+          wrong.push(`${text} read with ${answer} as ${read}`);
+        }
+      }
+    }
+    expect(wrong.slice(0, 10)).toEqual([]);
   });
 
   test('only values decide the mark: not headings, DMU names or notes', () => {

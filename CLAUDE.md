@@ -25,10 +25,12 @@ Planned phases, each done in its own worktree and session:
 
 pyDEA lives at `C:\Users\mack\PycharmProjects\pyDEA`. Reference commit: `b3d7870` (branch `master`). Change this line only when the user moves the reference.
 
-- It is **read-only**. Never modify, commit to, or run anything that writes inside that folder. Write its outputs (e.g. the reference test set) into this repo or a temp directory.
+- **A change that affects both programs is made in both, in parallel, so that they stay aligned.** Make it in pyDEA first, then here, and compare the two. pyDEA's pull request is merged first, because the reference set is generated from it.
+- Change pyDEA only for such shared work. Do it in a git worktree of its own, following pyDEA's `CLAUDE.md`, and never in the user's checkout. Otherwise don't write inside that folder: put its outputs (e.g. the reference test set) into this repo or a temp directory.
+- Before every push to pyDEA, run a code review on the branch. Use small stacked pull requests there too. Its commits, issues and pull requests don't mention webDEA.
 - Read its `CLAUDE.md` before working on models or the solver path. It documents the architecture (run pipeline, decorator order, SBM, peel the onion, returns-to-scale labels) and the numerical pitfalls this project inherits.
 - pyDEA is the source of truth for behaviour. Any intentional difference must be recorded in `docs/differences.md` with the reason.
-- Its GitHub repository is the fork `Donut-the-1st/pyDEA` (upstream `araith/pyDEA`). Reading it is fine. When you find a problem in pyDEA (a bug, a crash, an unclear message), file an issue on the fork so it can be fixed later: how to reproduce it on the reference commit, where in the code it happens, and what is expected. Don't mention what webDEA does. Don't push to it.
+- Its GitHub repository is the fork `Donut-the-1st/pyDEA` (upstream `araith/pyDEA`). When you find a problem in pyDEA (a bug, a crash, an unclear message), file an issue on the fork so it can be fixed later: how to reproduce it on the reference commit, where in the code it happens, and what is expected. Don't mention what webDEA does.
 - pyDEA uses its project `.venv` Python. Run its CLI with `PYTHONHASHSEED` set, e.g. `python -m pyDEA.main params.txt xlsx <output_dir>`.
 
 ## Commands
@@ -143,9 +145,9 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 - Work locally on the user's machine, in Windows or WSL, rather than in a cloud environment whenever possible. Use a cloud environment only when local work can't be done (for example, the machine is unreachable or can't reach GitHub).
 - From a Claude project or cloud session, do local work through a Remote Control session on the user's machine, which uses the user's own git and GitHub login. Don't use the desktop app's sandboxed shell for git: it has no GitHub login and can't delete files in the folder.
 - Do each piece of work in its own git worktree, on a branch with a descriptive name based on the work (e.g. `check-highs-js`), never a random or generated name.
-- Every change reaches `main` through a pull request, so the user can review it by hand. Use stacked pull requests (the `gh-stack` skill): one concern per layer, each layer passing the tests on its own, with the layers planned before the code is written. Never push to `main` directly.
+- Every change reaches `main` through a pull request, so the user can review it by hand. Use small stacked pull requests (the `gh-stack` skill), so that a person can review them easily: one concern per layer, generated files in a commit of their own, each layer passing the tests on its own, with the layers planned before the code is written. Never push to `main` directly.
 - Make one commit per logical change, so each can be reviewed and reverted on its own. Commit only after the relevant tests pass. If something is left failing or unverified, say so in the commit message.
-- Before asking for review, run `code-review` on the branch's changes and fix what it finds.
+- Before every push, and before asking for review, run `code-review` on the branch's changes and fix what it finds.
 - When the work is ready, push the branch and open a pull request. Its description says what changed and why, how it was verified (the tests run and their results, and any browser checks), anything left failing or unverified, and lists the commits (hash and subject).
 - Don't force-push or rewrite history that has been pushed, unless asked.
 - A pull request is merged only after the user has approved it. The project coordinator does the merging. Don't approve your own pull requests.

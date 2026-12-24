@@ -410,11 +410,17 @@ async function chooseDecimalMark(value: string): Promise<DecimalMark | null> {
 
 async function loadData(file: File): Promise<boolean> {
   if (!confirmDiscardData()) return false;
-  status.textContent = `Reading ${file.name}…`;
+  const revision = state.dataRevision;
+  const reading = `Reading ${file.name}…`;
+  status.textContent = reading;
   try {
     const read = await readDataFile(file);
     if (!read) {
       status.textContent = 'Ready.';
+      return false;
+    }
+    if (!confirmDiscardEdits(revision)) {
+      if (status.textContent === reading) status.textContent = 'Ready.';
       return false;
     }
     setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
@@ -438,6 +444,15 @@ function confirmDiscardData(): boolean {
   return !state.dataModified || window.confirm('The data has changes that are not saved. Discard them?');
 }
 
+/**
+ * Asks again if the data was edited since `revision` (state.dataRevision when
+ * the user answered): reading a file waits for a run in progress, and the
+ * table can change meanwhile.
+ */
+function confirmDiscardEdits(revision: number): boolean {
+  return state.dataRevision === revision || confirmDiscardData();
+}
+
 $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -457,11 +472,13 @@ $<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
   const key = select.value;
   select.value = '';
   if (!key || !confirmDiscardData()) return;
+  const revision = state.dataRevision;
   try {
     // BASE_URL is the GitHub Pages base path in production builds
     const response = await fetch(`${import.meta.env.BASE_URL}samples/${key}.json`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const sample = (await response.json()) as Sample;
+    if (!confirmDiscardEdits(revision)) return;
     setGrid(gridFromDeaData(sample.data), { name: `${key}.csv`, sheet: '' });
     for (const c of sample.inputs) state.params = setRole(state.params, c, 'input');
     for (const c of sample.outputs) state.params = setRole(state.params, c, 'output');

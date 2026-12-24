@@ -1015,6 +1015,117 @@ test('the Solution tab shows names as they are', async ({ page }) => {
   await expect(solution.getByRole('cell', { name: '-North', exact: true })).toHaveCount(1);
 });
 
+/** Loads Book1 and starts a run of four models, so that what is asked of the worker next waits for a while. */
+async function startLongRun(page: Page): Promise<void> {
+  await page.locator('#sample').selectOption('book1');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+}
+
+const OTHER = { name: 'other.csv', mimeType: 'text/csv', buffer: Buffer.from('DMU,X,Y\nQ,1,2\n') };
+
+for (const [what, id, files] of [
+  ['data file', '#data-file', [OTHER]],
+  ['parameters file with its data', '#params-file', [{ name: 'p.txt', mimeType: 'text/plain', buffer: Buffer.from('<DATA_FILE> {other.csv}\n<INPUT_CATEGORIES> {X}\n<OUTPUT_CATEGORIES> {Y}\n<ORIENTATION> {output}\n') }, OTHER]],
+] as const) {
+  test(`a ${what} that waited for a run asks before it replaces edits made meanwhile`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const asked: string[] = [];
+    let answer = false;
+    page.on('dialog', (dialog) => {
+      asked.push(dialog.message());
+      void (answer ? dialog.accept() : dialog.dismiss());
+    });
+    const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+    const header = page.locator('input[data-kind="header"][data-column="0"]');
+    const name = page.locator('#data-file-name');
+    for (answer of [false, true]) {
+      await open(page);
+      asked.length = 0;
+      await startLongRun(page);
+      const category = await header.inputValue();
+      await expect(page.locator('#input-categories th[scope="row"]').first()).toHaveText(category);
+      await page.locator(id).setInputFiles([...files]);
+      await expect(page.locator('#status')).not.toHaveText(/^Loaded/);
+      await cellInput.fill('12345');
+      await header.fill('Edited');
+      // the edits were made while the run went on, before the file was read
+      await expect(page.locator('#cancel')).toBeEnabled();
+      expect(asked).toEqual([]);
+      await expect.poll(() => asked.length, { timeout: 90_000 }).toBe(1);
+      expect(asked).toEqual(['The data has changes that are not saved. Discard them?']);
+      if (answer) {
+        await expect(name).toHaveText('File: other.csv');
+        await expect(header).toHaveValue('X');
+      } else {
+        await expect(name).toHaveText('File: book1.csv*');
+        await expect(header).toHaveValue('Edited');
+        await expect(cellInput).toHaveValue('12345');
+        await expect(page.locator('#input-categories th[scope="row"]').first()).toHaveText('Edited');
+        await expect(page.locator('input[name="orientation"][value="input"]')).toBeChecked();
+        await expect(page.locator('#params-file-name')).not.toContainText('p.txt');
+        await expect(page.locator('#status')).not.toHaveText(/^Reading/);
+      }
+      expect(asked).toHaveLength(1);
+    }
+  });
+}
+
+test('a file that waited for a run is loaded without a second question when nothing was edited meanwhile', async ({ page }) => {
+  test.setTimeout(240_000);
+  const asked: string[] = [];
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void dialog.accept();
+  });
+  await open(page);
+  await startLongRun(page);
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('12345');
+  // the one question is about the edit made before the file was chosen
+  await page.locator('#data-file').setInputFiles([OTHER]);
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
+  await expect(page.locator('#data-file-name')).toHaveText('File: other.csv', { timeout: 90_000 });
+  expect(asked).toHaveLength(1);
+});
+
+test('an example that is slow to arrive asks before it replaces edits made meanwhile', async ({ page }) => {
+  const asked: string[] = [];
+  let answer = false;
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void (answer ? dialog.accept() : dialog.dismiss());
+  });
+  const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+  let arrive = () => {};
+  await page.route('**/samples/book1.json', async (route) => {
+    await new Promise<void>((resolve) => (arrive = resolve));
+    await route.continue();
+  });
+  await open(page);
+  for (answer of [false, true]) {
+    asked.length = 0;
+    await page.locator('#data-file').setInputFiles([OTHER]);
+    await expect(page.locator('#status')).toHaveText(/^Loaded other\.csv/);
+    const requested = page.waitForRequest('**/samples/book1.json');
+    await page.locator('#sample').selectOption('book1');
+    await requested;
+    await cellInput.fill('7');
+    expect(asked).toEqual([]);
+    arrive();
+    await expect.poll(() => asked.length).toBe(1);
+    await expect(page.locator('#data-file-name')).toHaveText(answer ? 'File: book1.csv' : 'File: other.csv*');
+    if (!answer) {
+      await expect(cellInput).toHaveValue('7');
+      await cellInput.fill('8');
+      // saved, so that the next file is not asked about
+      await page.getByRole('button', { name: 'Save data', exact: true }).click();
+      await expect(page.locator('#data-file-name')).toHaveText('File: other.csv');
+    }
+  }
+});
+
 test('saving the edited data as csv', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,0.1234567,3\nB,4,1\n'));

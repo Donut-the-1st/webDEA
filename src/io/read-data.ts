@@ -11,7 +11,7 @@
  * if it has a name or a value in some column.
  */
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
-import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
+import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import type { SourceData } from '../core/data.ts';
 import { unzipSync } from 'fflate';
 import { decodeText, readPythonCsv } from './text.ts';
@@ -52,7 +52,15 @@ export interface DataTable {
   sheet: string;
   /** The csv delimiter (',' or ';'); undefined for xlsx. */
   delimiter?: ',' | ';';
+  /**
+   * The value to ask about when a semicolon file doesn't show its decimal
+   * mark and none was given. The values that depend on the mark are then
+   * left as text.
+   */
+  decimalQuestion?: string;
 }
+
+export type DecimalMark = ',' | '.';
 
 /** Converts stripped text to a number if it is one (Python float()), else returns it. */
 type ToValue = (text: string) => number | string;
@@ -66,16 +74,64 @@ function isFilled(cell: Cell | undefined): cell is string | number | boolean | D
   return cell !== null && cell !== undefined && (typeof cell !== 'string' || pyStrip(cell) !== '');
 }
 
-function csvValue(delimiter: ',' | ';'): ToValue {
-  return (text) => {
-    const value = pyFloatOrText(text);
-    // a semicolon file may use decimal commas (docs/differences.md)
-    if (typeof value === 'string' && delimiter === ';' && DECIMAL_COMMA.test(text)) return pyFloat(text.replace(',', '.'));
-    return value;
-  };
+/**
+ * Numbers with thousands marks, by the decimal mark: groups of three after
+ * one to three digits. A number with an exponent has none.
+ */
+const GROUPED: Record<DecimalMark, RegExp> = {
+  ',': /^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d*)?$/,
+  '.': /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/,
+};
+
+/**
+ * The number a value of a semicolon file is when `mark` is its decimal mark
+ * and the other of ',' and '.' groups thousands, else the text as it is.
+ */
+export function readNumber(text: string, mark: DecimalMark): number | string {
+  const group = mark === ',' ? '.' : ',';
+  let plain = text;
+  if (GROUPED[mark].test(text)) plain = text.replaceAll(group, '');
+  else if (text.includes(group)) return text;
+  const value = pyFloatOrText(plain.replace(mark, '.'));
+  return typeof value === 'number' ? value : text;
 }
 
-const DECIMAL_COMMA = /^[+-]?(?:\d+,\d*|,\d+)(?:[eE][+-]?\d+)?$/;
+/** Whether a value is a number under one mark or both, and not the same under each. */
+function dependsOnMark(text: string): boolean {
+  return !Object.is(readNumber(text, ','), readNumber(text, '.'));
+}
+
+/** Whether a value is a number under both marks, but not the same number (1.234). */
+function isUnclear(text: string): boolean {
+  return dependsOnMark(text) && typeof readNumber(text, ',') === 'number' && typeof readNumber(text, '.') === 'number';
+}
+
+/**
+ * The decimal mark the values of a semicolon file show: 'ask' if they don't
+ * settle it or show both, null if no value depends on it.
+ */
+export function decimalMark(values: readonly string[]): DecimalMark | 'ask' | null {
+  const shows = (mark: DecimalMark, other: DecimalMark) =>
+    values.some((text) => typeof readNumber(text, mark) === 'number' && typeof readNumber(text, other) === 'string');
+  const comma = shows(',', '.');
+  const point = shows('.', ',');
+  if (comma !== point) return comma ? ',' : '.';
+  return comma || values.some(isUnclear) ? 'ask' : null;
+}
+
+/**
+ * The values of a semicolon file. Without a mark, the values that depend on
+ * it stay text. A value that doesn't fit the mark but that the table (which
+ * reads with a point) would take for a number, such as 12.34 beside decimal
+ * commas, gets a "?" so that it stays bad there and in a saved file.
+ */
+function semicolonValue(mark: DecimalMark | undefined): ToValue {
+  return (text) => {
+    if (mark === undefined) return dependsOnMark(text) ? text : readNumber(text, '.');
+    const value = readNumber(text, mark);
+    return typeof value === 'string' && isPyFloat(value) ? `${value}?` : value;
+  };
+}
 
 function pyFloatOrText(text: string): number | string {
   try {
@@ -187,21 +243,29 @@ export function describeBlankHeadings(table: DataTable): string[] {
   return table.categories.flatMap((category, i) => (category === '' ? [blankHeadingMessage(columnLetter(table.columns[i]!))] : []));
 }
 
+/** A semicolon file's table, with decimal commas or points (docs/differences.md). */
+function readSemicolonRows(grid: Cell[][], mark: DecimalMark | undefined): Omit<DataTable, 'sheet'> {
+  // the cells that could be values, as text: a csv file has no other cells
+  const texts = readRows(grid, (text) => text).rows.flatMap((row) => row.values as string[]);
+  const found = mark ?? decimalMark(texts);
+  const table = readRows(grid, semicolonValue(found === ',' || found === '.' ? found : undefined));
+  if (found !== 'ask') return table;
+  return { ...table, decimalQuestion: (texts.find(isUnclear) ?? texts.find(dependsOnMark))! };
+}
+
 /**
  * Reads csv text. A file whose first non-empty row has semicolons and no
- * commas is read with ';' as the delimiter and accepts decimal commas
- * (docs/differences.md); any other file is read as pyDEA reads it.
+ * commas is read with ';' as the delimiter, and with the decimal mark given
+ * or the one its values show (docs/differences.md); any other file is read
+ * as pyDEA reads it.
  */
-export function readCsvData(text: string): DataTable {
-  let delimiter: ',' | ';' = ',';
-  let grid = readPythonCsv(text, ',');
+export function readCsvData(text: string, mark?: DecimalMark): DataTable {
+  const grid = readPythonCsv(text, ',');
   const firstRow = grid.find((row) => row.some((cell) => cell !== ''));
   if (firstRow && firstRow.length === 1 && firstRow[0]!.includes(';')) {
-    delimiter = ';';
-    grid = readPythonCsv(text, ';');
+    return { ...readSemicolonRows(readPythonCsv(text, ';'), mark), sheet: '', delimiter: ';' };
   }
-  const table = readRows(grid, csvValue(delimiter));
-  return { ...table, sheet: '', delimiter };
+  return { ...readRows(grid, pyFloatOrText), sheet: '', delimiter: ',' };
 }
 
 /** The sheet names of an xlsx file, in workbook order. */
@@ -355,10 +419,11 @@ export function detectFileFormat(fileName: string, bytes?: Uint8Array | ArrayBuf
 /**
  * Reads a data file as pyDEA's read_data does: .xlsx or .csv by its
  * extension (case ignored, see docs/differences.md), or by its content when
- * the name has no extension (detectFileFormat).
+ * the name has no extension (detectFileFormat). `mark` is the decimal mark
+ * of a semicolon file, if the user has said.
  */
-export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBuffer, sheet = ''): Promise<DataTable> {
-  return detectFileFormat(fileName, bytes) === 'xlsx' ? readXlsxData(bytes, sheet) : readCsvData(decodeText(bytes));
+export async function readDataFile(fileName: string, bytes: Uint8Array | ArrayBuffer, sheet = '', mark?: DecimalMark): Promise<DataTable> {
+  return detectFileFormat(fileName, bytes) === 'xlsx' ? readXlsxData(bytes, sheet) : readCsvData(decodeText(bytes), mark);
 }
 
 /**

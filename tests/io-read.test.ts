@@ -11,9 +11,10 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, prepareData, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { decodeText, describeBlankHeadings, describeNameProblems, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { dataToCsv, decimalMark, decodeText, describeBlankHeadings, describeNameProblems, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
+import { cellKind, gridFromTable, gridToSave } from '../src/ui/grid.ts';
 
 let highs: Highs;
 beforeAll(async () => {
@@ -271,8 +272,88 @@ describe('csv as Python reads it', () => {
     expect(readCsvData('a;b,c\nA;1,2\n').delimiter).toBe(',');
     // in a comma file, "1,5" is two cells
     expect(readCsvData(',a,b\nA,1,5\n').rows[0]!.values).toEqual([1, 5]);
-    // thousands separators are not numbers
-    expect(readCsvData('DMU;a\nA;1.000,5\n').rows[0]!.values).toEqual(['1.000,5']);
+    // a point groups thousands beside a decimal comma
+    expect(readCsvData('DMU;a\nA;1.000,5\n').rows[0]!.values).toEqual([1000.5]);
+  });
+});
+
+describe('the decimal mark of a semicolon file', () => {
+  const values = (text: string, mark?: ',' | '.') => readCsvData(text, mark).rows.map((row) => row.values[0]);
+
+  test.each([
+    [['2,5', '1.234'], ','], [['1.234,5'], ','], [['1.234.567'], ','],
+    [['2.5', '1,234'], '.'], [['1,234.5'], '.'], [['1,234,567'], '.'],
+    [['1.234', '987'], 'ask'], [['2,5', '2.5'], 'ask'],
+    [['987', '12'], null], [['abc', ''], null],
+    // neither reading makes a number of these, so they decide nothing
+    [['01.02.2025', '1 234,5', "1'234.5", '12.34,5'], null],
+    // signs and exponents; an exponent has no thousands marks
+    [['-1.234', '+1,234'], 'ask'], [['-2,5e3'], ','], [['1.234e5'], '.'],
+    // both readings are the same number
+    [['0.000'], null],
+  ])('decimalMark(%j) is %s', (cells, mark) => expect(decimalMark(cells)).toBe(mark));
+
+  test('an unclear value is asked about, and read as the answer says', () => {
+    const text = 'DMU;a\nA;987\nB;1.234\nC;5.000\n';
+    expect(readCsvData(text).decimalQuestion).toBe('1.234');
+    // until the answer, the unclear values are not numbers
+    expect(values(text)).toEqual([987, '1.234', '5.000']);
+    expect(values(text, ',')).toEqual([987, 1234, 5000]);
+    expect(values(text, '.')).toEqual([987, 1.234, 5]);
+    expect(readCsvData(text, ',').decimalQuestion).toBeUndefined();
+  });
+
+  test('a file that shows its mark is not asked about', () => {
+    const comma = readCsvData('DMU;a\nA;2,5\nB;1.234\nC;-1.234.567,891011\n');
+    expect(comma.decimalQuestion).toBeUndefined();
+    expect(comma.rows.map((r) => r.values[0])).toEqual([2.5, 1234, Number('-1234567.891011')]);
+    const point = readCsvData('DMU;a\nA;2.5\nB;1,234\nC;1,234.5\n');
+    expect(point.decimalQuestion).toBeUndefined();
+    expect(point.rows.map((r) => r.values[0])).toEqual([2.5, 1234, 1234.5]);
+    expect(readCsvData('DMU;a\nA;987\n').decimalQuestion).toBeUndefined();
+  });
+
+  test('a mixed file is asked about, and the values that do not fit the answer are not numbers', () => {
+    const text = 'DMU;a\nA;2,5\nB;2.5\nC;12.34\n';
+    // no value could be read both ways: the question is about the first that depends on the mark
+    expect(readCsvData(text).decimalQuestion).toBe('2,5');
+    // a value the table would read with a point gets a "?", so that it stays bad there and when saved
+    expect(values(text, ',')).toEqual([2.5, '2.5?', '12.34?']);
+    expect(values(text, '.')).toEqual(['2,5', 2.5, 12.34]);
+    // the value that could be read both ways comes first
+    expect(readCsvData('DMU;a\nA;2,5\nB;2.5\nC;1.234\n').decimalQuestion).toBe('1.234');
+  });
+
+  test('only values decide the mark: not headings, DMU names or notes', () => {
+    const table = readCsvData('2.5;a 1.234;b\n1.234;2;3\n2.5;4;5\n;;;;2.5\n');
+    expect(table.delimiter).toBe(';');
+    expect(table.decimalQuestion).toBeUndefined();
+    expect(table.categories).toEqual(['a 1.234', 'b']);
+  });
+
+  test('comma files and xlsx files are read as before', async () => {
+    const comma = readCsvData('DMU,a\nA,1.234\nB,"2,5"\n', ',');
+    expect(comma.decimalQuestion).toBeUndefined();
+    expect(comma.rows.map((r) => r.values[0])).toEqual([1.234, '2,5']);
+    const bytes = await writeXlsxFile([[{ value: 'DMU' }, { value: 'a' }], [{ value: 'A' }, { value: '1.234' }]]).toArrayBuffer();
+    const xlsx = await readDataFile('a.xlsx', new Uint8Array(bytes), '', ',');
+    expect(xlsx.decimalQuestion).toBeUndefined();
+    expect(xlsx.rows[0]!.values).toEqual([1.234]);
+  });
+
+  test.each([',', '.'] as const)('the table shows what was read, and a saved csv reads back the same: %s', (mark) => {
+    const loaded = readCsvData('DMU;a;b\nA;1.234;1.234,5\nB;12.34;0,000001\nC;1,234;2.5\n', mark);
+    const grid = gridFromTable(loaded);
+    const reread = gridFromTable(readCsvData(dataToCsv(gridToSave(grid))));
+    expect(reread.rows.map((r) => [r.name, ...r.values])).toEqual(grid.rows.map((r) => [r.name, ...r.values]));
+    // the values that do not fit stay bad in the table and after saving
+    const bad = (g: typeof grid) => g.rows.map((r) => r.values.map(cellKind).map((kind) => kind === 'invalid'));
+    expect(bad(grid)).toEqual(
+      mark === ','
+        ? [[false, false], [true, false], [false, true]]
+        : [[false, true], [false, true], [false, false]],
+    );
+    expect(bad(reread)).toEqual(bad(grid));
   });
 });
 

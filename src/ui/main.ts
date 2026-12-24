@@ -181,7 +181,9 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     state.roles[column] = role;
     // a column being chosen takes its name, if a change of cells left it without
     // one; a column being unticked still has its name here
-    if (role) for (const [old, name] of claimNames(state.grid, state.roles, undefined, column)) renameEverywhere(old, name);
+    if (role && !state.grid.names![column]?.held) {
+      for (const [old, name] of claimNames(state.grid, state.roles, undefined, column)) renameEverywhere(old, name);
+    }
     // the list can be used only for a column that can then have a name
     const { name } = state.grid.names![column]!;
     state.params = setRole(state.params, name, role === 'categorical' ? null : role);

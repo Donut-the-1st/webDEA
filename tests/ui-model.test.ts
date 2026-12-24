@@ -378,6 +378,10 @@ describe('bad cells (pyDEA describe_bad_cells)', () => {
     expect(describeBadCells(['I1', 'I2'], rows, ['I1'])).toBeNull();
   });
 
+  test('names each category once in what to do', () => {
+    expect(describeBadCells(['I1', 'I1'], [['A', -1, 'x']], ['I1'])).toMatch(/ Correct them, or stop using I1\.$/);
+  });
+
   test.each([
     [-5, 'DMU <A> has the value -5.0 for category <I>. Values must not be negative.'],
     ['-5', 'DMU <A> has the value -5 for category <I>. Values must not be negative.'],

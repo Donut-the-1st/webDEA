@@ -183,30 +183,35 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   const names = grid.categories.map((_, c) => grid.names?.[c]);
   grid.names = names;
   const chosen = (c: number) => (roles[c] ?? null) !== null;
-  const usable = grid.categories.map((_, c) => valuesProblem(grid, c) === null);
+  // a change of cells changes nothing for the other columns, and reading all
+  // their values would make each edit of a large table slower
+  const unchanged = (c: number) => edited !== undefined && !edited.includes(c);
+  const usable = (c: number) => valuesProblem(grid, c) === null;
   names.forEach((own, c) => {
-    if (own) own.held = chosen(c) || (own.held && usable[c]! && own.name === headings[c]);
+    if (own && !unchanged(c)) own.held = chosen(c) || (own.held && own.name === headings[c] && usable(c));
   });
   const taken = (name: string, column: number) => names.some((n, c) => c !== column && n?.held && n.name === name);
   const renames: [string, string][] = [];
-  /** Gives column c its heading as its name, if it can have it and hasn't; says whether it did. */
+  /** Gives column c its heading as its name, if it can have it and hasn't; says whether that freed another name. */
   const claim = (c: number) => {
     const heading = headings[c]!;
-    if (categoryNameProblem(heading, c, []) !== null || taken(heading, c)) return false;
+    if (unchanged(c) || categoryNameProblem(heading, c, []) !== null || taken(heading, c)) return false;
     const own = names[c];
-    const held = chosen(c) || usable[c]!;
-    if (edited && (!held || chosen(c) || own?.held || !edited.includes(c))) return false;
+    const held = chosen(c) || usable(c);
+    if (edited && (!held || chosen(c) || own?.held)) return false;
     if (own?.name === heading && own.held === held) return false;
     if (own && own.name !== heading) renames.push([own.name, heading]);
     if (held) forgetName(names, heading);
     names[c] = { name: heading, held };
-    return true;
+    return own !== undefined && own.held && own.name !== heading;
   };
-  // from the first column again after each change: a column that is renamed can
-  // free a name for one before it
   const order = [...headings.keys()];
   if (first !== undefined) order.unshift(first);
-  while (order.some(claim));
+  // from the first column again after a name is freed, as a column before can
+  // want it; only then, as starting again is slow with many columns
+  for (let i = 0; i < order.length; i++) {
+    if (claim(order[i]!)) i = -1;
+  }
   return renames;
 }
 

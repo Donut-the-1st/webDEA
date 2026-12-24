@@ -69,7 +69,7 @@ export function describeBadCells(
   const sentences = cells.slice(0, MAX_LISTED).map((cell) => describeBadCell(cell.dmu, cell.category, cell.value));
   const others = cells.length - sentences.length;
   if (others) sentences.push(`There ${others === 1 ? 'is' : 'are'} ${others} more like this.`);
-  const bad = categories.filter((category) => cells.some((cell) => cell.category === category));
+  const bad = [...new Set(categories)].filter((category) => cells.some((cell) => cell.category === category));
   sentences.push(`Correct ${cells.length === 1 ? 'it' : 'them'}, or stop using ${bad.join(', ')}.`);
   return sentences.join(' ');
 }

@@ -1,6 +1,6 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `fc32f33`
+pyDEA's results for webDEA's tests. Generated from pyDEA `bb93e1f`
 (`b3d7870` with names written as typed, text files read and written as UTF-8,
 missing or repeated DMU names reported with their rows, and a run stopped by
 a chosen category that can't be used, not yet in

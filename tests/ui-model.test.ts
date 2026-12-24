@@ -800,6 +800,17 @@ describe('chosen columns', () => {
       expect(namesTaken(g, ['input', null, 'input'], [['Z', 'A'], ['Y', 'C']], 0)).toEqual(['C']);
     });
 
+    test('of a restriction between two number headings, only the one that a run restricts counts', () => {
+      const g = load('DMU,1,2,O1\nA,5,10,1\nB,8,5,1\n');
+      claimNames(g, []);
+      const texts = { ABS_WEIGHT_RESTRICTIONS: '1 <= 2\n2 <= 1\n1 <= 0.5', VIRTUAL_WEIGHT_RESTRICTIONS: '2 >= 1', PRICE_RATIO_RESTRICTIONS: '1/2 <= 3\n2/O1 <= 1' };
+      const left = leaveOutRestrictions({ params: makeParameters({}), texts, lines: null }, ['1'], g);
+      expect(left.texts).toEqual({ ABS_WEIGHT_RESTRICTIONS: '2 <= 1', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '2/O1 <= 1' });
+      expect(left.messages).toEqual([
+        'The weight restrictions <1 <= 2>, <1 <= 0.5>, <2 >= 1>, <1/2 <= 3> were left out, because column B is now called 1. Write them again if they are meant for this column.',
+      ]);
+    });
+
     test('the errors shown in the weights editor stay with their lines', () => {
       const lines = { ABS_WEIGHT_RESTRICTIONS: [{ text: 'I3 <= 1' }, { text: 'bad', error: 'E' }], VIRTUAL_WEIGHT_RESTRICTIONS: [], PRICE_RATIO_RESTRICTIONS: [] };
       const texts = { ABS_WEIGHT_RESTRICTIONS: 'I3 <= 1\nbad', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };

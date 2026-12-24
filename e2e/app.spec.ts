@@ -691,6 +691,22 @@ test('a number heading is categorical, or has marks and restrictions, when a par
   await runAndWait(page);
 });
 
+test('a restriction on a number heading follows its column, not a column headed like its bound', async ({ page }) => {
+  await loadBoth(
+    page,
+    '<INPUT_CATEGORIES> {1;2}\n<OUTPUT_CATEGORIES> {O}\n<ABS_WEIGHT_RESTRICTIONS> {1 <= 2; 2 <= 0.01}\n<PRICE_RATIO_RESTRICTIONS> {1/2 <= 3}\n',
+    'DMU,1,2,O\nA,5,10,1\nB,8,5,1\nC,6,9,1\n',
+  );
+  const headings = page.locator('input[data-kind="header"]');
+  await headings.nth(1).fill('Beds');
+  await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('1 <= 2\nBeds <= 0.01');
+  await headings.nth(0).fill('Staff');
+  const saved = await saveParameters(page);
+  expect(saved).toContain('<ABS_WEIGHT_RESTRICTIONS> {Staff <= 2; Beds <= 0.01}');
+  expect(saved).toContain('<PRICE_RATIO_RESTRICTIONS> {Staff/Beds <= 3}');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+});
+
 test('a heading with ; can be the categorical column a parameters file names, but no input', async ({ page }) => {
   await loadBoth(page, '<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O}\n<CATEGORICAL_CATEGORY> {a;b}\n', 'DMU,I1,a;b,O\nA,5,1,1\nB,8,2,1\n');
   await expect(page.locator('#categorical')).toHaveText('a;b');

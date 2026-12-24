@@ -5,7 +5,7 @@
  * source of truth: the page shows them and every control changes them, as
  * in pyDEA. No DOM, so it is tested in Node.
  */
-import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { createBounds } from '../core/restrictions.ts';
 
@@ -300,6 +300,47 @@ export function checkRestrictions(text: string, kind: RestrictionKind, usable: r
     .map((l) => pyStrip(l.text))
     .join('; ');
   return { lines, value };
+}
+
+/** The restrictions: in the parameters, and in the weights editor as text and as the lines last checked. */
+export interface Restrictions {
+  params: Parameters;
+  texts: Record<RestrictionKind, string>;
+  lines: Record<RestrictionKind, CheckedLine[]> | null;
+}
+
+/**
+ * Leaves out the restrictions on categories whose names chosen columns take
+ * (namesTaken), before the renames: they were for other columns, and would
+ * come to apply to these. A price ratio with such a category is left out as a
+ * whole. Returns what is left, and a message for each name that had any.
+ */
+export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly string[]): Restrictions & { messages: string[] } {
+  const params = { ...restrictions.params };
+  const texts = { ...restrictions.texts };
+  const lines = restrictions.lines && { ...restrictions.lines };
+  const leftOut = new Map<string, string[]>();
+  for (const { name: kind } of taken.length ? RESTRICTION_KINDS : []) {
+    const nameTaken = (restriction: string) => restrictionCategories(kind, restriction).find((c) => taken.includes(c));
+    const items = parameterList(params[kind]);
+    const kept = items.filter((item) => nameTaken(item) === undefined);
+    if (kept.length < items.length) params[kind] = kept.join('; ');
+    // the parameters have the lines of the editor that were valid when last checked, so its lines are the ones to report
+    const all = texts[kind].split('\n');
+    const stays = all.map((line) => {
+      const name = nameTaken(line);
+      if (name !== undefined) leftOut.set(name, [...(leftOut.get(name) ?? []), `<${pyStrip(line)}>`]);
+      return name === undefined;
+    });
+    texts[kind] = all.filter((_, i) => stays[i]).join('\n');
+    if (lines) lines[kind] = lines[kind].filter((_, i) => stays[i] ?? true);
+  }
+  const messages = [...leftOut].map(([name, list]) =>
+    list.length === 1
+      ? `The weight restriction ${list[0]} was left out, because it was for another column that was called ${name}.`
+      : `The weight restrictions ${list.join(', ')} were left out, because they were for another column that was called ${name}.`,
+  );
+  return { params, texts, lines, messages };
 }
 
 /** The text of a restrictions box for a parameter value: one restriction per line. */

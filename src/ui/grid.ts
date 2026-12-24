@@ -194,6 +194,7 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   const headings = headerNames(grid);
   const names = grid.categories.map((_, c) => grid.names?.[c]);
   grid.names = names;
+  /** By column: the name it had, as long as its restrictions are to be renamed with it. */
   const before = names.map((own) => own?.name);
   const chosen = (c: number) => (roles[c] ?? null) !== null;
   // a change of cells changes nothing for the other columns, and reading all
@@ -213,7 +214,7 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
     const held = chosen(c) || usable(c);
     if (edited && (!held || chosen(c) || own?.held)) return false;
     if (own?.name === heading && own.held === held) return false;
-    if (held) forgetName(names, heading);
+    if (held) forgetName(names, heading, before);
     names[c] = { name: heading, held, claimed };
     return own !== undefined && own.held && own.name !== heading;
   };
@@ -224,9 +225,10 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   for (let i = 0; i < order.length; i++) {
     if (claim(order[i]!)) i = -1;
   }
-  for (const c of columnsInCircles(names, headings)) names[c] = { name: headings[c]!, held: true };
-  // from the names before, also of a column that forgot its own as another took
-  // it: its restrictions must not come to apply to that column
+  for (const c of columnsInCircles(names, headings)) {
+    names[c] = { name: headings[c]!, held: true };
+    if (!chosen(c)) before[c] = undefined;
+  }
   return names.flatMap((own, c): [string, string][] => {
     const old = before[c];
     return own && old !== undefined && old !== own.name ? [[old, own.name]] : [];
@@ -256,11 +258,27 @@ function columnsInCircles(names: readonly (ColumnName | undefined)[], headings: 
   return [...waitsFor.keys()];
 }
 
-/** A column takes this name: no other may rename it as its old name. */
-function forgetName(names: (ColumnName | undefined)[], name: string): void {
+/** A column takes this name: no other may rename it as its old name, also not the one in `before` (claimNames). */
+function forgetName(names: (ColumnName | undefined)[], name: string, before?: (string | undefined)[]): void {
   names.forEach((n, c) => {
-    if (n?.name === name) names[c] = undefined;
+    if (n?.name !== name) return;
+    names[c] = undefined;
+    if (before) before[c] = undefined;
   });
+}
+
+/**
+ * The names that chosen columns took in these renames (claimNames) and that no
+ * chosen column gave up in them. Restrictions on such a name are for another
+ * column (leaveOutRestrictions). Not the name that column `ticked` took: it is
+ * being chosen under that name.
+ */
+export function namesTaken(grid: Grid, roles: readonly (ColumnUse | null)[], renames: readonly [string, string][], ticked?: number): string[] {
+  if (!renames.length) return [];
+  const columns = new Map((grid.names ?? []).flatMap((own, c): [string, number][] => (own?.held && roles[c] ? [[own.name, c]] : [])));
+  const ofChosen = renames.filter(([, name]) => columns.has(name));
+  const givenUp = new Set(ofChosen.map(([old]) => old));
+  return ofChosen.map(([, name]) => name).filter((name) => !givenUp.has(name) && columns.get(name) !== ticked);
 }
 
 /**

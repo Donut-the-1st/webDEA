@@ -12,6 +12,7 @@ import {
   chosenColumnProblem,
   claimColumn,
   claimNames,
+  namesTaken,
   columnProblem,
   emptyGrid,
   gridFromTable,
@@ -33,6 +34,7 @@ import type { Grid } from '../src/ui/grid.ts';
 import {
   categoricalChoices,
   checkRestrictions,
+  leaveOutRestrictions,
   defaultParameters,
   dropUnusable,
   fitToData,
@@ -623,13 +625,89 @@ describe('chosen columns', () => {
     });
   });
 
-  test('a restriction on a column that is not chosen follows it too, and never comes to apply to the chosen one', () => {
-    for (const order of [[0, 1], [1, 0]]) {
-      const g = load('DMU,I1,I2,O1\nA,2,5,1\n');
-      const roles: Use[] = ['input', null, 'output'];
-      const loaded = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 5; I2 <= 0.01' });
-      expect(typeHeadings(g, roles, loaded, order.map((c) => [c, ['I2', 'I1'][c]!])).ABS_WEIGHT_RESTRICTIONS).toBe('I2 <= 5; I1 <= 0.01');
-    }
+  describe('a chosen column that takes the name of another column leaves its restrictions out', () => {
+    /** Types headings as the page does, with the restrictions also in the weights editor; returns the messages of each step that has any. */
+    const typeAndTell = (g: Grid, roles: Use[], loaded: ReturnType<typeof makeParameters>, typed: [number, string][]) => {
+      const kinds = ['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'] as const;
+      let editor = { params: loaded, texts: Object.fromEntries(kinds.map((kind) => [kind, loaded[kind].split('; ').join('\n')])) as Record<(typeof kinds)[number], string>, lines: null };
+      const told: string[][] = [];
+      for (const [c, heading] of typed) {
+        g.categories[c] = heading;
+        const renames = claimNames(g, roles);
+        const { messages, ...left } = leaveOutRestrictions(editor, namesTaken(g, roles, renames));
+        if (messages.length) told.push(messages);
+        const texts = { ...left.texts };
+        for (const kind of kinds) texts[kind] = texts[kind].split('\n').map((line) => (line ? renameCategories(makeParameters({ [kind]: line }), renames)[kind] : line)).join('\n');
+        editor = { params: renameCategories(left.params, renames), texts, lines: null };
+      }
+      for (const kind of kinds) expect(editor.texts[kind].split('\n').join('; ')).toBe(editor.params[kind]);
+      return { params: editor.params, told };
+    };
+    const message = (restriction: string, name: string) => `The weight restriction <${restriction}> was left out, because it was for another column that was called ${name}.`;
+    const roles: Use[] = ['input', 'input', null, 'output'];
+    const three = () => load('DMU,I1,I2,I3,O1\nA,5,10,3,1\nB,8,5,4,1\n');
+    const chosen = { INPUT_CATEGORIES: 'I1; I2', OUTPUT_CATEGORIES: 'O1' };
+
+    test.each([
+      ['a swap', [[1, 'I3'], [2, 'I2']]],
+      ['a swap, the other first', [[2, 'I2'], [1, 'I3']]],
+      ['the other heading emptied first', [[2, ''], [1, 'I3'], [2, 'I2']]],
+      ['the other heading replaced first', [[2, 'N'], [2, 'I2'], [1, 'I3']]],
+    ] as [string, [number, string][]][])('%s', (_, typed) => {
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 0.01; I2 <= 5' });
+      const g = three();
+      const { params, told } = typeAndTell(g, roles, loaded, typed);
+      expect(names(g)).toEqual(['I1', 'I3', 'I2', 'O1']);
+      if (typed[0]![1] === 'N') {
+        // its restriction went with it to N, so none is for a column called I3
+        expect(told).toEqual([]);
+        expect(params.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 7; I2 <= 0.01; I3 <= 5');
+      } else {
+        expect(told).toEqual([[message('I3 <= 0.01', 'I3')]]);
+        expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 5' });
+      }
+    });
+
+    test('a circle with two columns that are not chosen', () => {
+      for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+        const g = load('DMU,I1,I2,I3,O1\nA,5,10,3,1\n');
+        const loaded = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', VIRTUAL_WEIGHT_RESTRICTIONS: '0.1 <= I1; 0.2 <= I2; 0.3 <= I3' });
+        const { params, told } = typeAndTell(g, ['input', null, null, 'output'], loaded, order.map((c) => [c, ['I2', 'I3', 'I1'][c]!]));
+        expect(names(g)).toEqual(['I2', 'I3', 'I1', 'O1']);
+        // if the first is typed last, the second column is called I3, with its restriction, before the first takes I2
+        const followed = order[2] === 0;
+        expect(told).toEqual(followed ? [] : [[message('0.2 <= I2', 'I2')]]);
+        expect(params.VIRTUAL_WEIGHT_RESTRICTIONS).toBe(followed ? '0.1 <= I2; 0.2 <= I3; 0.3 <= I3' : '0.1 <= I2; 0.3 <= I3');
+      }
+    });
+
+    test('a price ratio is left out as a whole, and several restrictions are listed in one message', () => {
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: 'I3 <= 0.01; I1 <= 7', PRICE_RATIO_RESTRICTIONS: 'I1/I3 >= 2; I1/I2 <= 4; I3 / I2 <= 9' });
+      const { params, told } = typeAndTell(three(), roles, loaded, [[1, 'I3'], [2, 'I2']]);
+      expect(told).toEqual([['The weight restrictions <I3 <= 0.01>, <I1/I3 >= 2>, <I3 / I2 <= 9> were left out, because they were for another column that was called I3.']]);
+      expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7', PRICE_RATIO_RESTRICTIONS: 'I1/I3 <= 4' });
+    });
+
+    test('nothing is left out between chosen columns, or while a heading only passes through the name of another', () => {
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 0.01; I2 <= 5' });
+      expect(typeAndTell(three(), roles, loaded, [[0, 'I2'], [1, 'I1']])).toEqual({ told: [], params: { ...loaded, INPUT_CATEGORIES: 'I2; I1', ABS_WEIGHT_RESTRICTIONS: 'I2 <= 7; I3 <= 0.01; I1 <= 5' } });
+      const passing: [number, string][] = ['', 'I', 'I3', 'I30'].map((h) => [1, h]);
+      expect(typeAndTell(three(), roles, loaded, passing)).toEqual({ told: [], params: { ...loaded, INPUT_CATEGORIES: 'I1; I30', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 0.01; I30 <= 5' } });
+    });
+
+    test('a column being chosen keeps the restrictions on the name it is chosen under, and other columns do not', () => {
+      const g = load('DMU,A,B,C\nX,1,2,3\n');
+      expect(namesTaken(g, ['input', null, null], [['Z', 'A']], 0)).toEqual([]);
+      expect(namesTaken(g, ['input', null, 'input'], [['Z', 'A'], ['Y', 'C']], 0)).toEqual(['C']);
+    });
+
+    test('the errors shown in the weights editor stay with their lines', () => {
+      const lines = { ABS_WEIGHT_RESTRICTIONS: [{ text: 'I3 <= 1' }, { text: 'bad', error: 'E' }], VIRTUAL_WEIGHT_RESTRICTIONS: [], PRICE_RATIO_RESTRICTIONS: [] };
+      const texts = { ABS_WEIGHT_RESTRICTIONS: 'I3 <= 1\nbad', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+      const left = leaveOutRestrictions({ params: makeParameters({}), texts, lines }, ['I3']);
+      expect(left.texts.ABS_WEIGHT_RESTRICTIONS).toBe('bad');
+      expect(left.lines!.ABS_WEIGHT_RESTRICTIONS).toEqual([{ text: 'bad', error: 'E' }]);
+    });
   });
 
   describe('a restriction that cannot be split into its categories stays as it is, and everything else is renamed', () => {

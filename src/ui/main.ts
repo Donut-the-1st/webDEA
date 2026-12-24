@@ -22,6 +22,7 @@ import {
   chosenColumnProblem,
   claimColumn,
   claimNames,
+  namesTaken,
   dataRowIndices,
   emptyGrid,
   gridFromDeaData,
@@ -40,6 +41,7 @@ import {
 import type { Grid } from './grid.ts';
 import {
   checkRestrictions,
+  leaveOutRestrictions,
   defaultParameters,
   dropUnusable,
   fitToData,
@@ -190,7 +192,7 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     // a column being chosen takes its name, if a change of cells left it without
     // one; a column being unticked still has its name here
     if (role && !state.grid.names![column]?.held) {
-      renameEverywhere(claimNames(state.grid, state.roles, undefined, column));
+      renameEverywhere(claimNames(state.grid, state.roles, undefined, column), column);
     }
     // the list can be used only for a column that can then have a name
     const { name } = state.grid.names![column]!;
@@ -213,9 +215,19 @@ modifyTable.addEventListener('toggle', () => {
   }
 });
 
-/** Renames categories, all at once, in the parameters and the weights editor. */
-function renameEverywhere(renames: readonly [string, string][]): void {
+/**
+ * Renames categories, all at once, in the parameters and the weights editor.
+ * Restrictions that would come to apply to another column are left out, and
+ * the user is told. `ticked` is a column being chosen (namesTaken).
+ */
+function renameEverywhere(renames: readonly [string, string][], ticked?: number): void {
   if (!renames.length) return;
+  const taken = namesTaken(state.grid, state.roles, renames, ticked);
+  const left = leaveOutRestrictions({ params: state.params, texts: state.weightTexts, lines: state.weightLines }, taken);
+  state.params = left.params;
+  state.weightTexts = left.texts;
+  state.weightLines = left.lines;
+  if (left.messages.length) showMessage('warning', el('div', {}, ...left.messages.map((line) => el('div', {}, line))));
   state.params = renameCategories(state.params, renames);
   for (const { name: kind } of RESTRICTION_KINDS) {
     state.weightTexts[kind] = state.weightTexts[kind]

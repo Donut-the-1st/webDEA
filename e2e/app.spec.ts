@@ -293,6 +293,36 @@ test('chosen columns whose headings are swapped are renamed, and run as a file w
   expect(await scores()).toEqual(swapped);
 });
 
+test('a chosen column that takes the name of another column does not get its weight restriction, and the page says so once', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,I3,O1\nA,5,10,3,1\nB,8,5,4,1\nC,7,9,2,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  for (const [name, role] of [['I1', 'Input'], ['I2', 'Input'], ['O1', 'Output']] as const) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption(role);
+  await page.locator('input[name="form"][value="multi"]').check();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  await absolute.fill('I3 <= 0.01\nI1 <= 7');
+  const header = (c: number) => page.locator(`input[data-kind="header"][data-column="${c}"]`);
+  // letter by letter, the second heading deleted before it is typed
+  await header(1).press('End');
+  await header(1).press('Backspace');
+  await header(1).pressSequentially('3');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+  await header(2).press('End');
+  for (let i = 0; i < 2; i++) await header(2).press('Backspace');
+  await header(2).pressSequentially('I2');
+  await expect(page.locator('#messages .message')).toHaveCount(1);
+  await expect(page.locator('#messages')).toContainText('The weight restriction <I3 <= 0.01> was left out, because it was for another column that was called I3.');
+  await expect(absolute).toHaveValue('I1 <= 7');
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('1.000000');
+  await expect(page.locator('#solution-view tr', { has: page.getByRole('cell', { name: 'C', exact: true }) }).first().getByRole('cell').nth(1)).toHaveText('0.887097');
+  await page.locator('#tab-params').click();
+  const saved = await saveParameters(page);
+  expect(saved).toContain('<INPUT_CATEGORIES> {I1; I3}');
+  expect(saved).toContain('<ABS_WEIGHT_RESTRICTIONS> {I1 <= 7}');
+});
+
 // B is efficient with I2 (1.000000), and not without it (0.625000)
 const TWO_INPUTS = 'DMU,I1,I2,O\nA,5,10,1\nB,8,5,1\n';
 

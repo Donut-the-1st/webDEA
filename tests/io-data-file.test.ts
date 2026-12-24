@@ -149,4 +149,9 @@ describe('category names', () => {
       PRICE_RATIO_RESTRICTIONS: 'I10/O1 >= 2; I1/I10 <= 5; I100/I1 >= 1',
     });
   });
+
+  test('a category called I1/I2 is not the price ratio of I1 and I2', () => {
+    const params = makeParameters({ INPUT_CATEGORIES: 'I1; I2; I1/I2', PRICE_RATIO_RESTRICTIONS: 'I1/I2 >= 3' });
+    expect(renameCategories(params, [['I1/I2', 'O1/I2']])).toEqual({ ...params, INPUT_CATEGORIES: 'I1; I2; O1/I2' });
+  });
 });

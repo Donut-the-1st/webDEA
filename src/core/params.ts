@@ -224,6 +224,13 @@ function restrictionCategory(constraint: string): { name: string; start: number 
   return { name, start: side.offset + side.text.indexOf(name) };
 }
 
+/** The categories that a weight restriction names: both of a price ratio, and none if it can't be read. */
+export function restrictionCategories(kind: ParameterName, constraint: string): string[] {
+  const found = restrictionCategory(constraint);
+  if (!found) return [];
+  return kind === 'PRICE_RATIO_RESTRICTIONS' ? found.name.split('/').map(pyStrip) : [found.name];
+}
+
 /** Renames one category, see renameCategories. */
 export function renameCategory(params: Parameters, oldName: string, newName: string): Parameters {
   return renameCategories(params, [[oldName, newName]]);

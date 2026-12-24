@@ -269,8 +269,8 @@ function forgetName(names: (ColumnName | undefined)[], name: string, before?: (s
 
 /**
  * The names that chosen columns took in these renames (claimNames) and that no
- * chosen column gave up in them. Restrictions on such a name are for another
- * column (leaveOutRestrictions). Not the name that column `ticked` took: it is
+ * chosen column gave up in them. Restrictions on such a name were not written
+ * for the column (leaveOutRestrictions). Not the name that column `ticked` took: it is
  * being chosen under that name.
  */
 export function namesTaken(grid: Grid, roles: readonly (ColumnUse | null)[], renames: readonly [string, string][], ticked?: number): string[] {

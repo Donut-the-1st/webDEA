@@ -312,7 +312,7 @@ test('a chosen column that takes the name of another column does not get its wei
   for (let i = 0; i < 2; i++) await header(2).press('Backspace');
   await header(2).pressSequentially('I2');
   await expect(page.locator('#messages .message')).toHaveCount(1);
-  await expect(page.locator('#messages')).toContainText('The weight restriction <I3 <= 0.01> was left out, because it was for another column that was called I3.');
+  await expect(page.locator('#messages')).toContainText('The weight restriction <I3 <= 0.01> was left out, because column C is now called I3. Write it again if it is meant for this column.');
   await expect(absolute).toHaveValue('I1 <= 7');
   await runAndWait(page);
   await expect(scoreOfB(page)).toHaveText('1.000000');
@@ -321,6 +321,29 @@ test('a chosen column that takes the name of another column does not get its wei
   const saved = await saveParameters(page);
   expect(saved).toContain('<INPUT_CATEGORIES> {I1; I3}');
   expect(saved).toContain('<ABS_WEIGHT_RESTRICTIONS> {I1 <= 7}');
+});
+
+test('a restriction on the right name of a mistyped heading is left out when the heading is corrected, and applies once written again', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,Stafff,O1\nA,5,10,1\nB,8,5,1\nC,7,9,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  for (const [name, role] of [['I1', 'Input'], ['Stafff', 'Input'], ['O1', 'Output']] as const) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption(role);
+  await page.locator('input[name="form"][value="multi"]').check();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  await absolute.fill('Staff <= 0.01');
+  const header = page.locator('input[data-kind="header"][data-column="1"]');
+  await header.press('End');
+  await header.press('Backspace');
+  await expect(page.locator('#messages .message')).toHaveCount(1);
+  await expect(page.locator('#messages')).toContainText('The weight restriction <Staff <= 0.01> was left out, because column C is now called Staff. Write it again if it is meant for this column.');
+  await expect(absolute).toHaveValue('');
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('1.000000');
+  await absolute.fill('Staff <= 0.01');
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('0.693750');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
 });
 
 // B is efficient with I2 (1.000000), and not without it (0.625000)

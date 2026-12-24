@@ -217,13 +217,13 @@ modifyTable.addEventListener('toggle', () => {
 
 /**
  * Renames categories, all at once, in the parameters and the weights editor.
- * Restrictions that would come to apply to another column are left out, and
+ * Restrictions that a column would get only by its new name are left out, and
  * the user is told. `ticked` is a column being chosen (namesTaken).
  */
 function renameEverywhere(renames: readonly [string, string][], ticked?: number): void {
   if (!renames.length) return;
   const taken = namesTaken(state.grid, state.roles, renames, ticked);
-  const left = leaveOutRestrictions({ params: state.params, texts: state.weightTexts, lines: state.weightLines }, taken);
+  const left = leaveOutRestrictions({ params: state.params, texts: state.weightTexts, lines: state.weightLines }, taken, state.grid);
   state.params = left.params;
   state.weightTexts = left.texts;
   state.weightLines = left.lines;

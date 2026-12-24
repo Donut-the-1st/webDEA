@@ -8,6 +8,8 @@
 import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { createBounds } from '../core/restrictions.ts';
+import { columnLetter } from '../io/read-data.ts';
+import type { Grid } from './grid.ts';
 
 /** The parameters pyDEA's GUI starts with. */
 export function defaultParameters(): Parameters {
@@ -311,11 +313,12 @@ export interface Restrictions {
 
 /**
  * Leaves out the restrictions on categories whose names chosen columns take
- * (namesTaken), before the renames: they were for other columns, and would
- * come to apply to these. A price ratio with such a category is left out as a
- * whole. Returns what is left, and a message for each name that had any.
+ * (namesTaken), before the renames: they were not written for these columns,
+ * and would come to apply to them. A price ratio with such a category is left
+ * out as a whole. Returns what is left, and a message for each column whose
+ * new name had any; `grid` has the new names.
  */
-export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly string[]): Restrictions & { messages: string[] } {
+export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly string[], grid: Grid): Restrictions & { messages: string[] } {
   const params = { ...restrictions.params };
   const texts = { ...restrictions.texts };
   const lines = restrictions.lines && { ...restrictions.lines };
@@ -335,11 +338,13 @@ export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly
     texts[kind] = all.filter((_, i) => stays[i]).join('\n');
     if (lines) lines[kind] = lines[kind].filter((_, i) => stays[i] ?? true);
   }
-  const messages = [...leftOut].map(([name, list]) =>
-    list.length === 1
-      ? `The weight restriction ${list[0]} was left out, because it was for another column that was called ${name}.`
-      : `The weight restrictions ${list.join(', ')} were left out, because they were for another column that was called ${name}.`,
-  );
+  const messages = [...leftOut].map(([name, list]) => {
+    // the DMU names are in column A
+    const now = `column ${columnLetter((grid.names ?? []).findIndex((n) => n?.held && n.name === name) + 2)} is now called ${name}`;
+    return list.length === 1
+      ? `The weight restriction ${list[0]} was left out, because ${now}. Write it again if it is meant for this column.`
+      : `The weight restrictions ${list.join(', ')} were left out, because ${now}. Write them again if they are meant for this column.`;
+  });
   return { params, texts, lines, messages };
 }
 

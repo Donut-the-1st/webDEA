@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, prepareData, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { decodeText, describeNameProblems, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { decodeText, describeBlankHeadings, describeNameProblems, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 
@@ -448,4 +448,64 @@ test('a data file with no extension is read by its content, as pyDEA b3d7870 doe
   expect(detectFileFormat('new', undefined, 'xlsx')).toBe('xlsx');
   expect(() => detectFileFormat('data', zipSync({ 'a.txt': new Uint8Array([1]) }))).toThrow(new DeaError('File data is an archive but not an xlsx workbook'));
   expect(() => detectFileFormat('new')).toThrow(new DeaError('Cannot determine format of new: it has no extension and does not exist'));
+});
+
+describe('columns with values but no heading, as pyDEA reads them', () => {
+  const warning = (letter: string) => `Column ${letter} has values but no heading. Type a heading to use it.`;
+
+  test.each(['csv', 'xlsx'] as const)('%s: kept with an empty heading, and named by the file\'s letter', async (kind) => {
+    const table = await readRowsAs(kind, [[''], ['DMU', 'I', '', 'O'], ['A', 2, 5, 1], ['B', 4, 1, 3]]);
+    expect(table.categories).toEqual(['I', '', 'O']);
+    expect(table.columns).toEqual([2, 3, 4]);
+    expect(named(table)).toEqual([['A', 2, 5, 1], ['B', 4, 1, 3]]);
+    expect(table.rows.map((r) => r.line)).toEqual([3, 4]);
+    expect(describeBlankHeadings(table)).toEqual([warning('C')]);
+  });
+
+  test('a heading of only spaces is no heading; the first and last columns and a table starting in column B', () => {
+    const table = readCsvData(',DMU,  ,I,,\n,A,5,2,7,8\n,B,1,4,6\n');
+    expect(table.categories).toEqual(['', 'I', '', '']);
+    expect(table.columns).toEqual([3, 4, 5, 6]);
+    expect(describeBlankHeadings(table)).toEqual([warning('C'), warning('E'), warning('F')]);
+  });
+
+  test('an empty column without a heading is not loaded or reported', () => {
+    const table = readCsvData('DMU,I,,O,\nA,2,,1,\nB,4, ,3,\n');
+    expect(table.categories).toEqual(['I', 'O']);
+    expect(table.columns).toEqual([2, 4]);
+    expect(describeBlankHeadings(table)).toEqual([]);
+  });
+
+  test('a cell alone in its row right of the table is a note, unless its column has values beside other cells', () => {
+    const note = readCsvData('DMU,I,O\nA,2,1\n,,,,checked\nB,4,3\n');
+    expect(note.categories).toEqual(['I', 'O']);
+    expect(named(note)).toEqual([['A', 2, 1], ['B', 4, 3]]);
+    // the column of the lone value has a value in row 3 beside other cells, so both belong to it
+    const column = readCsvData('DMU,I,O\n,,,9\nA,2,1,7\nB,4,3\n,,,8\n');
+    expect(column.categories).toEqual(['I', 'O', '']);
+    expect(column.rows.map((r) => [r.line, ...r.values])).toEqual([[2, '', '', 9], [3, 2, 1, 7], [4, 4, 3], [5, '', '', 8]]);
+    // a lone cell under a heading is a row of the table
+    expect(named(readCsvData('DMU,I,O\nA,2,1\n,,5\n'))).toEqual([['A', 2, 1], ['', '', 5]]);
+  });
+
+  test('a row whose only values are in columns without a heading needs no name and never reaches the model', () => {
+    const table = readCsvData('DMU,I,O\nA,2,1\nB,4,3\n,,,,Source:,Stats NZ\n,,,,Source:,Stats NZ\n');
+    expect(table.categories).toEqual(['I', 'O', '', '']);
+    expect(table.rows.map((r) => r.line)).toEqual([2, 3, 4, 5]);
+    expect(tableToData(table)).toEqual({
+      data: { dmus: ['A', 'B'], categories: ['I', 'O'], values: [[2, 1], [4, 3]] },
+      dmuNames: ['A', 'B'],
+    });
+  });
+
+  test('the model receives the headed columns only, and text without a heading is never read as a number', () => {
+    const table = readCsvData('DMU,I,,O,\nA,2,x,1,-4\nB,4,y,3,\n');
+    expect(tableToData(table).data).toEqual({ dmus: ['A', 'B'], categories: ['I', 'O'], values: [[2, 1], [4, 3]] });
+  });
+
+  test('a row with a name whose only values are in a column without a heading is a DMU without values', () => {
+    const { data } = tableToData(readCsvData('DMU,I,,O\nA,2,,1\nB,,7,\n'));
+    expect(data.dmus).toEqual(['A', 'B']);
+    expect(data.values).toEqual([[2, 1], [null, null]]);
+  });
 });

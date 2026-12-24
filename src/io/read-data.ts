@@ -4,10 +4,11 @@
  * run uses, as its convert_to_dictionary does.
  *
  * A cell with only spaces, or with an xlsx error, is empty. The first
- * non-empty row holds the categories, and its non-empty cells decide which
- * columns are read. The DMU names are in the column dmuColumnOf finds; its
- * heading, if any, names that column and is not a category. A later row is a
- * DMU if it has a name or a value for some category.
+ * non-empty row holds the categories. The DMU names are in the column
+ * dmuColumnOf finds; its heading, if any, names that column and is not a
+ * category. A column right of the names with values but no heading is read
+ * too, with an empty category, but a run doesn't use it. A later row is read
+ * if it has a name or a value in some column.
  */
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
@@ -40,7 +41,10 @@ export interface DataRow {
 
 /** The data of a file as pyDEA reads it, before the values are checked. */
 export interface DataTable {
+  /** The headings of the value columns, '' for a column that has values but no heading. */
   categories: Name[];
+  /** Each category's column in the file or sheet (1 for the first). */
+  columns: number[];
   /** The header of the DMU column, or null if there is none. */
   dmuColumnName: Name | null;
   rows: DataRow[];
@@ -106,6 +110,11 @@ function dmuColumnOf(grid: Cell[][]): number {
   return column < Infinity ? column : -1;
 }
 
+/** The indexes of the filled cells of a row. */
+function filledColumns(row: Cell[]): number[] {
+  return row.flatMap((cell, column) => (isFilled(cell) ? [column] : []));
+}
+
 /** A heading or DMU name cell that is filled: stripped text, a number, or other cells as text. */
 function cellName(cell: string | number | boolean | Date): Name {
   if (typeof cell === 'string') return pyStrip(cell);
@@ -114,27 +123,36 @@ function cellName(cell: string | number | boolean | Date): Name {
 
 /** pyDEA's read_data_table on rows of cells. */
 function readRows(grid: Cell[][], toValue: ToValue): Omit<DataTable, 'sheet'> {
-  const categories: Name[] = [];
-  const columns: number[] = [];
+  /** The category of each column that is read, '' where it has no heading. */
+  const headings = new Map<number, Name>();
   let headerFound = false;
   let dmuColumnName: Name | null = null;
   const dmuColumn = dmuColumnOf(grid);
-  const rows: DataRow[] = [];
+  const dataRows: { row: Cell[]; line: number; filled: number[] }[] = [];
   grid.forEach((row, index) => {
-    const first = firstFilled(row);
-    if (first < 0) return;
-    if (!headerFound) {
-      headerFound = true;
-      row.forEach((cell, column) => {
-        if (!isFilled(cell)) return;
-        if (column === dmuColumn) dmuColumnName = cellName(cell);
-        else {
-          columns.push(column);
-          categories.push(cellName(cell));
-        }
-      });
+    const filled = filledColumns(row);
+    if (!filled.length) return;
+    if (headerFound) {
+      dataRows.push({ row, line: index + 1, filled });
       return;
     }
+    headerFound = true;
+    for (const column of filled) {
+      if (column === dmuColumn) dmuColumnName = cellName(row[column]!);
+      else headings.set(column, cellName(row[column]!));
+    }
+  });
+  // columns right of the names without a heading that have a value beside other cells
+  for (const { filled } of dataRows) {
+    if (filled.length < 2) continue;
+    for (const column of filled) if (column > dmuColumn && !headings.has(column)) headings.set(column, '');
+  }
+  const columns = [...headings.keys()].sort((a, b) => a - b);
+  const rows: DataRow[] = [];
+  for (const { row, line, filled } of dataRows) {
+    const first = filled[0]!;
+    // a note beside the table
+    if (filled.length === 1 && first > dmuColumn && !headings.has(first)) continue;
     // left of the DMU column there can only be a cell that is alone in its
     // row (see dmuColumnOf): it is taken as the name
     const nameColumn = Math.min(dmuColumn, first);
@@ -142,16 +160,31 @@ function readRows(grid: Cell[][], toValue: ToValue): Omit<DataTable, 'sheet'> {
     const dmu = isFilled(nameCell) ? cellName(nameCell) : '';
     const key = isFilled(nameCell) && typeof nameCell !== 'string' ? cellKey(nameCell) : `string:${dmu}`;
     const values: RawValue[] = columns
-      .filter((column) => column > nameColumn && column < row.length)
+      .filter((column) => column !== nameColumn && column < row.length)
       .map((column) => {
         const cell = row[column];
         if (!isFilled(cell)) return '';
         return typeof cell === 'string' ? toValue(pyStrip(cell)) : cell;
       });
-    if (dmu === '' && values.every((value) => value === '')) return;
-    rows.push({ dmu, values, line: index + 1, key });
-  });
-  return { categories, dmuColumnName, rows };
+    if (dmu === '' && values.every((value) => value === '')) continue;
+    rows.push({ dmu, values, line, key });
+  }
+  return { categories: columns.map((column) => headings.get(column)!), columns: columns.map((column) => column + 1), dmuColumnName, rows };
+}
+
+/** The letter a spreadsheet gives a column: A for 1, AA for 27. */
+export function columnLetter(n: number): string {
+  let letters = '';
+  for (let rest = n; rest > 0; rest = Math.floor((rest - 1) / 26)) letters = String.fromCharCode(65 + ((rest - 1) % 26)) + letters;
+  return letters;
+}
+
+/** What pyDEA's window says of a column that has values but no heading. */
+export const blankHeadingMessage = (letter: string): string => `Column ${letter} has values but no heading. Type a heading to use it.`;
+
+/** pyDEA's describe_blank_headings: one message for each column that has values but no heading. */
+export function describeBlankHeadings(table: DataTable): string[] {
+  return table.categories.flatMap((category, i) => (category === '' ? [blankHeadingMessage(columnLetter(table.columns[i]!))] : []));
 }
 
 /**
@@ -411,27 +444,32 @@ export function describeSameKeys(keys: readonly string[]): string | null {
  * TRUE and FALSE cells are 1 and 0, as Python's float() makes them. Text
  * Python reads as a number (such as "nan" or "1e3") is that number.
  *
- * DMUs without a name or with a repeated name stop the run first, with the
- * file's rows (describeNameProblems), and a category that appears twice in
- * the header with a clearer message than pyDEA's "'Pair (dmu_1, I1) is
- * already recorded'".
+ * Columns without a heading are left out, and so are the rows that then have
+ * neither a name nor a value. DMUs without a name or with a repeated name
+ * stop the run first, with the file's rows (describeNameProblems), and a
+ * category that appears twice in the header with a clearer message than
+ * pyDEA's "'Pair (dmu_1, I1) is already recorded'".
  */
 export function tableToData(table: DataTable): InputData {
-  const categories = table.categories.map(nameText);
+  const headed = table.categories.flatMap((category, i) => (category === '' ? [] : [i]));
+  const categories = headed.map((i) => nameText(table.categories[i]!));
+  const rows = table.rows
+    // a short row stays short: the values it doesn't have are missing
+    .map((row) => ({ ...row, values: headed.filter((i) => i < row.values.length).map((i) => row.values[i]!) }))
+    .filter((row) => row.dmu !== '' || row.values.some((value) => value !== ''));
   const problems = describeNameProblems(
-    table.rows.map((row) => nameText(row.dmu)),
-    table.rows.map((row) => row.line),
+    rows.map((row) => nameText(row.dmu)),
+    rows.map((row) => row.line),
   );
   if (problems) throw new DeaError(problems);
-  table.rows.forEach((row) => {
+  rows.forEach((row) => {
     row.values.forEach((value, i) => {
       if (typeof value === 'number' || typeof value === 'boolean' || value === '') return;
-      const category = i < categories.length ? `category <${categories[i]}>` : `column ${i + 1} after the DMU name`;
       const where = `DMU <${nameText(row.dmu)}> (row ${row.line}${table.sheet ? ` of sheet <${table.sheet}>` : ''})`;
-      throw new DeaError(`${where} has ${describeValue(value)} for ${category}, which is not a number`);
+      throw new DeaError(`${where} has ${describeValue(value)} for category <${categories[i]}>, which is not a number`);
     });
   });
-  const sameKeys = describeSameKeys(table.rows.map((row) => row.key));
+  const sameKeys = describeSameKeys(rows.map((row) => row.key));
   if (sameKeys) throw new DeaError(sameKeys);
   const seenCategories = new Set<string>();
   for (const c of categories) {
@@ -440,10 +478,10 @@ export function tableToData(table: DataTable): InputData {
   }
   return {
     data: {
-      dmus: table.rows.map((row) => nameText(row.dmu)),
+      dmus: rows.map((row) => nameText(row.dmu)),
       categories,
-      values: table.rows.map((row) => row.values.map((v) => (v === '' ? null : typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)))),
+      values: rows.map((row) => row.values.map((v) => (v === '' ? null : typeof v === 'boolean' ? (v ? 1 : 0) : (v as number)))),
     },
-    dmuNames: table.rows.map((row) => row.dmu),
+    dmuNames: rows.map((row) => row.dmu),
   };
 }

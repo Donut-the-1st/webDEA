@@ -43,14 +43,15 @@ export const MIME = {
 
 export type MessageKind = 'error' | 'warning' | 'info';
 
-/** Shows a message above the page until dismissed. Errors and warnings are announced. */
-export function showMessage(kind: MessageKind, text: string): void {
+/** Shows a message above the page until dismissed, and returns it. Errors and warnings are announced. */
+export function showMessage(kind: MessageKind, text: string | Node): HTMLElement {
   const container = $('messages');
   const close = el('button', { type: 'button', className: 'close', 'aria-label': 'Dismiss message' }, '×');
   const title = kind === 'error' ? 'Error' : kind === 'warning' ? 'Warning' : 'Note';
   const message = el('div', { className: `message ${kind}`, role: kind === 'info' ? 'status' : 'alert' }, el('strong', {}, `${title}: `), text, close);
   close.addEventListener('click', () => message.remove());
   container.append(message);
+  return message;
 }
 
 export function clearMessages(): void {

@@ -439,6 +439,7 @@ test('a column whose heading a bad value freed can be chosen', async ({ page }) 
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,O\nX,1,2,3\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   // the first column lets go of the name, so the second's list can be used
   await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('x');
   await page.getByRole('combobox', { name: 'Use A as' }).nth(1).selectOption('Input');
@@ -458,6 +459,7 @@ test('of two columns a bad value freed a heading for, the chosen one takes it', 
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,A\nX,1,2,3\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('x');
   await page.getByRole('combobox', { name: 'Use A as' }).nth(2).selectOption('Input');
   await expect(page.getByRole('combobox', { name: 'Use A as' }).nth(2)).toHaveValue('input');

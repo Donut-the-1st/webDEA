@@ -338,14 +338,28 @@ interface Load {
   order: number;
   /** Aborted when a later load starts, to close a question that is open. */
   stop: AbortController;
+  /** To call when the load is over: it was used, failed, or was cancelled or replaced. */
+  finish: () => void;
+  /** Resolves when all loads chosen before this one are over. */
+  earlierFinished: Promise<unknown>;
 }
 
 let loadsChosen = 0;
-const newLoad = (): Load => ({ order: ++loadsChosen, stop: new AbortController() });
-/** The last load that started. */
+let allFinished: Promise<unknown> = Promise.resolve();
+function newLoad(): Load {
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const earlierFinished = allFinished;
+  allFinished = Promise.all([earlierFinished, finished]);
+  return { order: ++loadsChosen, stop: new AbortController(), finish, earlierFinished };
+}
+/** The last load of data that started. */
 let lastLoad = newLoad();
+lastLoad.finish();
+/** The order of the last parameters file that could be read, and whose data, if it has any, started to load. */
+let lastParameters = 0;
 
-/** Whether a later load has started, so that this one must stop, without a message. */
+/** Whether a later load of data has started, so that this one must stop. */
 function isReplaced(load: Load): boolean {
   return load.order < lastLoad.order;
 }
@@ -353,6 +367,7 @@ function isReplaced(load: Load): boolean {
 /** Starts a load, once the user agreed to discard the data: earlier ones stop. */
 function startLoad(load: Load): void {
   lastLoad.stop.abort();
+  lastLoad.finish();
   lastLoad = load;
 }
 
@@ -495,7 +510,13 @@ $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
-  if (file) await loadData(file, newLoad());
+  if (!file) return;
+  const load = newLoad();
+  try {
+    await loadData(file, load);
+  } finally {
+    load.finish();
+  }
 });
 
 interface Sample {
@@ -537,6 +558,8 @@ $<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
     if (isReplaced(load)) return;
     notLoaded();
     reportError(error, 'Could not load the example');
+  } finally {
+    load.finish();
   }
 });
 
@@ -758,44 +781,65 @@ $<HTMLInputElement>('params-file').addEventListener('change', async (event) => {
   const input = event.target as HTMLInputElement;
   const files = [...(input.files ?? [])];
   input.value = '';
-  if (files.length) await loadParameters(files);
+  if (!files.length) return;
+  const load = newLoad();
+  try {
+    await loadParameters(files, load);
+  } finally {
+    load.finish();
+  }
 });
 
 const notInData = (name: string) => `The parameters name <${name}>, which is not in the data.`;
 
-async function loadParameters(files: File[]): Promise<void> {
+/**
+ * Loads a parameters file. With its data file, it is one load, which replaces
+ * an earlier one. Alone, it waits for data that is still loading, and is then
+ * used as if it had been chosen afterwards. A later choice of data or of a
+ * parameters file takes its place; the user is told, unless they chose another
+ * parameters file.
+ */
+async function loadParameters(files: File[], load: Load): Promise<void> {
   const isData = (f: File) => ['.xlsx', '.csv'].includes(fileExtension(f.name).toLowerCase());
   // a data file can have no extension (pyDEA reads it by its content), so a
   // .txt file is taken as the parameters file first
   const others = files.filter((f) => !isData(f));
   const paramsFile = others.find((f) => fileExtension(f.name).toLowerCase() === '.txt') ?? others[0];
-  const load = newLoad();
+  const withoutData = $<HTMLInputElement>('load-without-data').checked;
   if (!paramsFile) return void showMessage('error', 'Choose a parameters file (a text file), with its data file if you want to load both.');
   let loaded: Parameters;
   try {
     loaded = readParametersFile(paramsFile.name, await readFile(paramsFile));
   } catch (error) {
-    if (files.length > 1 && isReplaced(load)) return;
     return reportError(error, `Could not read ${paramsFile.name}`);
+  }
+  const chosen = withoutData ? null : matchDataFile(loaded, files.filter((f) => f !== paramsFile));
+  /** A later choice took its place. The user knows if it was another parameters file. */
+  const replaced = () => {
+    if (lastParameters > load.order) return;
+    showMessage('warning', `The parameters file ${paramsFile.name} was not loaded, because other data was chosen after it. To use it, load it again.`);
+  };
+  if (!chosen) {
+    lastParameters = Math.max(lastParameters, load.order);
+    // seen only if there is something to wait for: else the next status comes at once
+    if (!isReplaced(load) && lastParameters === load.order) status.textContent = `Waiting for the data before loading ${paramsFile.name}…`;
+    await load.earlierFinished;
+    if (isReplaced(load) || lastParameters > load.order) return replaced();
   }
   // it was about the parameters being replaced
   showRunError('');
-  const withoutData = $<HTMLInputElement>('load-without-data').checked;
   let params: Parameters;
   /** The names the parameters give that the data does not have; null if they are loaded without data. */
   let missing: string[] | null = null;
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
     const wanted = dataFileName(loaded);
-    const chosen = matchDataFile(loaded, files.filter((f) => f !== paramsFile));
     const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
     if (chosen || current) {
       if (chosen) {
-        if (!(await loadData(chosen, load))) return;
-      } else {
-        // it is for the data that is loaded, which an earlier load must not replace
-        if (isReplaced(load)) return;
-        startLoad(load);
+        const loading = loadData(chosen, load);
+        if (lastLoad === load) lastParameters = Math.max(lastParameters, load.order);
+        if (!(await loading)) return isReplaced(load) ? replaced() : undefined;
       }
       // the columns the file names get those names, also ones with values that can't be used
       namesFromHeadings(state.grid);

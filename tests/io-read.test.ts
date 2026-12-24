@@ -746,6 +746,47 @@ describe('a title above the headings (spec section 6)', () => {
     expect(decimals.titleGuess).toBeUndefined();
   });
 
+  test.each([
+    ['a padded title and commas in the headings', 'Title;;\nDMU;Staff, FTE;Loans\nA;2;1\nB;4;3\n', ';'],
+    ['commas in two headings and decimal commas', 'Title;;\nDMU;Staff, FTE;Loans, $m\nA;2,5;7,3\n', ';'],
+    ['a padded title and a footer with commas', 'Bank branches;;\nDMU;I;O\nA;2;1\nSource: Stats NZ, 2025, table 3\n', ';'],
+    ['a typed title with a semicolon and a footer with commas', 'Costs; 2025\nDMU;I;O\nA;2;1\nSource: Stats NZ, 2025, table 3\n', ';'],
+    ['a comma title with a semicolon and a footer with one', 'Report; final\nDMU,I,O\nA,2,1\nSource: a; b\n', ','],
+    ['a comma title with a semicolon and a name with one', 'Report; final\nDMU,I,O\nA; north,2,1\n', ','],
+    ['a semicolon file without a title, with a note with commas under its headings', 'DMU;I;O\nSee, page, 3\nA;1,5;2,5\n', ';'],
+  ])('the separator of a file with %s', (_, text, delimiter) => {
+    const first = readCsvData(text);
+    expect(first.delimiter).toBe(delimiter);
+    const headingRow = first.titleGuess?.headingRow;
+    if (headingRow !== undefined) expect(readCsvData(text, undefined, headingRow).delimiter).toBe(delimiter);
+  });
+
+  test('Yes, No and the decimal mark answer read a file with the separator behind the question', () => {
+    let seed = 5;
+    const pick = <T>(list: T[]) => list[(seed = (seed * 48271) % 2147483647) % list.length]!;
+    let asked = 0;
+    for (let n = 0; n < 3000; n++) {
+      const d = pick([',', ';']);
+      const quote = (cell: string) => (cell.includes(d) && pick([true, false]) ? `"${cell}"` : cell);
+      const title = pick(['Title', 'Banks, 2025', 'Report; final', 'a; b; c', 'Staff, loans, 2025']) + pick([d + d, '']);
+      const headings = ['DMU', pick(['I', 'Staff, FTE', 'Staff; FTE']), pick(['O', 'Loans, $m', 'Loans; $m'])].map(quote);
+      const row = () => [pick(['A', 'A; north', 'B, south']), pick(['2', '2,5', '1.234']), pick(['1', '7.3'])].map(quote);
+      const footer = pick(['', 'Source: a; b; c', 'Source: Stats NZ, 2025, table 3', `Source${d}x`]);
+      const text = [title, headings.join(d), row().join(d), row().join(d), footer, ''].join('\n');
+      const first = readCsvData(text);
+      const answered = readCsvData(text, ',');
+      expect(answered.delimiter, text).toBe(first.delimiter);
+      expect(answered.rows.map((r) => r.line), text).toEqual(first.rows.map((r) => r.line));
+      if (!first.titleGuess) continue;
+      asked++;
+      const table = readCsvData(text, undefined, first.titleGuess.headingRow);
+      expect(table.delimiter, text).toBe(first.delimiter);
+      const named = [table.dmuColumnName, ...table.categories].filter((name) => name !== '' && name !== null);
+      expect(named.map((name) => nameText(name!)), text).toEqual(first.titleGuess.headings);
+    }
+    expect(asked).toBeGreaterThan(500);
+  });
+
   test('a title row and a headings row do not decide the decimal mark of a semicolon file', () => {
     // above the headings a comma decimal, and in them a number with a point
     const text = 'Costs;;\n2,5;;\nDMU;2.5;O\nA;1.234;987\n';

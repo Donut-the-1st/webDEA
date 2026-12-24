@@ -337,37 +337,42 @@ const isSemicolonRow = (row: string[] | undefined): boolean => row !== undefined
 const hasText = (row: string[]): boolean => row.some((cell) => cell !== '');
 
 /**
- * The delimiter of a csv file, from its rows read with each. The row of the
- * headings decides: the first non-empty one, or the one below a title. A
- * title above the headings does not.
+ * The delimiter of a csv file, from its rows read with each. It is chosen
+ * from the whole file, so that it stays the same when the file is read again
+ * with the heading row or the decimal mark.
+ *
+ * It is ';' if the first non-empty row has semicolons and no commas, unless
+ * that row has only one semicolon and, read with commas, the headings below it
+ * and the rows before them have none: a comma file with a semicolon in its
+ * title. It is also ';' for a semicolon file whose title has no semicolon, or
+ * has commas and ends in ';'.
  */
-function delimiterOf(commas: string[][], semicolons: () => string[][], headingRow: number | undefined): ',' | ';' {
-  if (headingRow !== undefined) return isSemicolonRow(commas.slice(headingRow - 1).find(hasText)) ? ';' : ',';
+function delimiterOf(commas: string[][], semicolons: () => string[][]): ',' | ';' {
   const first = commas.find(hasText);
+  const commaTitle = findTitle(commas);
   if (isSemicolonRow(first)) {
-    // a comma file whose title has a semicolon: nothing from the headings down has one
-    const title = findTitle(commas);
-    return title && !commas.slice(title.headingRow - 1).some((row) => row.some((cell) => cell.includes(';'))) ? ',' : ';';
+    if (!commaTitle || first![0]!.split(';').length > 2) return ';';
+    const belowTitle = commas.slice(commaTitle.titleRow, commaTitle.headingRow);
+    return belowTitle.some((row) => row.some((cell) => cell.includes(';'))) ? ';' : ',';
   }
   // a title of a semicolon file typed without its semicolons, or with a
   // comma and padded with them ("Banks, 2025;;")
   if (!first || (first.length > 1 && !first.at(-1)!.endsWith(';'))) return ',';
   // a comma file with a title: its headings have no semicolon
-  const commaTitle = findTitle(commas);
   if (commaTitle && !commas[commaTitle.headingRow - 1]!.some((cell) => cell.includes(';'))) return ',';
   const title = findTitle(semicolons());
   return title && isSemicolonRow(commas[title.headingRow - 1]) ? ';' : ',';
 }
 
 /**
- * Reads csv text. A file whose headings have semicolons and no commas is read
- * with ';' as the delimiter, and with the decimal mark given or the one its
- * values show (docs/differences.md); any other file is read as pyDEA reads it.
- * With `headingRow`, the rows above it are ignored.
+ * Reads csv text. A semicolon file (delimiterOf) is read with ';' as the
+ * delimiter, and with the decimal mark given or the one its values show
+ * (docs/differences.md); any other file is read as pyDEA reads it. With
+ * `headingRow`, the rows above it are ignored.
  */
 export function readCsvData(text: string, mark?: DecimalMark, headingRow?: number): DataTable {
   const commas = readPythonCsv(text, ',');
-  const delimiter = delimiterOf(commas, () => readPythonCsv(text, ';'), headingRow);
+  const delimiter = delimiterOf(commas, () => readPythonCsv(text, ';'));
   const rows = delimiter === ',' ? commas : readPythonCsv(text, ';');
   const grid = fromRow(rows, headingRow ?? 1);
   const table = delimiter === ',' ? readRows(grid, pyFloatOrText) : readSemicolonRows(grid, mark);

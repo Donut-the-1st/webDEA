@@ -25,10 +25,19 @@
  *   efficient DMUs.
  * - csv files: pyDEA writes the platform's line ends (\r\n on Windows),
  *   webDEA writes \n (docs/differences.md); lines are compared without them.
+ * - csv files: both programs start them with the UTF-8 byte order mark. A
+ *   file without it is reported; read the bytes with decodeCsv, which keeps it.
  */
 import type { XlsxCell } from '../tests/io-reference.ts';
 
 export const SCORE_TOLERANCE = 1e-9;
+
+const UTF8_MARK = '\uFEFF';
+
+/** A csv file's text with its byte order mark, which TextDecoder drops by default. */
+export function decodeCsv(bytes: Uint8Array): string {
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+}
 
 export interface Sheet {
   sheet: string;
@@ -322,8 +331,12 @@ export function compareCsv(got: Map<string, string>, want: Map<string, string>, 
   if (names(got) !== names(want)) return [`csv files ${names(got)} vs ${names(want)}`];
   for (const [name, wantText] of want) {
     const label = `${name}.csv`;
-    let g = got.get(name)!.split(/\r?\n/);
-    let w = wantText.split(/\r?\n/);
+    const gotText = got.get(name)!;
+    if (!gotText.startsWith(UTF8_MARK)) out.push(`${label}: no UTF-8 marker`);
+    if (!wantText.startsWith(UTF8_MARK)) out.push(`${label}: pyDEA's file has no UTF-8 marker`);
+    const lines = (text: string) => (text.startsWith(UTF8_MARK) ? text.slice(1) : text).split(/\r?\n/);
+    let g = lines(gotText);
+    let w = lines(wantText);
     if (name === 'Parameters') {
       // the first three lines hold an empty line, the run date and the calculation time
       const fix = (lines: string[]) =>

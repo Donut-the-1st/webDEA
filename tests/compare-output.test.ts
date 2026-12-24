@@ -112,6 +112,13 @@ describe('csv', () => {
     expect(compareCsv(pydeaCsvFiles(MULTI), pydeaCsvFiles(MULTI), { ...options, otherSolution: true })).toEqual([]);
   });
 
+  test('a file without the UTF-8 marker is reported, from either program', () => {
+    const want = pydeaCsvFiles(ENV);
+    const without = new Map(want).set('EfficiencyScores', want.get('EfficiencyScores')!.slice(1));
+    expect(compareCsv(without, want, options)).toEqual(['EfficiencyScores.csv: no UTF-8 marker']);
+    expect(compareCsv(want, without, options)).toEqual(["EfficiencyScores.csv: pyDEA's file has no UTF-8 marker"]);
+  });
+
   test("pyDEA's Windows line ends are accepted, a changed line still reported", () => {
     const want = new Map([...pydeaCsvFiles(ENV)].map(([name, text]) => [name, text.replace(/\r?\n/g, '\r\n')]));
     expect(compareCsv(pydeaCsvFiles(ENV), want, options)).toEqual([]);

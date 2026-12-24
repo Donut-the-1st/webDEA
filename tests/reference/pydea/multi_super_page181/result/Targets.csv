@@ -1,4 +1,4 @@
-
+﻿
 "input orientation, CRS"
 "Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs. Non-zero slacks of such a DMU do not mean that it is weakly efficient."
 DMU,Category,Original,Target,Radial,Non-radial

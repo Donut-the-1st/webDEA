@@ -662,6 +662,25 @@ test('a heading that is a number, named by a parameters file, is used as in pyDE
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', '7']);
 });
 
+test('a loaded column with a number heading is chosen by hand, and solves as in pyDEA; a typed number is refused', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,7,O\nA,5,10,1\nB,8,5,1\nC,6,9,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await expect(page.locator('tr.column-controls td[data-column="1"]')).not.toContainText("Can't use");
+  for (const [name, use] of [['I1', 'Input'], ['7', 'Input'], ['O', 'Output']] as const) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption(use);
+  await runAndWait(page);
+  // pyDEA d285e2f with the same columns ticked: 1.0, 1.0, 0.964912
+  await expect(scoreOfB(page)).toHaveText('1.000000');
+  await expect(page.locator('#solution-view tr', { has: page.getByRole('cell', { name: 'C', exact: true }) }).first().getByRole('cell').nth(1)).toHaveText('0.964912');
+
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Not used');
+  await page.locator('input[data-kind="header"][data-column="0"]').fill('8');
+  await expect(page.getByRole('combobox', { name: 'Use 8 as' })).toBeDisabled();
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('4');
+  await expect(page.getByRole('combobox', { name: 'Use 8 as' })).toBeDisabled();
+});
+
 test('a number heading is categorical, or has marks and restrictions, when a parameters file says so', async ({ page }) => {
   await loadBoth(page, '<INPUT_CATEGORIES> {I1;7}\n<OUTPUT_CATEGORIES> {O}\n<NON_DISCRETIONARY_CATEGORIES> {7}\n<WEAKLY_DISPOSAL_CATEGORIES> {}\n<ABS_WEIGHT_RESTRICTIONS> {7 <= 0.01}\n', NUMBERED);
   await expect(page.locator('#messages .message')).toHaveCount(0);
@@ -670,6 +689,22 @@ test('a number heading is categorical, or has marks and restrictions, when a par
   await page.locator('#params-file').setInputFiles([paramsFile('<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O}\n<CATEGORICAL_CATEGORY> {7}\n'), csvFile('DMU,I1,7,O\nA,5,1,1\nB,8,2,1\n')]);
   await expect(page.locator('#categorical')).toHaveText('7');
   await runAndWait(page);
+});
+
+test('a restriction on a number heading follows its column, not a column headed like its bound', async ({ page }) => {
+  await loadBoth(
+    page,
+    '<INPUT_CATEGORIES> {1;2}\n<OUTPUT_CATEGORIES> {O}\n<ABS_WEIGHT_RESTRICTIONS> {1 <= 2; 2 <= 0.01}\n<PRICE_RATIO_RESTRICTIONS> {1/2 <= 3}\n',
+    'DMU,1,2,O\nA,5,10,1\nB,8,5,1\nC,6,9,1\n',
+  );
+  const headings = page.locator('input[data-kind="header"]');
+  await headings.nth(1).fill('Beds');
+  await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('1 <= 2\nBeds <= 0.01');
+  await headings.nth(0).fill('Staff');
+  const saved = await saveParameters(page);
+  expect(saved).toContain('<ABS_WEIGHT_RESTRICTIONS> {Staff <= 2; Beds <= 0.01}');
+  expect(saved).toContain('<PRICE_RATIO_RESTRICTIONS> {Staff/Beds <= 3}');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
 });
 
 test('a heading with ; can be the categorical column a parameters file names, but no input', async ({ page }) => {

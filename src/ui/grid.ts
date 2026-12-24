@@ -15,7 +15,7 @@
  * value in a column with a header, so a note beside the table is kept but
  * never reaches a run.
  */
-import { categoryNameProblem, pyFloat, pyStrip } from '../core/params.ts';
+import { categoryNameProblem, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import { isBadValue } from '../core/bad-cells.ts';
 import { DeaError } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
@@ -49,8 +49,9 @@ export interface ColumnName {
    */
   held: boolean;
   /**
-   * A parameters file gave the column this name, which can't be typed as one
-   * (claimColumn). It stays usable under that heading; renamed, it can't be
+   * The column has this name though it can't be typed as one: the loaded file
+   * has a number as its heading (loadedNumber), or a parameters file gave the
+   * column the name (claimColumn). It stays usable under that heading; renamed, it can't be
    * typed back.
    */
   claimed?: boolean;
@@ -159,7 +160,7 @@ export function headerProblem(grid: Grid, column: number): string | null {
   return categoryNameProblem(headings[column]!, column, others);
 }
 
-/** Whether a parameters file gave the column this heading as its name, though it can't be typed as one. */
+/** Whether the column has this heading as its name though it can't be typed as one (ColumnName.claimed). */
 function isClaimed(own: ColumnName | undefined, heading: string): boolean {
   return own?.claimed === true && own.name === heading;
 }
@@ -193,6 +194,15 @@ function hasBadCell(grid: Grid, column: number): boolean {
 }
 
 /**
+ * The name of a column of a file just loaded whose heading is a number: as in
+ * pyDEA's window it can be chosen, although a number can't be typed as a name.
+ * Not one with `;`, which separates the names in the parameters.
+ */
+function loadedNumber(grid: Grid, heading: string): ColumnName | undefined {
+  return grid.places && isPyFloat(heading) ? { name: heading, held: false, claimed: true } : undefined;
+}
+
+/**
  * Gives columns their names after the table or a choice changed (pyDEA's
  * _recheck_columns), and returns the renamed categories, to rename in the
  * parameters and weight restrictions, all at once. A chosen column keeps its name
@@ -208,7 +218,7 @@ function hasBadCell(grid: Grid, column: number): boolean {
  */
 export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edited?: readonly number[], first?: number): [string, string][] {
   const headings = headerNames(grid);
-  const names = grid.categories.map((_, c) => grid.names?.[c]);
+  const names = grid.categories.map((_, c) => (grid.names ? grid.names[c] : loadedNumber(grid, headings[c]!)));
   grid.names = names;
   /** By column: the name it had, as long as its restrictions are to be renamed with it. */
   const before = names.map((own) => own?.name);

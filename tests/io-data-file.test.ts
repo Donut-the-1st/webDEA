@@ -150,6 +150,31 @@ describe('category names', () => {
     });
   });
 
+  test.each([
+    // the category is the side that createBounds takes: on the left of <=, on the right of >=
+    ['1 <= 2', [['2', 'Beds']], '1 <= 2'],
+    ['1 <= 2', [['1', 'Staff']], 'Staff <= 2'],
+    ['1 <= 2', [['1', '2'], ['2', '1']], '2 <= 2'],
+    ['2 >= 1', [['2', 'Beds']], '2 >= 1'],
+    [' 2 >=  1 ', [['1', 'Staff']], '2 >=  Staff'],
+    // only one side is a category
+    ['1 <= 0.01', [['1', 'Staff']], 'Staff <= 0.01'],
+    ['1 >= 0.01', [['1', 'Staff']], 'Staff >= 0.01'],
+    ['0.01 <= 1', [['1', 'Staff']], '0.01 <= Staff'],
+    // the other side is no number: not a restriction on 1
+    ['I1 >= 1', [['I1', 'Labour']], 'Labour >= 1'],
+  ] as const)('a restriction on a category called by a number, %j with %j', (restriction, renames, expected) => {
+    for (const kind of ['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS'] as const) {
+      expect(renameCategories(makeParameters({ [kind]: restriction }), renames, ['1', '2', 'I1'])[kind].trim()).toBe(expected);
+    }
+  });
+
+  test('a price ratio of categories called by numbers', () => {
+    const params = makeParameters({ PRICE_RATIO_RESTRICTIONS: '1/2 <= 1; 2 >= 1/2' });
+    expect(renameCategories(params, [['1', 'Staff']], ['1', '2']).PRICE_RATIO_RESTRICTIONS).toBe('Staff/2 <= 1; 2 >= Staff/2');
+    expect(renameCategories(params, [['2', 'Beds']], ['1', '2']).PRICE_RATIO_RESTRICTIONS).toBe('1/Beds <= 1; 2 >= 1/Beds');
+  });
+
   test('a category called I1/I2 is not the price ratio of I1 and I2', () => {
     const params = makeParameters({ INPUT_CATEGORIES: 'I1; I2; I1/I2', PRICE_RATIO_RESTRICTIONS: 'I1/I2 >= 3' });
     expect(renameCategories(params, [['I1/I2', 'O1/I2']])).toEqual({ ...params, INPUT_CATEGORIES: 'I1; I2; O1/I2' });

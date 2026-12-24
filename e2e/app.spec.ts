@@ -580,15 +580,19 @@ test('a large run shows progress and can be cancelled, and the next run works', 
   await expect(page.getByRole('tab', { name: 'Peers' })).toBeVisible();
 });
 
+const headingLine = (letter: string) => `Column ${letter} has values but no heading. Type a heading to use it.`;
+
 test('a column with values but no heading is named, and can be used once a heading is typed', async ({ page }) => {
   await open(page);
   // a table starting in column B, with a note of two cells beside it below the data
   await page.locator('#data-file').setInputFiles(csvFile(',DMU,I,,O\n,A,2,5,1\n,B,4,1,3\n,,,,,,Source:,Stats NZ\n'));
   await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
-  for (const letter of ['D', 'G', 'H']) {
-    await expect(page.getByRole('alert').filter({ hasText: `Column ${letter} has values but no heading. Type a heading to use it.` })).toBeVisible();
-  }
-  await expect(page.locator('#messages').getByRole('alert')).toHaveCount(3);
+  // one warning, a line for each column, as pyDEA's window shows one dialog
+  const warning = page.locator('#messages').getByRole('alert');
+  await expect(warning).toHaveCount(1);
+  const lines = warning.locator('.heading-warning > div');
+  await expect(lines).toHaveText(['D', 'G', 'H'].map(headingLine));
+  await expect(page.locator('tr.column-controls td[data-column="1"]')).toContainText("Can't use: no heading");
 
   const header = page.getByRole('textbox', { name: 'Name of category in column 2 (column D of the file)' });
   await expect(header).toHaveValue('');
@@ -601,20 +605,57 @@ test('a column with values but no heading is named, and can be used once a headi
 
   // a heading over the note's column makes its row one that needs a name
   const noteHeader = page.locator('input[data-kind="header"][data-column="4"]');
+  await warning.evaluate((element) => element.setAttribute('data-first', ''));
   await noteHeader.fill('N');
+  // its line goes, and what is left is not announced again
+  await expect(lines).toHaveText(['D', 'G'].map(headingLine));
+  await expect(warning).toHaveAttribute('aria-live', 'off');
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await noteHeader.fill('');
   await expect(name).toHaveAttribute('aria-invalid', 'false');
 
   await header.pressSequentially('New');
+  // a line that has gone stays gone, and the warning is not made again
+  await expect(lines).toHaveText(['G'].map(headingLine));
+  await expect(warning).toHaveAttribute('data-first', '');
   await expect(useAs).toBeEnabled();
   await useAs.selectOption('Input');
   await page.getByRole('combobox', { name: 'Use O as' }).selectOption('Output');
   await runAndWait(page);
-  await expect(page.locator('#messages').getByRole('alert')).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save solution' }).click();
   const sheets = await readXlsxFile(await bytesOf(await downloading));
   // the run used the column that now has a heading
   expect(sheets.find((s) => s.sheet === 'Targets')!.data.flat()).toContain('New');
+});
+
+test('the warning about columns without a heading follows the table', async ({ page }) => {
+  await open(page);
+  const lines = page.locator('#messages .heading-warning > div');
+  const load = () => page.locator('#data-file').setInputFiles(csvFile('DMU,I,,,O\nA,2,5,6,1\n'));
+  await load();
+  await expect(lines).toHaveText(['C', 'D'].map(headingLine));
+  // loading again does not stack warnings
+  await load();
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 1 DMUs.');
+  await expect(lines).toHaveText(['C', 'D'].map(headingLine));
+
+  // removing a column takes its line, and the last line takes the warning
+  await page.locator('#modify-table summary').click();
+  await page.getByRole('checkbox', { name: 'Select column 2 for removal' }).check();
+  await page.getByRole('button', { name: 'Remove selected columns' }).click();
+  await expect(lines).toHaveText(['D'].map(headingLine));
+  await page.locator('input[data-kind="header"][data-column="1"]').fill('J');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+
+  // other data, or none, takes the warning away
+  page.on('dialog', (dialog) => dialog.accept());
+  await load();
+  await expect(lines).toHaveCount(2);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,2,1\n'));
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+  await load();
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.locator('#messages .message')).toHaveCount(0);
 });

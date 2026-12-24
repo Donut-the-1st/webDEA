@@ -16,6 +16,7 @@ import {
   removeColumns,
   setCell,
   setName,
+  unheadedLetters,
   usableCategories,
 } from '../src/ui/grid.ts';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
@@ -187,6 +188,17 @@ describe('columns with values but no heading', () => {
     g.categories[1] = 'New';
     expect(usableCategories(g)).toEqual(['I', 'New', 'O']);
     expect(input(g)).toEqual({ dmus: ['A', 'B'], categories: ['I', 'New', 'O'], values: [[2, 5, 1], [4, 1, 3]] });
+  });
+
+  test('the columns still to be named: no heading, and a value', () => {
+    const g = gridFromTable(readCsvData('DMU,I,,,,O\nA,2,5,6,7,1\n'));
+    expect(unheadedLetters(g)).toEqual(['C', 'D', 'E']);
+    g.categories[1] = 'J';
+    setCell(g, 0, 2, '');
+    expect(unheadedLetters(g)).toEqual(['E']);
+    g.categories[1] = ' ';
+    removeColumns(g, new Set([3]));
+    expect(unheadedLetters(g)).toEqual(['C']);
   });
 
   test.each([

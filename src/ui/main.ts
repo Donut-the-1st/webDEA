@@ -7,7 +7,7 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { describeBlankHeadings, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
+import { blankHeadingMessage, describeBlankHeadings, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, OutputSheet } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
@@ -30,6 +30,7 @@ import {
   removeRows,
   setCell,
   setName,
+  unheadedLetters,
   usableCategories,
 } from './grid.ts';
 import type { Grid } from './grid.ts';
@@ -124,7 +125,7 @@ client.ready.then(
 
 function reportError(error: unknown, what: string): void {
   // cancelling a run stops the worker, and with it the files that waited for the run
-  if (error instanceof DOMException && error.name === 'AbortError') return showMessage('warning', `${what}, because the run was cancelled. Try again.`);
+  if (error instanceof DOMException && error.name === 'AbortError') return void showMessage('warning', `${what}, because the run was cancelled. Try again.`);
   if (error instanceof UserError) showMessage('error', error.message);
   else showMessage('error', `${what}: ${error instanceof Error ? error.message : String(error)}`);
 }
@@ -284,6 +285,26 @@ function markDataModified(): void {
   state.dataModified = true;
   state.dataRevision++;
   renderFileName();
+  updateHeadingWarning();
+}
+
+/** The one warning that names the columns loaded without a heading, a line each (pyDEA's dialog). */
+let headingWarning: HTMLElement | null = null;
+
+function showHeadingWarning(lines: string[]): void {
+  if (lines.length) headingWarning = showMessage('warning', el('div', { className: 'heading-warning' }, ...lines.map((line) => el('div', {}, line))));
+}
+
+/** Takes out the lines of columns that have since got a heading, or been removed or emptied. */
+function updateHeadingWarning(): void {
+  if (!headingWarning) return;
+  const still = new Set(unheadedLetters(state.grid).map(blankHeadingMessage));
+  const gone = [...headingWarning.querySelectorAll('.heading-warning > div')].filter((line) => !still.has(line.textContent!));
+  if (!gone.length) return;
+  // it was announced when it appeared: a screen reader must not read it out again as lines go
+  headingWarning.setAttribute('aria-live', 'off');
+  for (const line of gone) line.remove();
+  if (!headingWarning.querySelector('.heading-warning > div')) headingWarning.remove();
 }
 
 function renderFileName(): void {
@@ -293,6 +314,9 @@ function renderFileName(): void {
 
 /** Replaces the data (pyDEA's clear_all, then show_data): the category parameters start empty. */
 function setGrid(grid: Grid, file: LoadedFile | null): void {
+  // it is about the columns of the data being replaced
+  headingWarning?.remove();
+  headingWarning = null;
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
   state.parked = grid.categories.map(() => null);
@@ -363,7 +387,7 @@ async function loadData(file: File): Promise<boolean> {
     }
     setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
     status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${dataRowIndices(state.grid).length} DMUs.`;
-    for (const warning of describeBlankHeadings(read.table)) showMessage('warning', warning);
+    showHeadingWarning(describeBlankHeadings(read.table));
     return true;
   } catch (error) {
     status.textContent = 'Ready.';
@@ -639,7 +663,7 @@ async function loadParameters(files: File[]): Promise<void> {
   // .txt file is taken as the parameters file first
   const others = files.filter((f) => !isData(f));
   const paramsFile = others.find((f) => fileExtension(f.name).toLowerCase() === '.txt') ?? others[0];
-  if (!paramsFile) return showMessage('error', 'Choose a parameters file (a text file), with its data file if you want to load both.');
+  if (!paramsFile) return void showMessage('error', 'Choose a parameters file (a text file), with its data file if you want to load both.');
   let loaded: Parameters;
   try {
     loaded = readParametersFile(paramsFile.name, await readFile(paramsFile));
@@ -784,7 +808,7 @@ async function run(): Promise<void> {
   const weightsOk = validateWeights();
   if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
   const problems = nameProblems(state.grid);
-  if (problems) return showMessage('error', problems);
+  if (problems) return void showMessage('error', problems);
   const input = gridToInput(state.grid);
   const dataFile = state.dataFile?.name ?? '';
   const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };

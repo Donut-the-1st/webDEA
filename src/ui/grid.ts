@@ -87,6 +87,13 @@ export function dataRowIndices(grid: Grid): number[] {
   return grid.rows.flatMap((row, i) => (isDataRow(grid, row) ? [i] : []));
 }
 
+/** The file's letters of the columns that still have values but no header. */
+export function unheadedLetters(grid: Grid): string[] {
+  return (grid.fileLetters ?? []).flatMap((letter, c) =>
+    letter && pyStrip(grid.categories[c] ?? '') === '' && grid.rows.some((_, r) => cell(grid, r, c).trim() !== '') ? [letter] : [],
+  );
+}
+
 /** The number of a row as messages and labels give it: the headings are row 1, as in pyDEA's window. */
 export function tableRow(index: number): number {
   return index + 2;

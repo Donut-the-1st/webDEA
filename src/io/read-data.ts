@@ -179,11 +179,12 @@ export function columnLetter(n: number): string {
   return letters;
 }
 
-/** pyDEA's describe_blank_headings, as its window words it: one message for each column that has values but no heading. */
+/** What pyDEA's window says of a column that has values but no heading. */
+export const blankHeadingMessage = (letter: string): string => `Column ${letter} has values but no heading. Type a heading to use it.`;
+
+/** pyDEA's describe_blank_headings: one message for each column that has values but no heading. */
 export function describeBlankHeadings(table: DataTable): string[] {
-  return table.categories.flatMap((category, i) =>
-    category === '' ? [`Column ${columnLetter(table.columns[i]!)} has values but no heading. Type a heading to use it.`] : [],
-  );
+  return table.categories.flatMap((category, i) => (category === '' ? [blankHeadingMessage(columnLetter(table.columns[i]!))] : []));
 }
 
 /**

@@ -23,6 +23,7 @@ export interface TableEvents {
 /** A few words for the column's problem, under its "Use as" list; the full text is its tooltip and description. */
 function shortProblem(problem: string): string {
   if (problem === 'The column has no data') return 'no data';
+  if (problem === 'A category needs a name') return 'no heading';
   return problem.startsWith('The column has') ? 'check its cells' : 'check its name';
 }
 

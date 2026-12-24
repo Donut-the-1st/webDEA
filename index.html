@@ -209,6 +209,20 @@
       </form>
     </dialog>
 
+    <dialog id="decimal-dialog" aria-labelledby="decimal-dialog-title" aria-describedby="decimal-question decimal-help">
+      <form method="dialog">
+        <h2 id="decimal-dialog-title">Decimal mark</h2>
+        <p id="decimal-question"></p>
+        <p id="decimal-help" class="muted small">A value that doesn't fit your answer is marked as not a number. One that could be taken for a number, such as 12.34 beside decimal commas, gets a question mark (12.34?), also in saved data.</p>
+        <div class="toolbar">
+          <button value="," id="decimal-comma"></button>
+          <button value="." id="decimal-point"></button>
+          <!-- focused first, so that Enter alone chooses no mark -->
+          <button value="cancel" autofocus>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="save-dialog" aria-labelledby="save-dialog-title">
       <form method="dialog">
         <h2 id="save-dialog-title">Save data as</h2>

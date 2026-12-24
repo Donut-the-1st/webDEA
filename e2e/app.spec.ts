@@ -659,3 +659,94 @@ test('the warning about columns without a heading follows the table', async ({ p
   await page.getByRole('button', { name: 'Clear all' }).click();
   await expect(page.locator('#messages .message')).toHaveCount(0);
 });
+
+const semicolons = () => csvFile('DMU;I;O\nA;1.234;987\nB;2.000;1.500\n');
+
+test('a semicolon file that does not show its decimal mark asks once, and Cancel loads nothing', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nX,3,4\n'));
+  await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+  const dialog = page.getByRole('dialog', { name: 'Decimal mark' });
+  const value = (row: number, column: number) => page.locator(`input[data-kind="cell"][data-row="${row}"][data-column="${column}"]`);
+
+  // the question is asked with the keyboard: Enter alone and Escape choose nothing
+  const input = page.locator('#data-file');
+  for (const key of ['Enter', 'Escape']) {
+    await input.focus();
+    await input.setInputFiles({ ...semicolons(), name: 'semi.csv' });
+    await expect(dialog).toContainText('In this file, is 1.234 one thousand two hundred and thirty-four, or a little more than one?');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(dialog).toBeHidden();
+    await expect(input).toBeFocused();
+    await expect(page.locator('#status')).toHaveText('Ready.');
+    await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+    await expect(value(0, 0)).toHaveValue('3');
+  }
+
+  for (const [answer, first, second] of [
+    ['Comma is the decimal mark: 1.234 is read as 1234', '1234', '1500'],
+    ['Point is the decimal mark: 1.234 is read as 1.234', '1.234', '1.5'],
+  ] as const) {
+    await input.focus();
+    await input.setInputFiles(semicolons());
+    const button = dialog.getByRole('button', { name: answer });
+    // reached from Cancel with the keyboard
+    for (let i = 0; i < 3 && !(await button.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press('Shift+Tab');
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+    await expect(dialog).toBeHidden();
+    await expect(value(0, 0)).toHaveValue(first);
+    await expect(value(1, 1)).toHaveValue(second);
+  }
+});
+
+test('the question shows the two readings of the unclear value', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU;I\nA;5.000\n'));
+  const dialog = page.getByRole('dialog', { name: 'Decimal mark' });
+  await expect(dialog).toContainText('In this file, is 5.000 the number 5000 or the number 5?');
+  await expect(dialog.getByRole('button', { name: 'Comma is the decimal mark: 5.000 is read as 5000' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Point is the decimal mark: 5.000 is read as 5' })).toBeVisible();
+});
+
+test('mixed decimal marks: the values that do not fit are marked, also beside other problems of the file', async ({ page }) => {
+  await open(page);
+  // a heading is blank, a row has no name, and both marks are used
+  await page.locator('#data-file').setInputFiles(csvFile('DMU;I;;O\nA;2,5;1;3\n;12.34;1;4\n'));
+  const dialog = page.getByRole('dialog', { name: 'Decimal mark' });
+  await expect(dialog).toContainText('This file writes numbers in two ways. Which is its decimal mark?');
+  await expect(dialog.getByRole('button', { name: 'Point is the decimal mark: 2,5 is not a number' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Comma is the decimal mark: 2,5 is read as 2.5' }).click();
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  await expect(page.locator('#messages .heading-warning > div')).toHaveText(['C'].map(headingLine));
+  await expect(page.locator('input[data-kind="name"][data-row="1"]')).toHaveAttribute('aria-invalid', 'true');
+  const bad = page.locator('input[data-kind="cell"][data-row="1"][data-column="0"]');
+  await expect(bad).toHaveValue('12.34?');
+  await expect(bad).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('tr.column-controls td[data-column="0"]')).toContainText("Can't use: check its cells");
+});
+
+test('a data file loaded with its parameters asks for its decimal mark too', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,X,Y\nZ,3,4\n'));
+  await page.getByRole('combobox', { name: 'Use X as' }).selectOption('Input');
+  const files = [
+    { name: 'params.txt', mimeType: 'text/plain', buffer: Buffer.from('<DATA_FILE> {semi.csv}\n<INPUT_CATEGORIES> {I}\n<OUTPUT_CATEGORIES> {O}\n') },
+    { ...semicolons(), name: 'semi.csv' },
+  ];
+  const dialog = page.getByRole('dialog', { name: 'Decimal mark' });
+  await page.locator('#params-file').setInputFiles(files);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#status')).toHaveText('Ready.');
+  await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+  await expect(page.locator('#params-file-name')).toHaveText('Parameters loaded from file: none');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['X']);
+
+  await page.locator('#params-file').setInputFiles(files);
+  await dialog.getByRole('button', { name: /^Point/ }).click();
+  await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+  await expect(page.locator('#data-file-name')).toHaveText('File: semi.csv');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I']);
+});

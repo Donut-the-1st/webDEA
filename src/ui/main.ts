@@ -855,11 +855,15 @@ cancelButton.addEventListener('click', () => {
 
 async function run(): Promise<void> {
   if (state.running) return;
-  clearMessages();
   showRunError('');
   // pyDEA's order, and before the restrictions are checked, so that a run that stops here loses none
   const problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
-  if (problem) return showRunError(problem);
+  if (problem) {
+    status.textContent = 'The run stopped with an error.';
+    return showRunError(problem);
+  }
+  // only now, as the messages can still apply when a run is stopped
+  clearMessages();
   const weightsOk = validateWeights();
   if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
   const input = gridToInput(state.grid);

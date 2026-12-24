@@ -346,6 +346,28 @@ test('a restriction on the right name of a mistyped heading is left out when the
   await expect(page.locator('#messages .message')).toHaveCount(0);
 });
 
+test('a stopped run keeps the warnings that still apply, and the status says that it stopped', async ({ page }) => {
+  await chooseTwoInputs(page);
+  await runAndWait(page);
+  await expect(page.locator('#status')).toHaveText(/^Solved 1 model in/);
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await page.getByLabel('Enter absolute weight restrictions:').fill('N <= 5');
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  const header = page.locator('input[data-kind="header"][data-column="1"]');
+  await header.fill('N');
+  const warning = page.locator('#messages .message', { hasText: 'The weight restriction <N <= 5> was left out' });
+  await expect(warning).toHaveCount(1);
+  await header.fill('');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toHaveText('Error: Column C is chosen, but it has no heading.');
+  await expect(page.locator('#status')).toHaveText('The run stopped with an error.');
+  await expect(warning).toHaveCount(1);
+  // a run that starts takes them away
+  await header.fill('N');
+  await runAndWait(page);
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+});
+
 // B is efficient with I2 (1.000000), and not without it (0.625000)
 const TWO_INPUTS = 'DMU,I1,I2,O\nA,5,10,1\nB,8,5,1\n';
 

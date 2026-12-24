@@ -11,7 +11,8 @@
  * - categories that are not columns of the data are left out, with a warning
  *   (params_frame_gui.py: add_categories), and weight restrictions that don't
  *   parse or name such a category are left out of the weights editor
- *   (weight_frame_gui.py: _add_given_weights), without a message;
+ *   (weight_frame_gui.py: _add_given_weights); the page's warning names these,
+ *   and the marks that go to no input or output, which the GUI does silently;
  * - a column with a text, negative or non-finite value stays chosen, with a
  *   warning, and the run stops.
  * Every other case stops the run with the CLI's message (or webDEA's clearer
@@ -33,6 +34,7 @@ interface Expected {
 const radioDefault = (name: string) => `Parameter <${name}> does not have valid values. It will be set to default`;
 const NO_CATEGORIES = 'Both input and output categories must be specified';
 const missing = (name: string) => `The parameters name <${name}>, which is not in the data.`;
+const leftOut = (line: string, why: string) => `The weight restriction <${line}> was left out: ${why}`;
 /** A bad cell: shown when the parameters are loaded, and again when the run stops. */
 const bad = (message: string) => ({ warning: message, error: message });
 
@@ -43,11 +45,11 @@ const EXPECTED: Record<string, Expected> = {
   error_bad_rts: { warning: radioDefault('RETURN_TO_SCALE') },
   error_empty_rts: { warning: radioDefault('RETURN_TO_SCALE') },
   error_categorical_unknown: { warning: 'Category: <Beds> cannot be chosen as a categorical variable' },
-  error_constraint_category: {},
-  error_constraint_syntax: {},
-  error_price_ratio_category: {},
+  error_constraint_category: { warning: leftOut('Beds <= 1', 'Incorrect constraint, category does not exist: Beds <= 1') },
+  error_constraint_syntax: { warning: leftOut('Doctors = 1', 'Unexpected constraint type, supported types >= and <=') },
+  error_price_ratio_category: { warning: leftOut('Doctors/Beds <= 1', 'Incorrect constraint, category does not exist: Doctors/Beds <= 1') },
   error_unknown_category: { warning: missing('Beds') },
-  error_weak_unknown: {},
+  error_weak_unknown: { warning: 'The parameters mark <Beds> as weakly disposable, but it is not one of their inputs or outputs.' },
   error_missing_bad_value: { warning: radioDefault('MISSING_VALUES') },
   error_missing_categorical: { error: 'DMU <F> has no value for category <L>. Dummy values for missing data cannot be used for this category' },
   error_missing_weak: { error: 'DMU <D> has no value for category <O2>. Dummy values for missing data cannot be used for this category' },

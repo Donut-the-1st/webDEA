@@ -211,8 +211,8 @@ export function keepDataFields(loaded: Parameters, current: Parameters): Paramet
 }
 
 /** The inputs and then the outputs the parameters name that no column has, each sorted, as pyDEA lists them. */
-export function missingFromData(params: Parameters, headings: readonly string[]): string[] {
-  return [params.INPUT_CATEGORIES, params.OUTPUT_CATEGORIES].flatMap((value) => parameterList(value).filter((c) => !headings.includes(c)).sort());
+export function missingFromData(params: Parameters, categories: readonly string[]): string[] {
+  return [params.INPUT_CATEGORIES, params.OUTPUT_CATEGORIES].flatMap((value) => parameterList(value).filter((c) => !categories.includes(c)).sort());
 }
 
 /**
@@ -235,6 +235,24 @@ export function fitToData(params: Parameters, usable: readonly string[]): Parame
       .join('; ');
   }
   return p;
+}
+
+/**
+ * The categories `loaded` marks as non-discretionary or weakly disposable
+ * whose marks `fitted` (fitToData) left out, as messages. Not those already
+ * reported as `missing`.
+ */
+export function unusedMarks(loaded: Parameters, fitted: Parameters, missing: readonly string[]): string[] {
+  const flags = [
+    ['NON_DISCRETIONARY_CATEGORIES', 'non-discretionary'],
+    ['WEAKLY_DISPOSAL_CATEGORIES', 'weakly disposable'],
+  ] as const;
+  return flags.flatMap(([flag, mark]) => {
+    const kept = parameterList(fitted[flag]);
+    return [...new Set(parameterList(loaded[flag]))]
+      .filter((c) => !kept.includes(c) && !missing.includes(c))
+      .map((c) => `The parameters mark <${c}> as ${mark}, but it is not one of their inputs or outputs.`);
+  });
 }
 
 export type RestrictionKind = 'ABS_WEIGHT_RESTRICTIONS' | 'VIRTUAL_WEIGHT_RESTRICTIONS' | 'PRICE_RATIO_RESTRICTIONS';

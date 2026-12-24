@@ -28,7 +28,6 @@ import {
   gridFromTable,
   gridToInput,
   gridToSave,
-  headerNames,
   nameProblems,
   numberText,
   removeColumns,
@@ -46,6 +45,7 @@ import {
   hasFlag,
   keepDataFields,
   missingFromData,
+  unusedMarks,
   normalizeLoaded,
   RESTRICTION_KINDS,
   restrictionsText,
@@ -672,6 +672,8 @@ $<HTMLInputElement>('params-file').addEventListener('change', async (event) => {
   if (files.length) await loadParameters(files);
 });
 
+const notInData = (name: string) => `The parameters name <${name}>, which is not in the data.`;
+
 async function loadParameters(files: File[]): Promise<void> {
   const isData = (f: File) => ['.xlsx', '.csv'].includes(fileExtension(f.name).toLowerCase());
   // a data file can have no extension (pyDEA reads it by its content), so a
@@ -700,7 +702,7 @@ async function loadParameters(files: File[]): Promise<void> {
       for (const name of [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]) {
         if (name) claimColumn(state.grid, name);
       }
-      missing = missingFromData(loaded, headerNames(state.grid));
+      missing = missingFromData(loaded, categoryNames(state.grid));
       params = { ...fitToData(loaded, categoryNames(state.grid)), DATA_FILE: chosen ? chosen.name : state.dataFile!.name };
     } else {
       showMessage(
@@ -711,11 +713,14 @@ async function loadParameters(files: File[]): Promise<void> {
     }
   }
   const categories = categoryNames(state.grid);
+  /** What the file says about the data that is not used, for the warning. */
+  const unused = missing ? [...missing.map(notInData), ...unusedMarks(loaded, params, missing)] : [];
   // with the data kept, the weights editor stays as it is, with lines not validated yet, as in pyDEA
   if (missing) {
     // the weights editor keeps only restrictions it can read (pyDEA's WeightFrame)
     for (const { name } of RESTRICTION_KINDS) {
       const checked = checkRestrictions(restrictionsText(params[name]), name, categories);
+      for (const line of checked.lines) if (line.error) unused.push(`The weight restriction <${pyStrip(line.text)}> was left out: ${line.error}`);
       params[name] = checked.value;
       state.weightTexts[name] = restrictionsText(checked.value);
     }
@@ -731,10 +736,9 @@ async function loadParameters(files: File[]): Promise<void> {
   columnsChanged();
   renderWeights();
   if (missing) {
-    const lines = missing.map((name) => `The parameters name <${name}>, which is not in the data.`);
     const bad = badChosenCells(state.grid, state.roles);
-    if (bad) lines.push(bad);
-    if (lines.length) showMessage('warning', el('div', {}, ...lines.map((line) => el('div', {}, line))));
+    if (bad) unused.push(bad);
+    if (unused.length) showMessage('warning', el('div', {}, ...unused.map((line) => el('div', {}, line))));
   }
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }

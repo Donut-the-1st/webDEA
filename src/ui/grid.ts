@@ -48,6 +48,12 @@ export interface ColumnName {
    * remembered, to rename the category when the heading changes.
    */
   held: boolean;
+  /**
+   * A parameters file gave the column this name, which can't be typed as one
+   * (claimColumn). It stays usable under that heading; renamed, it can't be
+   * typed back.
+   */
+  claimed?: boolean;
 }
 
 export interface Grid {
@@ -132,9 +138,15 @@ export function headerNames(grid: Grid): string[] {
 /** Why a column's header is not a valid category, or null. */
 export function headerProblem(grid: Grid, column: number): string | null {
   const headings = headerNames(grid);
+  if (isClaimed(grid.names?.[column], headings[column]!)) return null;
   // with names kept, a header is a duplicate of the name another column holds
   const others = grid.names ? grid.categories.map((_, c) => (grid.names![c]?.held ? grid.names![c]!.name : '')) : headings;
   return categoryNameProblem(headings[column]!, column, others);
+}
+
+/** Whether a parameters file gave the column this heading as its name, though it can't be typed as one. */
+function isClaimed(own: ColumnName | undefined, heading: string): boolean {
+  return own?.claimed === true && own.name === heading;
 }
 
 /**
@@ -195,14 +207,15 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   /** Gives column c its heading as its name, if it can have it and hasn't; says whether that freed another name. */
   const claim = (c: number) => {
     const heading = headings[c]!;
-    if (unchanged(c) || categoryNameProblem(heading, c, []) !== null || taken(heading, c)) return false;
     const own = names[c];
+    const claimed = isClaimed(own, heading);
+    if (unchanged(c) || (!claimed && categoryNameProblem(heading, c, []) !== null) || taken(heading, c)) return false;
     const held = chosen(c) || usable(c);
     if (edited && (!held || chosen(c) || own?.held)) return false;
     if (own?.name === heading && own.held === held) return false;
     if (own && own.name !== heading) renames.push([own.name, heading]);
     if (held) forgetName(names, heading);
-    names[c] = { name: heading, held };
+    names[c] = { name: heading, held, claimed };
     return own !== undefined && own.held && own.name !== heading;
   };
   const order = [...headings.keys()];
@@ -225,16 +238,17 @@ function forgetName(names: (ColumnName | undefined)[], name: string): void {
 /**
  * The column a parameters file means by a name, or null if the data has none
  * (pyDEA's claim_columns). It can be one with values that can't be used, which
- * then has the name, so that it can be chosen.
+ * then has the name, so that it can be chosen. As in pyDEA, it can also have a
+ * heading that can't be typed as a name: a number, or one with `;`.
  */
 export function claimColumn(grid: Grid, name: string): number | null {
   const names = (grid.names ??= []);
   const holder = names.findIndex((n) => n?.held && n.name === name);
   if (holder >= 0) return holder;
-  const column = headerNames(grid).findIndex((heading, c) => heading === name && !names[c]?.held && categoryNameProblem(heading, c, []) === null);
+  const column = headerNames(grid).findIndex((heading, c) => heading === name && name !== '' && !names[c]?.held);
   if (column < 0) return null;
   forgetName(names, name);
-  names[column] = { name, held: true };
+  names[column] = { name, held: true, claimed: categoryNameProblem(name, column, []) !== null };
   return column;
 }
 

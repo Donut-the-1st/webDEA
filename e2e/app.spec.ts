@@ -465,6 +465,75 @@ test('of two columns a bad value freed a heading for, the chosen one takes it', 
   expect(errors).toEqual([]);
 });
 
+const paramsFile = (lines: string) => ({
+  name: 'params.txt',
+  mimeType: 'text/plain',
+  buffer: Buffer.from(`<DATA_FILE> {data.csv}\n<DEA_FORM> {env}\n<RETURN_TO_SCALE> {CRS}\n<ORIENTATION> {input}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n${lines}`),
+});
+
+async function loadBoth(page: Page, params: string, data: string): Promise<void> {
+  await open(page);
+  await page.locator('#params-file').setInputFiles([paramsFile(params), csvFile(data)]);
+  await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+}
+
+async function saveParameters(page: Page): Promise<string> {
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save parameters' }).click();
+  return strFromU8(await bytesOf(await downloading));
+}
+
+const NUMBERED = 'DMU,I1,7,O\nA,5,10,1\nB,8,5,1\n';
+
+test('a heading that is a number, named by a parameters file, is used as in pyDEA', async ({ page }) => {
+  await loadBoth(page, '<INPUT_CATEGORIES> {I1;7}\n<OUTPUT_CATEGORIES> {O}\n', NUMBERED);
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', '7']);
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('1.000000');
+  // unticked and ticked again, saved and loaded again
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  const use = page.getByRole('combobox', { name: 'Use 7 as' });
+  await use.selectOption('Not used');
+  await use.selectOption('Input');
+  const saved = await saveParameters(page);
+  expect(saved).toMatch(/<INPUT_CATEGORIES> \{I1; ?7\}/);
+  await page.locator('#params-file').setInputFiles([{ name: 'params.txt', mimeType: 'text/plain', buffer: Buffer.from(saved) }, csvFile(NUMBERED)]);
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', '7']);
+});
+
+test('a number heading is categorical, or has marks and restrictions, when a parameters file says so', async ({ page }) => {
+  await loadBoth(page, '<INPUT_CATEGORIES> {I1;7}\n<OUTPUT_CATEGORIES> {O}\n<NON_DISCRETIONARY_CATEGORIES> {7}\n<WEAKLY_DISPOSAL_CATEGORIES> {}\n<ABS_WEIGHT_RESTRICTIONS> {7 <= 0.01}\n', NUMBERED);
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).first().click();
+  await expect(page.locator('#input-categories input:checked')).toHaveCount(1);
+  await page.locator('#params-file').setInputFiles([paramsFile('<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O}\n<CATEGORICAL_CATEGORY> {7}\n'), csvFile('DMU,I1,7,O\nA,5,1,1\nB,8,2,1\n')]);
+  await expect(page.locator('#categorical')).toHaveText('7');
+  await runAndWait(page);
+});
+
+test('a heading with ; can be the categorical column a parameters file names, but no input', async ({ page }) => {
+  await loadBoth(page, '<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O}\n<CATEGORICAL_CATEGORY> {a;b}\n', 'DMU,I1,a;b,O\nA,5,1,1\nB,8,2,1\n');
+  await expect(page.locator('#categorical')).toHaveText('a;b');
+  const use = page.getByRole('combobox', { name: 'Use a;b as' });
+  await expect(use.locator('option[value="input"]')).toBeDisabled();
+  await expect(use.locator('option[value="output"]')).toBeDisabled();
+});
+
+test('every name of a parameters file that is not used is named', async ({ page }) => {
+  await loadBoth(
+    page,
+    '<INPUT_CATEGORIES> {I1;9;a;b}\n<OUTPUT_CATEGORIES> {O;Z}\n<CATEGORICAL_CATEGORY> {q}\n<NON_DISCRETIONARY_CATEGORIES> {w}\n<WEAKLY_DISPOSAL_CATEGORIES> {X}\n<ABS_WEIGHT_RESTRICTIONS> {nn <= 2}\n',
+    'DMU,I1,X,O\nA,5,1,1\nB,8,2,1\n',
+  );
+  const messages = page.locator('#messages');
+  for (const name of ['9', 'a', 'b', 'Z']) await expect(messages).toContainText(`The parameters name <${name}>, which is not in the data.`);
+  await expect(messages).toContainText('Category: <q> cannot be chosen as a categorical variable');
+  await expect(messages).toContainText('The parameters mark <w> as non-discretionary, but it is not one of their inputs or outputs.');
+  await expect(messages).toContainText('The parameters mark <X> as weakly disposable, but it is not one of their inputs or outputs.');
+  await expect(messages).toContainText('The weight restriction <nn <= 2> was left out:');
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));

@@ -523,6 +523,37 @@ describe('chosen columns', () => {
     expect(names(g)).toEqual(['M', 'H2', '']);
   });
 
+  test('a heading that is a number is a name only for a column a parameters file claims', () => {
+    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+    expect(columnProblem(g, 1)).toBe('A category name cannot be a number');
+    expect(claimColumn(g, '7')).toBe(1);
+    const roles: Use[] = [null, 'input', null];
+    claimNames(g, roles);
+    expect(columnProblem(g, 1)).toBeNull();
+    // unticked, it can be ticked again, also after a value that can't be used is corrected
+    claimNames(g, [null, null, null]);
+    expect(names(g)).toEqual(['I1', '7', 'O']);
+    setCell(g, 0, 1, 'x');
+    claimNames(g, [null, null, null], [1]);
+    expect(columnProblem(g, 1)).toBe('The column has 1 value that is negative or not a number');
+    setCell(g, 0, 1, '10');
+    claimNames(g, [null, null, null], [1]);
+    expect(names(g)).toEqual(['I1', '7', 'O']);
+    expect(columnProblem(g, 1)).toBeNull();
+  });
+
+  test('a claimed number heading that is renamed cannot be typed back, as in pyDEA', () => {
+    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+    claimColumn(g, '7');
+    const roles: Use[] = [null, 'input', null];
+    claimNames(g, roles);
+    g.categories[1] = 'X';
+    expect(claimNames(g, roles)).toEqual([['7', 'X']]);
+    g.categories[1] = '7';
+    expect(claimNames(g, roles)).toEqual([]);
+    expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but its heading <7> can\'t be used.');
+  });
+
   test('a parameters file claims a column that can\'t be used, and names the ones the data does not have', () => {
     const g = load('DMU,I,H,H,O\nX,abc,1,2,3\n');
     expect(claimColumn(g, 'I')).toBe(0);

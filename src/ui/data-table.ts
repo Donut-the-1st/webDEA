@@ -163,7 +163,10 @@ export class DataTable {
     // a chosen column's list stays usable, so that the column can always be unticked
     const unusable = role ? null : problem;
     const note = stop || unusable;
-    const option = (value: string, text: string) => el('option', { value, selected: (role ?? '') === value }, text);
+    // the parameters separate inputs and outputs with ; so a name with one can only be categorical
+    const semicolon = (this.grid.categories[c] ?? '').includes(';');
+    const option = (value: string, text: string) =>
+      el('option', { value, selected: (role ?? '') === value, disabled: semicolon && (value === 'input' || value === 'output') }, text);
     const select = el(
       'select',
       {

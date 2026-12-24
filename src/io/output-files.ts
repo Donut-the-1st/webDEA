@@ -5,7 +5,7 @@
  */
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import type { Row } from 'write-excel-file/universal-single-thread';
-import { strToU8, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
 import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
 import { formatFixed, roundSignificant } from '../core/pyformat.ts';
@@ -13,6 +13,7 @@ import { baseName } from './params-file.ts';
 import { detectFileFormat, fileExtension, nameText } from './read-data.ts';
 import { sheetCells } from './solution-sheets.ts';
 import type { OutputSheet, OutputValue } from './solution-sheets.ts';
+import { csvBytes } from './text.ts';
 
 /**
  * The text of a cell, as pyDEA's csv writer and solution window write it
@@ -132,7 +133,7 @@ export async function sheetsToXlsx(sheets: readonly OutputSheet[]): Promise<Uint
 /**
  * The csv files of a solution in a zip file: a folder named after the
  * output file holding `<sheet>.csv` for each sheet, as pyDEA's TxtWriter
- * writes them. Text is UTF-8 with '\n' line ends.
+ * writes them. Text is UTF-8 with a byte order mark and '\n' line ends.
  */
 export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string, style: CsvStyle = 'pydea'): Uint8Array {
   // the folder is one path part, so unzipping cannot write outside the chosen folder
@@ -144,7 +145,7 @@ export function sheetsToCsvZip(sheets: readonly OutputSheet[], folder: string, s
     let name = `${folder}/${sheet.name}.csv`;
     // pyDEA renames a clashing file with _1, _2, ... (change_to_unique_name_if_needed)
     for (let i = 1; name in files; i++) name = `${folder}/${sheet.name}_${i}.csv`;
-    files[name] = strToU8(sheetToCsv(sheet, style));
+    files[name] = csvBytes(sheetToCsv(sheet, style));
   }
   // a fixed time keeps the zip the same for the same results
   return zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) });

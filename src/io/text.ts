@@ -1,13 +1,19 @@
 /**
- * Reading text files (csv data and parameters files) the way pyDEA's
- * open(file, 'r') does: universal newlines, so '\r\n' and '\r' become '\n'.
+ * Text files (csv and parameters files) as pyDEA's text_files.py has them.
  *
- * pyDEA reads with the computer's default encoding (UTF-8 on Linux and
- * macOS, Windows-1252 on a Western European Windows). webDEA reads UTF-8 and
- * falls back to Windows-1252 when the bytes are not valid UTF-8, so files
- * from either kind of computer read as they do in pyDEA there. A UTF-8 byte
- * order mark is dropped (docs/differences.md).
+ * They are read as UTF-8, or as Windows-1252 when the bytes are not valid
+ * UTF-8, so files from an older pyDEA on either kind of computer read as
+ * they did there. A UTF-8 byte order mark is dropped, and '\r\n' and '\r'
+ * become '\n', as Python's universal newlines do.
+ *
+ * csv files are written as UTF-8 with that mark (csvBytes), by which Excel
+ * knows the encoding; parameters files are written without it.
  */
+
+/** The bytes of a csv file: the byte order mark, then the text as UTF-8. */
+export function csvBytes(text: string): Uint8Array {
+  return new TextEncoder().encode(`\uFEFF${text}`);
+}
 
 export function decodeText(bytes: Uint8Array | ArrayBuffer): string {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);

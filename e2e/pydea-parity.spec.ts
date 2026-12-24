@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Download, Page } from '@playwright/test';
-import { strFromU8, unzipSync } from 'fflate';
+import { unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
@@ -23,7 +23,7 @@ import type { Highs } from '../src/solver/index.ts';
 import { baseName, readDataFile, readParametersFile, sheetsToXlsx, sheetToCsv, solutionSheets, tableToData } from '../src/io/index.ts';
 import { caseDataPath, pydeaCsvFiles, pydeaXlsx } from '../tests/io-reference.ts';
 import { loadReference, REFERENCE_ROOT, referenceCases, referenceData } from '../tests/reference.ts';
-import { compareCsv, compareXlsx, trimRows } from './compare-output.ts';
+import { compareCsv, compareXlsx, decodeCsv, trimRows } from './compare-output.ts';
 import type { Sheet } from './compare-output.ts';
 
 /**
@@ -54,7 +54,7 @@ async function save(page: Page, format: 'xlsx' | 'csv'): Promise<{ name: string;
 /** The csv files of a downloaded zip, by sheet name (the zip holds one folder). */
 function csvFiles(zip: Uint8Array): Map<string, string> {
   const files = unzipSync(zip);
-  return new Map(Object.entries(files).map(([file, bytes]) => [path.basename(file, '.csv'), strFromU8(bytes)]));
+  return new Map(Object.entries(files).map(([file, bytes]) => [path.basename(file, '.csv'), decodeCsv(bytes)]));
 }
 
 for (const name of CLI_ONLY) {
@@ -124,7 +124,7 @@ for (const name of solvedCases) {
     });
     for (const sheet of sheets) {
       if (sheet.name === 'Parameters') continue;
-      expect(gotCsv.get(sheet.name), `${sheet.name}.csv as webDEA's core writes it`).toBe(sheetToCsv(sheet));
+      expect(gotCsv.get(sheet.name), `${sheet.name}.csv as webDEA's core writes it`).toBe(`\uFEFF${sheetToCsv(sheet)}`);
     }
   });
 }

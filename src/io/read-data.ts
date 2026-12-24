@@ -231,6 +231,8 @@ export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''):
   const largeIntegers = new Map<string, string>();
   const grid: Cell[][] = data.map((row, r) =>
     row.map((cell, c) => {
+      // XML reads CR LF as a line feed, as openpyxl does; read-excel-file keeps both
+      if (typeof cell === 'string') return cell.replace(/\r\n/g, '\n');
       if (cell === null || typeof cell !== 'object' || cell instanceof Date) return cell;
       const value = xlsxNumber(cell.text);
       if (!/[.eE]/.test(cell.text) && !Number.isSafeInteger(value)) largeIntegers.set(`${r},${c}`, cell.text);

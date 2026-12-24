@@ -416,6 +416,14 @@ describe('xlsx', () => {
     expect(table.categories).toEqual(['a', 'b']);
   });
 
+  test('a CR LF line break in a cell reads as a line feed, as openpyxl reads it', async () => {
+    const written = await writeXlsxFile([['', 'I', 'O'], ['A~b', 1, 2]]).toArrayBuffer();
+    const files = unzipSync(new Uint8Array(written));
+    // openpyxl on Windows writes the two bytes into the XML as they are
+    for (const [name, content] of Object.entries(files)) files[name] = strToU8(strFromU8(content).replace('A~b', 'A\r\nb'));
+    expect((await readXlsxData(zipSync(files))).rows[0]!.dmu).toBe('A\nb');
+  });
+
   test('a file that is not an xlsx workbook', async () => {
     await expect(readXlsxData(new Uint8Array([1, 2, 3]))).rejects.toThrow(DeaError);
     await expect(xlsxSheetNames(new Uint8Array([1, 2, 3]))).rejects.toThrow(DeaError);

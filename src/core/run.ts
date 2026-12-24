@@ -489,7 +489,7 @@ function runAll(highs: Highs, source: SourceData, params: Parameters, options: R
   const bad = describeBadCells(
     source.categories,
     source.dmus.map((name, d) => [name, ...(source.values[d] ?? [])]),
-    [...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), ...parameterList(params.CATEGORICAL_CATEGORY)],
+    [...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), params.CATEGORICAL_CATEGORY],
   );
   if (bad) throw new DeaError(bad);
   const prepared = prepareData(source, params);

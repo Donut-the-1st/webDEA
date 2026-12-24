@@ -110,6 +110,36 @@ describe('the data step', () => {
     ]);
   });
 
+  test('the categorical variable is one name, also with ";" in it', () => {
+    const rows: Rows = {
+      A: { I1: 2, O1: 3, a: 1, b: 1, 'a;b': 1 },
+      B: { I1: 4, O1: 3, a: 1, b: 1, 'a;b': 2 },
+      C: { I1: 3, O1: 5, a: 2, b: 1, 'a;b': 2 },
+      D: { I1: 5, O1: 6, a: 2, b: 1, 'a;b': 2 },
+    };
+    const parameters = {
+      INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', CATEGORICAL_CATEGORY: 'a;b',
+      DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input',
+    };
+    const runWith = (dmu: string, change: Row, MISSING_VALUES = '') =>
+      runDea(highs, source({ ...rows, [dmu]: { ...rows[dmu]!, ...change } }), makeParameters({ ...parameters, MISSING_VALUES }));
+    const complete = runWith('A', {});
+    // B is left out, which changes no other score
+    const gap = runWith('B', { 'a;b': null });
+    expect(gap.warnings).toEqual(['1 DMU(s) left out because of missing values: B (no value for a;b)']);
+    expect(gap.models[0]!.dmus.map((d) => d.efficiency)).toEqual([0, 2, 3].map((d) => complete.models[0]!.dmus[d]!.efficiency));
+    expect(() => runWith('B', { 'a;b': null }, 'dummy values')).toThrow(
+      new DeaError('DMU <B> has no value for category <a;b>. Dummy values for missing data cannot be used for this category'),
+    );
+    expect(() => runWith('B', { 'a;b': -1 })).toThrow(
+      new DeaError('DMU <B> has the value -1.0 for category <a;b>. Values must not be negative. Correct it, or stop using a;b.'),
+    );
+    // the columns a and b are not used
+    const unused = runWith('C', { a: null });
+    expect(unused.warnings).toEqual([]);
+    expect(unused.models).toEqual(complete.models);
+  });
+
   test('every DMU left out stops the run', () => {
     const data = source({ A: { I1: 1, O1: null }, B: { I1: 2, O1: null } });
     for (const MISSING_VALUES of ['', 'dummy values']) {

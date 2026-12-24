@@ -1126,6 +1126,172 @@ test('an example that is slow to arrive asks before it replaces edits made meanw
   }
 });
 
+test.describe('only the file that was chosen last is loaded', () => {
+  const file = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+  const TITLED = file('titled.csv', 'Survey 2019,,\nDMU,V,W\nT,1,2\nU,2,3\n');
+  const TITLED_TOO = file('titled2.csv', 'Notes on beds,,\nDMU,Beds,Staff\nR,5,6\nS,7,8\n');
+  const parametersFor = (name: string) => ({ name: 'p.txt', mimeType: 'text/plain', buffer: Buffer.from(`<DATA_FILE> {${name}}\n<INPUT_CATEGORIES> {V}\n<OUTPUT_CATEGORIES> {W}\n<ORIENTATION> {output}\n`) });
+  const fileName = (page: Page) => page.locator('#data-file-name');
+  const headings = (page: Page) => page.locator('input[data-kind="header"]');
+  const openDialogs = (page: Page) => page.locator('dialog[open]');
+  const workbook = async (name: string, sheets: string[]) => ({
+    name,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(
+      await writeXlsxFile(
+        sheets.map((sheet) => ({ sheet, data: [[{ value: 'DMU' }, { value: `${sheet}1` }, { value: `${sheet}2` }], [{ value: 'A' }, { value: 1 }, { value: 2 }]] })),
+      ).toArrayBuffer(),
+    ),
+  });
+  /** Waits until everything asked of the worker so far has been answered. */
+  const settle = async (page: Page) => {
+    await page.waitForTimeout(500);
+    await expect(openDialogs(page)).toHaveCount(0);
+  };
+
+  test('after a run, the file chosen first asks nothing and does not replace the second', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    await startLongRun(page);
+    await page.locator('#data-file').setInputFiles([TITLED]);
+    await page.locator('#data-file').setInputFiles([OTHER]);
+    await expect(page.locator('#cancel')).toBeEnabled();
+    await expect(fileName(page)).toHaveText('File: other.csv', { timeout: 90_000 });
+    await settle(page);
+    await expect(fileName(page)).toHaveText('File: other.csv');
+    await expect(headings(page).nth(0)).toHaveValue('X');
+    await expect(page.locator('#status')).toHaveText(/^Loaded other\.csv/);
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+  });
+
+  test('an open question about a title closes, and its answer is not used for the next file', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles([TITLED]);
+    await expect(page.locator('#title-question')).toContainText('Survey 2019');
+    await page.locator('#data-file').setInputFiles([TITLED_TOO]);
+    await expect(page.locator('#title-question')).toContainText('Notes on beds');
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#title-dialog').getByRole('button', { name: 'Yes' }).click();
+    await expect(fileName(page)).toHaveText('File: titled2.csv');
+    await settle(page);
+    await expect(fileName(page)).toHaveText('File: titled2.csv');
+    await expect(headings(page).nth(0)).toHaveValue('Beds');
+    await expect(page.locator('#messages .message')).toHaveCount(1);
+
+    // to a file that asks nothing
+    await page.locator('#data-file').setInputFiles([TITLED]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#data-file').setInputFiles([OTHER]);
+    await expect(fileName(page)).toHaveText('File: other.csv');
+    await settle(page);
+    await expect(headings(page).nth(0)).toHaveValue('X');
+  });
+
+  test('the same for the sheet and the decimal mark', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles([await workbook('one.xlsx', ['A', 'B'])]);
+    await expect(page.locator('#sheet-select option')).toHaveText(['A', 'B']);
+    await page.locator('#data-file').setInputFiles([await workbook('two.xlsx', ['P', 'Q'])]);
+    await expect(page.locator('#sheet-select option')).toHaveText(['P', 'Q']);
+    await page.locator('#sheet-select').selectOption('Q');
+    await page.locator('#sheet-dialog').getByRole('button', { name: 'OK' }).click();
+    await expect(fileName(page)).toHaveText('File: two.xlsx');
+    await settle(page);
+    await expect(headings(page).nth(0)).toHaveValue('Q1');
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+
+    await page.locator('#params-file').setInputFiles([parametersFor('d1.csv'), file('d1.csv', 'DMU;D;E\nA;1.234;2\nB;2.345;3\n')]);
+    await expect(page.locator('#decimal-question')).toContainText('1.234');
+    await page.locator('#data-file').setInputFiles([file('d2.csv', 'DMU;F;G\nA;5,678;2\nB;6,789;3\n')]);
+    await expect(page.locator('#decimal-question')).toContainText('5,678');
+    await page.locator('#decimal-comma').click();
+    await expect(fileName(page)).toHaveText('File: d2.csv');
+    await settle(page);
+    await expect(headings(page).nth(0)).toHaveValue('F');
+    await expect(page.locator('#params-file-name')).not.toContainText('p.txt');
+    await expect(page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]')).toHaveValue('5.678');
+  });
+
+  test('a parameters file with data and an example stop an earlier file, and are stopped by a later one', async ({ page }) => {
+    await open(page);
+    // the whole parameters file stops with its data
+    await page.locator('#params-file').setInputFiles([parametersFor('titled.csv'), TITLED]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#data-file').setInputFiles([OTHER]);
+    await expect(fileName(page)).toHaveText('File: other.csv');
+    await settle(page);
+    await expect(page.locator('input[name="orientation"][value="input"]')).toBeChecked();
+    await expect(page.locator('#params-file-name')).not.toContainText('p.txt');
+    await expect(headings(page).nth(0)).toHaveValue('X');
+
+    await page.locator('#data-file').setInputFiles([TITLED_TOO]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#params-file').setInputFiles([parametersFor('titled.csv'), TITLED]);
+    await expect(page.locator('#title-question')).toContainText('Survey 2019');
+    await page.locator('#title-dialog').getByRole('button', { name: 'Yes' }).click();
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from p.txt.');
+    await settle(page);
+    await expect(fileName(page)).toHaveText('File: titled.csv');
+    await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['V']);
+
+    // a parameters file for the data that is loaded
+    await page.locator('#data-file').setInputFiles([TITLED_TOO]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#params-file').setInputFiles([parametersFor('titled.csv')]);
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from p.txt.');
+    await settle(page);
+    await expect(fileName(page)).toHaveText('File: titled.csv');
+
+    await page.locator('#data-file').setInputFiles([TITLED_TOO]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#sample').selectOption('book1');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+    await settle(page);
+    await expect(fileName(page)).toHaveText('File: book1.csv');
+
+    // an example that arrives after a file was chosen
+    let arrive = () => {};
+    await page.route('**/samples/book1.json', async (route) => {
+      await new Promise<void>((resolve) => (arrive = resolve));
+      await route.continue();
+    });
+    const requested = page.waitForRequest('**/samples/book1.json');
+    await page.locator('#sample').selectOption('book1');
+    await requested;
+    await page.locator('#data-file').setInputFiles([OTHER]);
+    await expect(fileName(page)).toHaveText('File: other.csv');
+    const arrived = page.waitForResponse('**/samples/book1.json');
+    arrive();
+    await arrived;
+    await settle(page);
+    await expect(fileName(page)).toHaveText('File: other.csv');
+    await expect(page.locator('#status')).toHaveText(/^Loaded other\.csv/);
+  });
+
+  test('a file that is not to replace the edits stops nothing, and an example that cannot be loaded leaves no old status', async ({ page }) => {
+    const answers = [true, false];
+    page.on('dialog', (dialog) => void (answers.shift() ? dialog.accept() : dialog.dismiss()));
+    await open(page);
+    await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('7');
+    await page.locator('#data-file').setInputFiles([TITLED]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#data-file').setInputFiles([OTHER]);
+    await expect.poll(() => answers.length).toBe(0);
+    await expect(page.locator('#title-question')).toContainText('Survey 2019');
+    await page.locator('#title-dialog').getByRole('button', { name: 'Yes' }).click();
+    await expect(fileName(page)).toHaveText('File: titled.csv');
+
+    await page.route('**/samples/book1.json', (route) => route.abort());
+    await page.locator('#data-file').setInputFiles([TITLED_TOO]);
+    await expect(openDialogs(page)).toHaveCount(1);
+    await page.locator('#sample').selectOption('book1');
+    await expect(page.locator('#messages')).toContainText('Could not load the example');
+    await expect(openDialogs(page)).toHaveCount(0);
+    await expect(page.locator('#status')).toHaveText('Ready.');
+    await expect(fileName(page)).toHaveText('File: titled.csv');
+  });
+});
+
 test('saving the edited data as csv', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,0.1234567,3\nB,4,1\n'));

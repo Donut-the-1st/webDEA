@@ -100,15 +100,29 @@ export async function readFile(file: File): Promise<ArrayBuffer> {
   return file.arrayBuffer();
 }
 
-/** Opens a modal dialog and resolves with the button value it was closed with. */
-export function openDialog(dialog: HTMLDialogElement): Promise<string> {
+/**
+ * Opens a modal dialog and resolves with the button value it was closed with.
+ * When `signal` aborts, the dialog closes without an answer ('cancel').
+ */
+export function openDialog(dialog: HTMLDialogElement, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve) => {
+    if (signal?.aborted) return resolve('cancel');
     dialog.returnValue = '';
-    const onClose = () => {
+    const finish = (answer: string) => {
       dialog.removeEventListener('close', onClose);
-      resolve(dialog.returnValue || 'cancel');
+      signal?.removeEventListener('abort', onAbort);
+      resolve(answer);
+    };
+    const onClose = () => {
+      // the event comes later than the closing: it can be about an aborted question, when the next one is open
+      if (!dialog.open) finish(dialog.returnValue || 'cancel');
+    };
+    const onAbort = () => {
+      finish('cancel');
+      dialog.close();
     };
     dialog.addEventListener('close', onClose);
+    signal?.addEventListener('abort', onAbort);
     dialog.showModal();
   });
 }

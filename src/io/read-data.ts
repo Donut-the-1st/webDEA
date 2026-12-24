@@ -397,6 +397,14 @@ export function describeNameProblems(names: readonly string[], rows: readonly nu
 }
 
 /**
+ * Names that differ as text but are one key of pyDEA's dictionary (TRUE and
+ * the number 1): its message, or null. `keys` holds DataRow.key of each DMU.
+ */
+export function describeSameKeys(keys: readonly string[]): string | null {
+  return new Set(keys).size < keys.length ? 'Some DMUs have the same name' : null;
+}
+
+/**
  * pyDEA's convert_to_dictionary: every value becomes a number, or null for
  * an empty cell (a missing value, which the run handles as MISSING_VALUES
  * says). Text that is not a number stops the run; the message names the cell.
@@ -404,8 +412,9 @@ export function describeNameProblems(names: readonly string[], rows: readonly nu
  * Python reads as a number (such as "nan" or "1e3") is that number.
  *
  * DMUs without a name or with a repeated name stop the run first, with the
- * file's rows (describeNameProblems), and a category that appears twice in the header with a clearer
- * message than pyDEA's "'Pair (dmu_1, I1) is already recorded'".
+ * file's rows (describeNameProblems), and a category that appears twice in
+ * the header with a clearer message than pyDEA's "'Pair (dmu_1, I1) is
+ * already recorded'".
  */
 export function tableToData(table: DataTable): InputData {
   const categories = table.categories.map(nameText);
@@ -422,13 +431,8 @@ export function tableToData(table: DataTable): InputData {
       throw new DeaError(`${where} has ${describeValue(value)} for ${category}, which is not a number`);
     });
   });
-  // names that differ as text but are one Python dict key (TRUE and 1), which
-  // pyDEA's convert_to_dictionary still refuses
-  const seen = new Set<string>();
-  for (const row of table.rows) {
-    if (seen.has(row.key)) throw new DeaError('Some DMUs have the same name');
-    seen.add(row.key);
-  }
+  const sameKeys = describeSameKeys(table.rows.map((row) => row.key));
+  if (sameKeys) throw new DeaError(sameKeys);
   const seenCategories = new Set<string>();
   for (const c of categories) {
     if (seenCategories.has(c)) throw new DeaError(`Some of the input data is not correct: Category <${c}> appears more than once in the data`);

@@ -8,7 +8,7 @@
  * selection: the controller owns the grid and is told about every edit.
  */
 import { el } from './dom.ts';
-import { cell, cellKind, columnProblem, headerProblem, isUnnamed, pageCount } from './grid.ts';
+import { cell, cellKind, columnProblem, headerProblem, isUnnamed, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
 import type { ColumnUse } from './settings.ts';
 
@@ -93,7 +93,7 @@ export class DataTable {
     const table = el(
       'table',
       { className: 'data', 'aria-describedby': 'table-legend', 'aria-rowcount': grid.rows.length + 3 },
-      el('caption', { className: 'visually-hidden' }, `Data table, rows ${start + 1} to ${end} of ${grid.rows.length}`),
+      el('caption', { className: 'visually-hidden' }, `Data table, rows ${tableRow(start)} to ${tableRow(end - 1)}; ${grid.rows.length} rows of data`),
       el('thead', {}, selects, controls, headers),
       body,
     );
@@ -170,9 +170,10 @@ export class DataTable {
 
   private row(r: number): HTMLTableRowElement {
     const row = this.grid.rows[r]!;
-    const tr = el('tr', { 'aria-rowindex': r + 4 });
-    const name = row.name || `row ${r + 1}`;
-    const nameInput = this.textInput(undefined, row.name, `DMU name, row ${r + 1}`, { 'data-kind': 'name', 'data-row': r });
+    // aria-rowindex counts the three header rows; the text is the number to read out
+    const tr = el('tr', { 'aria-rowindex': r + 4, 'aria-rowindextext': tableRow(r) });
+    const name = row.name || `row ${tableRow(r)}`;
+    const nameInput = this.textInput(undefined, row.name, `DMU name, row ${tableRow(r)}`, { 'data-kind': 'name', 'data-row': r });
     const th = el('th', { scope: 'row' }, nameInput);
     this.markName(th, nameInput, r);
     tr.append(

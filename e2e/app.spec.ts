@@ -142,6 +142,22 @@ for (const value of ['abc', '"8,5"']) {
     await expectMarked(1, true);
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Rows 3 and 57 have no DMU name.' })).toBeVisible();
+    // the controls labelled with the message's rows are those of the unnamed rows, on either page
+    const expectRow = async (row: number, index: number) => {
+      const named = page.getByLabel(`DMU name, row ${row}`, { exact: true });
+      await expect(named).toHaveAttribute('data-row', String(index));
+      await expect(named).toHaveAttribute('aria-invalid', 'true');
+      for (const label of [`row ${row}, I`, `Select row ${row} for removal`]) {
+        await expect(page.getByLabel(label, { exact: true })).toHaveAttribute('data-row', String(index));
+      }
+      await expect(page.locator('tbody tr', { has: named })).toHaveAttribute('aria-rowindextext', String(row));
+    };
+    await expectRow(3, 1);
+    await expect(page.locator('table.data caption')).toHaveText('Data table, rows 2 to 51; 60 rows of data');
+    await goTo(2);
+    await expectRow(57, 55);
+    await expect(page.locator('table.data caption')).toHaveText('Data table, rows 52 to 61; 60 rows of data');
+    await goTo(1);
 
     // a name takes the mark away, and deleting it brings it back
     await name(1).fill('B');

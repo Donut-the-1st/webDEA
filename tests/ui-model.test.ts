@@ -15,9 +15,11 @@ import {
   nameProblems,
   removeColumns,
   setCell,
+  setName,
   usableCategories,
 } from '../src/ui/grid.ts';
-import { readCsvData } from '../src/io/index.ts';
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import { readCsvData, readXlsxData } from '../src/io/index.ts';
 import type { Grid } from '../src/ui/grid.ts';
 import {
   categoricalChoices,
@@ -135,6 +137,18 @@ describe('data table', () => {
     expect(nameProblems(g)).toBe('Rows 3 and 62 have no DMU name.');
     // typing a value into the row does name it
     expect(setCell(g, 60, 0, value)).toEqual({ namedRow: 'DMU61' });
+  });
+
+  test.each([
+    [true, 1],
+    [false, 0],
+  ])('a %s cell and the number %s are one name until one is typed again, as in pyDEA\'s window', async (flag, number) => {
+    const bytes = await writeXlsxFile([['DMU', 'I'], [flag, 2], [number, 4]]).toArrayBuffer();
+    const g = gridFromTable(await readXlsxData(bytes));
+    expect(nameProblems(g)).toBe('Some DMUs have the same name');
+    // typed text is text: no longer the number
+    setName(g, 1, String(number));
+    expect(nameProblems(g)).toBeNull();
   });
 
   test('duplicate names and removing columns', () => {

@@ -175,9 +175,10 @@ function hasBadCell(grid: Grid, column: number): boolean {
  * After a change of cells only (`edited`, the columns changed), pyDEA passes
  * no name on: only a column that was edited, is not chosen and has no name can
  * take one. Without `edited`, after a heading, a choice or the columns
- * changed, every column can.
+ * changed, every column can. `first`, a column being chosen, is offered its
+ * name before the others.
  */
-export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edited?: readonly number[]): [string, string][] {
+export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edited?: readonly number[], first?: number): [string, string][] {
   const headings = headerNames(grid);
   const names = grid.categories.map((_, c) => grid.names?.[c]);
   grid.names = names;
@@ -188,21 +189,24 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   });
   const taken = (name: string, column: number) => names.some((n, c) => c !== column && n?.held && n.name === name);
   const renames: [string, string][] = [];
-  // until nothing changes: a column that is renamed can free a name for one before it
-  for (let changed = true; changed; ) {
-    changed = false;
-    headings.forEach((heading, c) => {
-      if (categoryNameProblem(heading, c, []) !== null || taken(heading, c)) return;
-      const own = names[c];
-      const held = chosen(c) || usable[c]!;
-      if (edited && (!held || chosen(c) || own?.held || !edited.includes(c))) return;
-      if (own?.name === heading && own.held === held) return;
-      if (own && own.name !== heading) renames.push([own.name, heading]);
-      if (held) forgetName(names, heading);
-      names[c] = { name: heading, held };
-      changed = true;
-    });
-  }
+  /** Gives column c its heading as its name, if it can have it and hasn't; says whether it did. */
+  const claim = (c: number) => {
+    const heading = headings[c]!;
+    if (categoryNameProblem(heading, c, []) !== null || taken(heading, c)) return false;
+    const own = names[c];
+    const held = chosen(c) || usable[c]!;
+    if (edited && (!held || chosen(c) || own?.held || !edited.includes(c))) return false;
+    if (own?.name === heading && own.held === held) return false;
+    if (own && own.name !== heading) renames.push([own.name, heading]);
+    if (held) forgetName(names, heading);
+    names[c] = { name: heading, held };
+    return true;
+  };
+  // from the first column again after each change: a column that is renamed can
+  // free a name for one before it
+  const order = [...headings.keys()];
+  if (first !== undefined) order.unshift(first);
+  while (order.some(claim));
   return renames;
 }
 

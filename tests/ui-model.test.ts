@@ -507,6 +507,18 @@ describe('chosen columns', () => {
     expect(names(g)).toEqual(['C', 'B', '']);
   });
 
+  test('a freed name goes to the first column that wants it', () => {
+    const g = load('DMU,H1,M,X\nA,1,2,3\n');
+    const roles: Use[] = ['input', 'input', null];
+    g.categories[0] = 'M';
+    g.categories[2] = 'M';
+    claimNames(g, roles);
+    g.categories[1] = 'H2';
+    claimNames(g, roles);
+    // to the chosen column before the edited one, not the unchosen one after it
+    expect(names(g)).toEqual(['M', 'H2', '']);
+  });
+
   test('a parameters file claims a column that can\'t be used, and names the ones the data does not have', () => {
     const g = load('DMU,I,H,H,O\nX,abc,1,2,3\n');
     expect(claimColumn(g, 'I')).toBe(0);

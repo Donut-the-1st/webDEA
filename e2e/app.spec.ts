@@ -434,6 +434,37 @@ test('the run error goes when a run starts or the data is replaced', async ({ pa
   await expect(error).toHaveText('');
 });
 
+test('a column whose heading a bad value freed can be chosen', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,O\nX,1,2,3\n'));
+  // the first column lets go of the name, so the second's list can be used
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('x');
+  await page.getByRole('combobox', { name: 'Use A as' }).nth(1).selectOption('Input');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['A']);
+  // unticking a column whose name another then takes
+  await page.getByRole('combobox', { name: 'Use A as' }).nth(1).selectOption('Not used');
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('1');
+  await page.getByRole('combobox', { name: 'Use A as' }).nth(1).selectOption('Input');
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]').fill('x');
+  await page.getByRole('combobox', { name: 'Use A as' }).nth(1).selectOption('Not used');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('of two columns a bad value freed a heading for, the chosen one takes it', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,A\nX,1,2,3\n'));
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('x');
+  await page.getByRole('combobox', { name: 'Use A as' }).nth(2).selectOption('Input');
+  await expect(page.getByRole('combobox', { name: 'Use A as' }).nth(2)).toHaveValue('input');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['A']);
+  expect(errors).toEqual([]);
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));

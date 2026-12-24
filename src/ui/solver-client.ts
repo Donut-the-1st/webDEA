@@ -68,8 +68,9 @@ export class SolverClient {
     worker.addEventListener('error', (event) => {
       if (this.worker !== worker) return;
       const error = new Error(event.message || 'The solver worker failed to start');
-      this.rejectAll(error);
+      // first, so that the page hears of it while a waiting run is still running
       this.rejectReady(error);
+      this.rejectAll(error);
       // a worker whose script failed is dead. The next request starts another:
       // starting it here would repeat without end when the script can't be
       // loaded (offline, or replaced by a new version of the site)

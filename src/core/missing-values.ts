@@ -155,17 +155,18 @@ export function prepareData(source: SourceData, params: Parameters): PreparedDat
   const mode = parseMissingValues(params.MISSING_VALUES);
   const inputs = new Set(parameterList(params.INPUT_CATEGORIES));
   const outputs = new Set(parameterList(params.OUTPUT_CATEGORIES));
-  const categorical = parameterList(params.CATEGORICAL_CATEGORY);
+  // one name, which the models use as it is, also with ";" in it
+  const categorical = params.CATEGORICAL_CATEGORY;
   const nonDiscretionary = new Set(parameterList(params.NON_DISCRETIONARY_CATEGORIES));
   const dummy = mode === 'dummy values';
   const prepared = dummy
     ? codeMissingValues(source, {
         inputs,
         outputs,
-        excluded: new Set([...categorical, ...parameterList(params.WEAKLY_DISPOSAL_CATEGORIES)]),
+        excluded: new Set([categorical, ...parameterList(params.WEAKLY_DISPOSAL_CATEGORIES)]),
         nonDiscretionary,
       })
-    : leaveOutMissingValues(source, new Set([...inputs, ...outputs, ...categorical]));
+    : leaveOutMissingValues(source, new Set([...inputs, ...outputs, categorical]));
   const warnings: string[] = [];
   const { data, leftOut } = prepared;
   if (leftOut.length) {

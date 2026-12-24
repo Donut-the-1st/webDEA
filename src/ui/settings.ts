@@ -5,9 +5,11 @@
  * source of truth: the page shows them and every control changes them, as
  * in pyDEA. No DOM, so it is tested in Node.
  */
-import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { createBounds } from '../core/restrictions.ts';
+import { letterOf } from './grid.ts';
+import type { Grid } from './grid.ts';
 
 /** The parameters pyDEA's GUI starts with. */
 export function defaultParameters(): Parameters {
@@ -132,17 +134,18 @@ export function categoricalChoices(params: Parameters, usable: readonly string[]
 }
 
 /**
- * Keeps the category parameters consistent with the data's usable
- * categories, as pyDEA's table does when a column becomes unusable or is
- * removed: such a category stops being an input, output or the categorical
- * variable. Restrictions are left to the weights editor.
+ * Takes out of the parameters the categories that no column has any more: such
+ * a category stops being an input, output or the categorical variable.
+ * `categories` are the names that columns hold (categoryNames), so a chosen
+ * column stays, whether or not it can be used. Restrictions are left to the
+ * weights editor.
  */
-export function dropUnusable(params: Parameters, usable: readonly string[]): Parameters {
+export function dropUnusable(params: Parameters, categories: readonly string[]): Parameters {
   let p = params;
   for (const c of [...parameterList(p.INPUT_CATEGORIES), ...parameterList(p.OUTPUT_CATEGORIES)]) {
-    if (!usable.includes(c)) p = setRole(p, c, null);
+    if (!categories.includes(c)) p = setRole(p, c, null);
   }
-  if (p.CATEGORICAL_CATEGORY && !usable.includes(p.CATEGORICAL_CATEGORY)) p = { ...p, CATEGORICAL_CATEGORY: '' };
+  if (p.CATEGORICAL_CATEGORY && !categories.includes(p.CATEGORICAL_CATEGORY)) p = { ...p, CATEGORICAL_CATEGORY: '' };
   return p;
 }
 
@@ -209,11 +212,15 @@ export function keepDataFields(loaded: Parameters, current: Parameters): Paramet
   return p;
 }
 
+/** The inputs and then the outputs the parameters name that no column has, each sorted, as pyDEA lists them. */
+export function missingFromData(params: Parameters, categories: readonly string[]): string[] {
+  return [params.INPUT_CATEGORIES, params.OUTPUT_CATEGORIES].flatMap((value) => parameterList(value).filter((c) => !categories.includes(c)).sort());
+}
+
 /**
  * Loading a parameters file with data: inputs and outputs that the data
- * doesn't have (as a usable column) are dropped, as pyDEA's
- * load_data_file_and_related_params does, and so are their
- * non-discretionary and weakly disposable marks.
+ * doesn't have are dropped, as pyDEA's load_data_file_and_related_params
+ * does, and so are their non-discretionary and weakly disposable marks.
  */
 export function fitToData(params: Parameters, usable: readonly string[]): Parameters {
   const p = { ...params };
@@ -230,6 +237,24 @@ export function fitToData(params: Parameters, usable: readonly string[]): Parame
       .join('; ');
   }
   return p;
+}
+
+/**
+ * The categories `loaded` marks as non-discretionary or weakly disposable
+ * whose marks `fitted` (fitToData) left out, as messages. Not those already
+ * reported as `missing`.
+ */
+export function unusedMarks(loaded: Parameters, fitted: Parameters, missing: readonly string[]): string[] {
+  const flags = [
+    ['NON_DISCRETIONARY_CATEGORIES', 'non-discretionary'],
+    ['WEAKLY_DISPOSAL_CATEGORIES', 'weakly disposable'],
+  ] as const;
+  return flags.flatMap(([flag, mark]) => {
+    const kept = parameterList(fitted[flag]);
+    return [...new Set(parameterList(loaded[flag]))]
+      .filter((c) => !kept.includes(c) && !missing.includes(c))
+      .map((c) => `The parameters mark <${c}> as ${mark}, but it is not one of their inputs or outputs.`);
+  });
 }
 
 export type RestrictionKind = 'ABS_WEIGHT_RESTRICTIONS' | 'VIRTUAL_WEIGHT_RESTRICTIONS' | 'PRICE_RATIO_RESTRICTIONS';
@@ -277,6 +302,49 @@ export function checkRestrictions(text: string, kind: RestrictionKind, usable: r
     .map((l) => pyStrip(l.text))
     .join('; ');
   return { lines, value };
+}
+
+/** The restrictions: in the parameters, and in the weights editor as text and as the lines last checked. */
+export interface Restrictions {
+  params: Parameters;
+  texts: Record<RestrictionKind, string>;
+  lines: Record<RestrictionKind, CheckedLine[]> | null;
+}
+
+/**
+ * Leaves out the restrictions on categories whose names chosen columns take
+ * (namesTaken), before the renames: they were not written for these columns,
+ * and would come to apply to them. A price ratio with such a category is left
+ * out as a whole. Returns what is left, and a message for each column whose
+ * new name had any; `grid` has the new names.
+ */
+export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly string[], grid: Grid): Restrictions & { messages: string[] } {
+  const params = { ...restrictions.params };
+  const texts = { ...restrictions.texts };
+  const lines = restrictions.lines && { ...restrictions.lines };
+  const leftOut = new Map<string, string[]>();
+  for (const { name: kind } of taken.length ? RESTRICTION_KINDS : []) {
+    const nameTaken = (restriction: string) => restrictionCategories(kind, restriction).find((c) => taken.includes(c));
+    const items = parameterList(params[kind]);
+    const kept = items.filter((item) => nameTaken(item) === undefined);
+    if (kept.length < items.length) params[kind] = kept.join('; ');
+    // the parameters have the lines of the editor that were valid when last checked, so its lines are the ones to report
+    const all = texts[kind].split('\n');
+    const stays = all.map((line) => {
+      const name = nameTaken(line);
+      if (name !== undefined) leftOut.set(name, [...(leftOut.get(name) ?? []), `<${pyStrip(line)}>`]);
+      return name === undefined;
+    });
+    texts[kind] = all.filter((_, i) => stays[i]).join('\n');
+    if (lines) lines[kind] = lines[kind].filter((_, i) => stays[i] ?? true);
+  }
+  const messages = [...leftOut].map(([name, list]) => {
+    const now = `column ${letterOf(grid, (grid.names ?? []).findIndex((n) => n?.held && n.name === name))} is now called ${name}`;
+    return list.length === 1
+      ? `The weight restriction ${list[0]} was left out, because ${now}. Write it again if it is meant for this column.`
+      : `The weight restrictions ${list.join(', ')} were left out, because ${now}. Write them again if they are meant for this column.`;
+  });
+  return { params, texts, lines, messages };
 }
 
 /** The text of a restrictions box for a parameter value: one restriction per line. */

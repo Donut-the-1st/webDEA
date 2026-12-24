@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA cb63a06cdf631156ef94c218ed1c671abb6c756d",
+ "source": "pyDEA bb93e1fe45e85723c8e6815076eff51cc62e40b9",
  "pythonHashSeed": "0",
  "case": "error_nan_cell",
  "parameters": {
@@ -32,7 +32,7 @@
   ]
  },
  "errors": [
-  "Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers"
+  "DMU <B> has the value nan for category <I1>. Values must be finite numbers. Correct it, or stop using I1."
  ],
  "warnings": [],
  "crash": null

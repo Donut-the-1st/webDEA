@@ -3,16 +3,28 @@
  * (src/ui/grid.ts) and the options as parameter changes (src/ui/settings.ts).
  */
 import { describe, expect, test } from 'vitest';
-import { makeParameters } from '../src/core/index.ts';
+import { makeParameters, renameCategories, runDea } from '../src/core/index.ts';
+import { createHighs } from '../src/solver/index.ts';
 import {
+  badChosenCells,
+  categoryNames,
   cellKind,
+  chosenColumnProblem,
+  claimColumn,
+  claimNames,
+  namesTaken,
   columnProblem,
   emptyGrid,
   gridFromTable,
   gridToInput,
+  headerNames,
   gridToSave,
   isUnnamed,
+  markedProblem,
   nameProblems,
+  addColumns,
+  describeRepeatedHeadings,
+  letterOf,
   removeColumns,
   setCell,
   setName,
@@ -20,15 +32,17 @@ import {
   usableCategories,
 } from '../src/ui/grid.ts';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
-import { dataFileBytes, readCsvData, readDataFile, readXlsxData } from '../src/io/index.ts';
+import { dataFileBytes, describeBadCells, readCsvData, readDataFile, readXlsxData } from '../src/io/index.ts';
 import type { Grid } from '../src/ui/grid.ts';
 import {
   categoricalChoices,
   checkRestrictions,
+  leaveOutRestrictions,
   defaultParameters,
   dropUnusable,
   fitToData,
   keepDataFields,
+  missingFromData,
   normalizeLoaded,
   setFlag,
   setForm,
@@ -57,7 +71,9 @@ describe('data table', () => {
     ['-1', 'invalid'],
     ['abc', 'invalid'],
     ['', 'empty'],
-    ['nan', 'valid'],
+    // pyDEA's is_valid_coeff: only finite numbers
+    ['nan', 'invalid'],
+    ['inf', 'invalid'],
   ] as const)('a cell %j is %s (pyDEA is_valid_coeff)', (text, kind) => {
     expect(cellKind(text)).toBe(kind);
   });
@@ -218,6 +234,45 @@ describe('columns with values but no heading', () => {
     expect(gridToSave(g).rows).toEqual([['A', '2', true]]);
   });
 
+  test('a column is named by its letter in the file, also after others are added and removed', () => {
+    // the table starts in column B, and column E is empty
+    const g = gridFromTable(readCsvData(',DMU,I,,,O\n,A,2,5,,1\n,B,4,1,,3\n'));
+    const letters = () => g.categories.map((_, c) => letterOf(g, c));
+    expect(letters()).toEqual(['C', 'D', 'F']);
+    addColumns(g, 2);
+    expect(letters()).toEqual(['C', 'D', 'F', 'G', 'H']);
+    removeColumns(g, new Set([0, 3]));
+    expect(letters()).toEqual(['D', 'F', 'H']);
+    addColumns(g, 1);
+    expect(letters()).toEqual(['D', 'F', 'H', 'I']);
+    // a value typed beside the last column adds one too
+    setCell(g, 0, 4, '1');
+    expect(letters()).toEqual(['D', 'F', 'H', 'I', 'J']);
+    // a table that is typed has the letters it would have in a file
+    const typed = emptyGrid(2, 2);
+    addColumns(typed, 1);
+    expect([0, 1, 2].map((c) => letterOf(typed, c))).toEqual(['B', 'C', 'D']);
+  });
+
+  test('the messages about a chosen column have its letter in the file', () => {
+    const g = gridFromTable(readCsvData(',DMU,I,,O\n,A,2,5,1\n,B,4,1,3\n'));
+    claimNames(g, []);
+    g.categories[1] = 'New';
+    const roles = [null, 'input', 'output'] as const;
+    claimNames(g, roles);
+    g.categories[1] = '';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe('Column D is chosen, but it has no heading.');
+    g.categories[1] = '7';
+    expect(chosenColumnProblem(g, roles)).toBe("Column D is chosen, but its heading <7> can't be used.");
+    g.categories[1] = 'Staff';
+    const renames = claimNames(g, roles);
+    const texts = { ABS_WEIGHT_RESTRICTIONS: 'Staff <= 1', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+    expect(leaveOutRestrictions({ params: makeParameters({}), texts, lines: null }, namesTaken(g, roles, renames), g).messages).toEqual([
+      'The weight restriction <Staff <= 1> was left out, because column D is now called Staff. Write it again if it is meant for this column.',
+    ]);
+  });
+
   test('saved, they read back the same', async () => {
     const g = file();
     const bytes = await dataFileBytes('d.csv', gridToSave(g));
@@ -354,5 +409,507 @@ describe('options', () => {
     const ratio = checkRestrictions('I1/I2 <= 5\nI1 <= 1', 'PRICE_RATIO_RESTRICTIONS', usable);
     expect(ratio.value).toBe('I1/I2 <= 5');
     expect(ratio.lines[1]!.error).toBe('Constraint I1 <= 1 is not a price ratio constraint');
+  });
+});
+
+describe('bad cells (pyDEA describe_bad_cells)', () => {
+  const rows = [['A', 2, 5], ['D', 3, '8,5']];
+
+  test('names the DMU, value and category, only in the columns used', () => {
+    expect(describeBadCells(['I1', 'I2'], rows, ['I1', 'I2'])).toBe(
+      'DMU <D> has <8,5> for category <I2>, which is not a number. Correct it, or stop using I2.',
+    );
+    expect(describeBadCells(['I1', 'I2'], rows, ['I1'])).toBeNull();
+  });
+
+  test('names each category once in what to do', () => {
+    expect(describeBadCells(['I1', 'I1'], [['A', -1, 'x']], ['I1'])).toMatch(/ Correct them, or stop using I1\.$/);
+  });
+
+  test.each([
+    [-5, 'DMU <A> has the value -5.0 for category <I>. Values must not be negative.'],
+    ['-5', 'DMU <A> has the value -5 for category <I>. Values must not be negative.'],
+    [Number.NaN, 'DMU <A> has the value nan for category <I>. Values must be finite numbers.'],
+    [Number.NEGATIVE_INFINITY, 'DMU <A> has the value -inf for category <I>. Values must be finite numbers.'],
+    ['inf', 'DMU <A> has the value inf for category <I>. Values must be finite numbers.'],
+    ['a \n  b', 'DMU <A> has <a b> for category <I>, which is not a number.'],
+    ['x'.repeat(81), `DMU <A> has <${'x'.repeat(79)}…> for category <I>, which is not a number.`],
+  ])('%j', (value, sentence) => {
+    expect(describeBadCells(['I'], [['A', value]], ['I'])).toBe(`${sentence} Correct it, or stop using I.`);
+  });
+
+  test.each([0, '0', '', '  ', null, '1e3', ' 5 ', '1_000'])('%j is not bad', (value) => {
+    expect(describeBadCells(['I'], [['A', value]], ['I'])).toBeNull();
+  });
+
+  test('the first three are listed, the others counted, and the categories in column order', () => {
+    const five = [['A', 'x', 'y'], ['B', 1, 'z'], ['C', 'u', 'v']];
+    expect(describeBadCells(['I1', 'I2'], five, ['I2', 'I1'])).toBe(
+      'DMU <A> has <x> for category <I1>, which is not a number. DMU <A> has <y> for category <I2>, which is not a number. ' +
+        'DMU <B> has <z> for category <I2>, which is not a number. There are 2 more like this. Correct them, or stop using I1, I2.',
+    );
+    expect(describeBadCells(['I1', 'I2'], five.slice(0, 2).concat([['C', 1, 'v']]), ['I1', 'I2'])).toContain(' There is 1 more like this.');
+  });
+});
+
+describe('chosen columns', () => {
+  type Use = 'input' | 'output' | 'categorical' | null;
+  const load = (csv: string) => {
+    const g = gridFromTable(readCsvData(csv));
+    claimNames(g, []);
+    return g;
+  };
+  const names = (g: Grid) => g.categories.map((_, c) => g.names?.[c]?.held ? g.names[c]!.name : '');
+
+  test('of two columns with one heading the first has the name, until it is renamed', () => {
+    const g = load('DMU,A,H,H\nX,1,2,3\n');
+    expect(names(g)).toEqual(['A', 'H', '']);
+    expect(columnProblem(g, 1)).toBeNull();
+    expect(columnProblem(g, 2)).toBe('Another category has this name');
+    g.categories[1] = 'J';
+    expect(claimNames(g, [])).toEqual([['H', 'J']]);
+    expect(names(g)).toEqual(['A', 'J', 'H']);
+  });
+
+  test('a column that is not chosen lets go of its name when it can\'t be used', () => {
+    const g = load('DMU,H,H\nX,abc,3\n');
+    expect(names(g)).toEqual(['', 'H']);
+    expect(categoryNames(g)).toEqual(['H']);
+  });
+
+  test('a chosen column keeps its name through an empty and a repeated heading, and the name stays taken', () => {
+    const g = load('DMU,I1,I2,O\nX,1,2,3\n');
+    const roles: Use[] = ['input', 'input', 'output'];
+    g.categories[1] = '';
+    expect(claimNames(g, roles)).toEqual([]);
+    expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but it has no heading.');
+    expect(markedProblem(g, 1, 'input')).toBe('heading');
+    // another column can't take the kept name
+    g.categories.push('I2');
+    g.rows[0]!.values.push('4');
+    claimNames(g, roles);
+    expect(columnProblem(g, 3)).toBe('Another category has this name');
+    g.categories[1] = 'I1';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but its heading <I1> can\'t be used.');
+    g.categories[0] = '7';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe(
+      'Column B is chosen, but its heading <7> can\'t be used. Column C is chosen, but its heading <I1> can\'t be used.',
+    );
+    g.categories[0] = 'L';
+    g.categories[1] = 'M';
+    expect(claimNames(g, roles)).toEqual([['I1', 'L'], ['I2', 'M']]);
+    expect(names(g)).toEqual(['L', 'M', 'O', 'I2']);
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+    // unticked, a column can give its name up
+    expect(markedProblem(g, 1, null)).toBeNull();
+  });
+
+  test('a chosen column with a bad or emptied cell is marked, and its bad cells are described as typed or as loaded', () => {
+    const g = load('DMU,I,O\nX,-5,3\nY,2,4\n');
+    expect(columnProblem(g, 0)).not.toBeNull();
+    const roles: Use[] = ['input', 'output'];
+    claimColumn(g, 'I');
+    claimNames(g, roles);
+    expect(markedProblem(g, 0, 'input')).toBe('cells');
+    expect(markedProblem(g, 0, null)).toBeNull();
+    expect(badChosenCells(g, roles)).toBe('DMU <X> has the value -5.0 for category <I>. Values must not be negative. Correct it, or stop using I.');
+    setCell(g, 0, 0, '-5');
+    expect(badChosenCells(g, roles)).toContain('has the value -5 for');
+    expect(badChosenCells(g, [null, 'output'])).toBeNull();
+    setCell(g, 0, 0, '');
+    setCell(g, 1, 0, '');
+    claimNames(g, roles);
+    // no values: not marked, and the run is given the column, to report them as missing
+    expect(markedProblem(g, 0, 'input')).toBeNull();
+    expect(gridToInput(g).data).toEqual({ dmus: ['X', 'Y'], categories: ['I', 'O'], values: [[null, 3], [null, 4]] });
+  });
+
+  test('a date cell is shown as pyDEA shows it', async () => {
+    const bytes = await writeXlsxFile([['DMU', 'I'], ['A', { value: new Date(Date.UTC(2025, 2, 4)), type: Date, format: 'yyyy-mm-dd' }]]).toArrayBuffer();
+    const g = gridFromTable(await readXlsxData(bytes));
+    claimColumn(g, 'I');
+    expect(badChosenCells(g, ['input'])).toBe('DMU <A> has <2025-03-04> for category <I>, which is not a number. Correct it, or stop using I.');
+  });
+
+  test('a name that a changed cell frees goes to the column that waits for it at once, as in pyDEA', () => {
+    const g = load('DMU,A,B,C\nX,1,2,3\n');
+    const roles: Use[] = ['input', null, null];
+    g.categories[0] = 'C';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe('Column B is chosen, but its heading <C> can\'t be used.');
+    // the column that has the name lets go of it
+    setCell(g, 0, 2, 'x');
+    expect(claimNames(g, roles, [2])).toEqual([['A', 'C']]);
+    expect(names(g)).toEqual(['C', 'B', '']);
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+    expect(claimNames(g, roles)).toEqual([]);
+    // the edited column takes its name back once it can be used
+    setCell(g, 0, 1, 'x');
+    claimNames(g, roles, [1]);
+    expect(names(g)).toEqual(['C', '', '']);
+    setCell(g, 0, 1, '2');
+    claimNames(g, roles, [1]);
+    expect(names(g)).toEqual(['C', 'B', '']);
+  });
+
+  test('a changed cell passes a freed name on through columns that wait for each other, and gives nothing else out', () => {
+    const g = load('DMU,A,B,C,D\nX,1,2,3,4\n');
+    const roles: Use[] = ['input', 'output', null, null];
+    // the first waits for the name of the second, which waits for that of the third
+    g.categories[0] = 'B';
+    g.categories[1] = 'C';
+    expect(claimNames(g, roles)).toEqual([]);
+    // a column that no other waits for gives its name up to nobody
+    setCell(g, 0, 3, '-1');
+    expect(claimNames(g, roles, [3])).toEqual([]);
+    expect(names(g)).toEqual(['A', 'B', 'C', '']);
+    setCell(g, 0, 2, '');
+    expect(claimNames(g, roles, [2])).toEqual([['A', 'B'], ['B', 'C']]);
+    expect(names(g)).toEqual(['B', 'C', '', '']);
+  });
+
+  test('a freed name goes to the first column that wants it', () => {
+    const g = load('DMU,H1,M,X\nA,1,2,3\n');
+    const roles: Use[] = ['input', 'input', null];
+    g.categories[0] = 'M';
+    g.categories[2] = 'M';
+    claimNames(g, roles);
+    g.categories[1] = 'H2';
+    claimNames(g, roles);
+    // to the chosen column before the edited one, not the unchosen one after it
+    expect(names(g)).toEqual(['M', 'H2', '']);
+  });
+
+  /** Types headings one after the other, as [column, heading], and renames in the parameters as the page does. */
+  const typeHeadings = (g: Grid, roles: Use[], params: ReturnType<typeof makeParameters>, typed: [number, string][]) => {
+    for (const [c, heading] of typed) {
+      g.categories[c] = heading;
+      params = renameCategories(params, claimNames(g, roles));
+    }
+    return params;
+  };
+  const marks = (g: Grid, roles: Use[]) => roles.map((use, c) => markedProblem(g, c, use));
+
+  test.each([[[0, 1]], [[1, 0]]])('swapped headings rename both columns, typed in the order %j', (order) => {
+    const g = load('DMU,I1,O1\nA,2,1\nB,4,3\n');
+    const roles: Use[] = ['input', 'output'];
+    const loaded = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1' });
+    const typed = order.map((c): [number, string] => [c, ['O1', 'I1'][c]!]);
+    // repeated: nothing changes yet
+    let params = typeHeadings(g, roles, loaded, typed.slice(0, 1));
+    expect(names(g)).toEqual(['I1', 'O1']);
+    expect(marks(g, roles)).toEqual([0, 1].map((c) => (c === order[0] ? 'heading' : null)));
+    expect(params).toEqual(loaded);
+    params = typeHeadings(g, roles, params, typed.slice(1));
+    expect(names(g)).toEqual(['O1', 'I1']);
+    expect(marks(g, roles)).toEqual([null, null]);
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+    expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'O1', OUTPUT_CATEGORIES: 'I1' });
+  });
+
+  test.each([[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])('a circle of three headings is all taken, typed in the order %i, %i, %i', (...order) => {
+    for (const headings of [['I2', 'O1', 'I1'], ['O1', 'I1', 'I2']]) {
+      const g = load('DMU,I1,I2,O1\nA,2,5,1\n');
+      const roles: Use[] = ['input', 'input', 'output'];
+      const loaded = makeParameters({ INPUT_CATEGORIES: 'I1; I2', OUTPUT_CATEGORIES: 'O1' });
+      const params = typeHeadings(g, roles, loaded, order.map((c) => [c, headings[c]!]));
+      expect(names(g)).toEqual(headings);
+      expect(marks(g, roles)).toEqual([null, null, null]);
+      expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: `${headings[0]}; ${headings[1]}`, OUTPUT_CATEGORIES: headings[2] });
+    }
+  });
+
+  test.each([[[0, 1]], [[1, 0]]])('a swap with a column that is not chosen, typed in the order %j', (order) => {
+    const g = load('DMU,I1,I2,O1\nA,2,5,1\n');
+    const roles: Use[] = ['input', null, 'output'];
+    const params = typeHeadings(g, roles, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1' }), order.map((c) => [c, ['I2', 'I1'][c]!]));
+    expect(names(g)).toEqual(['I2', 'I1', 'O1']);
+    expect(params.INPUT_CATEGORIES).toBe('I2');
+    expect(columnProblem(g, 1)).toBeNull();
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+  });
+
+  test('a repeated heading beside a circle stays marked, and does not hold the circle up', () => {
+    const g = load('DMU,X,I1,O1,H,H\nA,1,2,1,1,1\n');
+    const roles: Use[] = ['input', 'input', 'output', null, null];
+    const loaded = makeParameters({ INPUT_CATEGORIES: 'X; I1', OUTPUT_CATEGORIES: 'O1' });
+    // the first column wants a name of the circle too
+    const params = typeHeadings(g, roles, loaded, [[0, 'O1'], [1, 'O1'], [2, 'I1']]);
+    expect(names(g)).toEqual(['X', 'O1', 'I1', 'H', '']);
+    expect(marks(g, roles)).toEqual(['heading', null, null, null, null]);
+    expect(chosenColumnProblem(g, roles)).toBe("Column B is chosen, but its heading <O1> can't be used.");
+    expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'X; O1', OUTPUT_CATEGORIES: 'I1' });
+  });
+
+  test.each([
+    ['DMU,I1,O1,I1\nA,1,2,3\n', ['I1', 'O1'], ['Columns B and D are both called I1. Column B is used.']],
+    ['DMU,I1,O1,I1,I1\nA,1,2,3,4\n', ['I1', 'O1'], ['Columns B, D and E are all called I1. Column B is used.']],
+    // the first that can be used, in the letters of the file
+    [',DMU,I1,O1, I1\n,A,x,2,3\n', ['I1', 'O1', 'I1'], ['Columns C and E are both called I1. Column E is used.']],
+    // none can be used
+    ['DMU,I1,O1,I1\nA,x,2,-3\n', ['I1', 'O1'], ['Columns B and D are both called I1.']],
+    ['DMU,I1,O1,I1,O1\nA,1,2,3,4\n', ['I1', 'O1'], ['Columns B and D are both called I1. Column B is used.', 'Columns C and E are both called O1. Column C is used.']],
+    // a repeated heading that the parameters do not name
+    ['DMU,I1,O1,X,X\nA,1,2,3,4\n', ['I1', 'O1', 'Z', ''], []],
+    ['DMU,7,O1,7\nA,1,2,3\n', ['7', 'O1'], ['Columns B and D are both called 7. Column B is used.']],
+  ])('which column a parameters file means by a repeated heading: %j', (csv, given, expected) => {
+    const g = load(csv);
+    for (const name of given) if (name) claimColumn(g, name);
+    expect(describeRepeatedHeadings(g, given)).toEqual(expected);
+  });
+
+  test('a number typed in a circle is no name, so its columns wait', () => {
+    const g = load('DMU,7,I1\nA,2,1\n');
+    claimColumn(g, '7');
+    const roles: Use[] = ['input', 'output'];
+    const loaded = makeParameters({ INPUT_CATEGORIES: '7', OUTPUT_CATEGORIES: 'I1' });
+    expect(typeHeadings(g, roles, loaded, [[0, 'I1'], [1, '7']])).toEqual(loaded);
+    expect(marks(g, roles)).toEqual(['heading', 'heading']);
+  });
+
+  test('marks, the categorical choice and restrictions follow swapped headings', () => {
+    const g = load('DMU,I1,I10,O1,G\nA,2,5,1,1\nB,4,2,1,2\n');
+    const roles: Use[] = ['input', 'input', 'output', 'categorical'];
+    const loaded = makeParameters({
+      INPUT_CATEGORIES: 'I1; I10',
+      OUTPUT_CATEGORIES: 'O1',
+      NON_DISCRETIONARY_CATEGORIES: 'I1',
+      WEAKLY_DISPOSAL_CATEGORIES: 'I10',
+      CATEGORICAL_CATEGORY: 'G',
+      ABS_WEIGHT_RESTRICTIONS: 'I1 <= 5; 0.1 <= O1',
+      VIRTUAL_WEIGHT_RESTRICTIONS: 'I10 >= 0.1; I1 >= 0.2',
+      PRICE_RATIO_RESTRICTIONS: 'I1/I10 >= 2; I10/O1 <= 3',
+    });
+    // I1 and I10 are swapped, and O1 and the categorical G
+    const params = typeHeadings(g, roles, loaded, [[0, 'I10'], [2, 'G'], [1, 'I1'], [3, 'O1']]);
+    expect(names(g)).toEqual(['I10', 'I1', 'G', 'O1']);
+    expect(chosenColumnProblem(g, roles)).toBeNull();
+    expect(params).toEqual({
+      ...loaded,
+      INPUT_CATEGORIES: 'I10; I1',
+      OUTPUT_CATEGORIES: 'G',
+      NON_DISCRETIONARY_CATEGORIES: 'I10',
+      WEAKLY_DISPOSAL_CATEGORIES: 'I1',
+      CATEGORICAL_CATEGORY: 'O1',
+      ABS_WEIGHT_RESTRICTIONS: 'I10 <= 5; 0.1 <= G',
+      VIRTUAL_WEIGHT_RESTRICTIONS: 'I1 >= 0.1; I10 >= 0.2',
+      PRICE_RATIO_RESTRICTIONS: 'I10/I1 >= 2; I1/G <= 3',
+    });
+  });
+
+  describe('a chosen column that takes a name leaves out the restrictions already on that name', () => {
+    /** Types headings as the page does, with the restrictions also in the weights editor; returns the messages of each step that has any. */
+    const typeAndTell = (g: Grid, roles: Use[], loaded: ReturnType<typeof makeParameters>, typed: [number, string][]) => {
+      const kinds = ['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'] as const;
+      let editor = { params: loaded, texts: Object.fromEntries(kinds.map((kind) => [kind, loaded[kind].split('; ').join('\n')])) as Record<(typeof kinds)[number], string>, lines: null };
+      const told: string[][] = [];
+      for (const [c, heading] of typed) {
+        g.categories[c] = heading;
+        const renames = claimNames(g, roles);
+        const { messages, ...left } = leaveOutRestrictions(editor, namesTaken(g, roles, renames), g);
+        if (messages.length) told.push(messages);
+        const texts = { ...left.texts };
+        for (const kind of kinds) texts[kind] = texts[kind].split('\n').map((line) => (line ? renameCategories(makeParameters({ [kind]: line }), renames)[kind] : line)).join('\n');
+        editor = { params: renameCategories(left.params, renames), texts, lines: null };
+      }
+      for (const kind of kinds) expect(editor.texts[kind].split('\n').join('; ')).toBe(editor.params[kind]);
+      return { params: editor.params, told };
+    };
+    const message = (restriction: string, column: string, name: string) => `The weight restriction <${restriction}> was left out, because column ${column} is now called ${name}. Write it again if it is meant for this column.`;
+    const roles: Use[] = ['input', 'input', null, 'output'];
+    const three = () => load('DMU,I1,I2,I3,O1\nA,5,10,3,1\nB,8,5,4,1\n');
+    const chosen = { INPUT_CATEGORIES: 'I1; I2', OUTPUT_CATEGORIES: 'O1' };
+
+    test.each([
+      ['a swap', [[1, 'I3'], [2, 'I2']]],
+      ['a swap, the other first', [[2, 'I2'], [1, 'I3']]],
+      ['the other heading emptied first', [[2, ''], [1, 'I3'], [2, 'I2']]],
+      ['the other heading replaced first', [[2, 'N'], [2, 'I2'], [1, 'I3']]],
+    ] as [string, [number, string][]][])('%s', (_, typed) => {
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 0.01; I2 <= 5' });
+      const g = three();
+      const { params, told } = typeAndTell(g, roles, loaded, typed);
+      expect(names(g)).toEqual(['I1', 'I3', 'I2', 'O1']);
+      if (typed[0]![1] === 'N') {
+        // its restriction went with it to N, so none is for a column called I3
+        expect(told).toEqual([]);
+        expect(params.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 7; I2 <= 0.01; I3 <= 5');
+      } else {
+        expect(told).toEqual([[message('I3 <= 0.01', 'C', 'I3')]]);
+        expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 5' });
+      }
+    });
+
+    test('a circle with two columns that are not chosen', () => {
+      for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+        const g = load('DMU,I1,I2,I3,O1\nA,5,10,3,1\n');
+        const loaded = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', VIRTUAL_WEIGHT_RESTRICTIONS: '0.1 <= I1; 0.2 <= I2; 0.3 <= I3' });
+        const { params, told } = typeAndTell(g, ['input', null, null, 'output'], loaded, order.map((c) => [c, ['I2', 'I3', 'I1'][c]!]));
+        expect(names(g)).toEqual(['I2', 'I3', 'I1', 'O1']);
+        // if the first is typed last, the second column is called I3, with its restriction, before the first takes I2
+        const followed = order[2] === 0;
+        expect(told).toEqual(followed ? [] : [[message('0.2 <= I2', 'B', 'I2')]]);
+        // the restriction on I3 now names another column that is not chosen. That is accepted: it is not used until the user chooses a column of that name
+        expect(params.VIRTUAL_WEIGHT_RESTRICTIONS).toBe(followed ? '0.1 <= I2; 0.2 <= I3; 0.3 <= I3' : '0.1 <= I2; 0.3 <= I3');
+      }
+    });
+
+    test('a price ratio is left out as a whole, and several restrictions are listed in one message', () => {
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: 'I3 <= 0.01; I1 <= 7', PRICE_RATIO_RESTRICTIONS: 'I1/I3 >= 2; I1/I2 <= 4; I3 / I2 <= 9' });
+      const { params, told } = typeAndTell(three(), roles, loaded, [[1, 'I3'], [2, 'I2']]);
+      expect(told).toEqual([['The weight restrictions <I3 <= 0.01>, <I1/I3 >= 2>, <I3 / I2 <= 9> were left out, because column C is now called I3. Write them again if they are meant for this column.']]);
+      expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7', PRICE_RATIO_RESTRICTIONS: 'I1/I3 <= 4' });
+    });
+
+    test('a restriction on a name that no column had yet, then the heading corrected to it', () => {
+      const g = load('DMU,Stafff,I2,O1\nA,5,10,1\n');
+      const typo = { INPUT_CATEGORIES: 'Stafff; I2', OUTPUT_CATEGORIES: 'O1' };
+      const { params, told } = typeAndTell(g, ['input', 'input', 'output'], makeParameters({ ...typo, ABS_WEIGHT_RESTRICTIONS: 'Staff <= 0.01; Stafff <= 7' }), [[0, 'Staff']]);
+      expect(told).toEqual([[message('Staff <= 0.01', 'B', 'Staff')]]);
+      expect(params).toEqual(makeParameters({ ...typo, INPUT_CATEGORIES: 'Staff; I2', ABS_WEIGHT_RESTRICTIONS: 'Staff <= 7' }));
+    });
+
+    test('columns that take names in one step have a sentence each', () => {
+      // two columns wait for names that one change of cells frees, as removing a row can
+      const g = load('DMU,A,B,C,D\nX,1,2,3,4\n');
+      const uses: Use[] = ['input', 'input', null, null];
+      g.categories[0] = 'C';
+      g.categories[1] = 'D';
+      claimNames(g, uses);
+      for (const c of [2, 3]) setCell(g, 0, c, 'x');
+      const renames = claimNames(g, uses, [2, 3]);
+      const texts = { ABS_WEIGHT_RESTRICTIONS: 'C <= 1\nD <= 2\nD >= 0.1', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+      expect(leaveOutRestrictions({ params: makeParameters({}), texts, lines: null }, namesTaken(g, uses, renames), g).messages).toEqual([
+        message('C <= 1', 'B', 'C'),
+        'The weight restrictions <D <= 2>, <D >= 0.1> were left out, because column C is now called D. Write them again if they are meant for this column.',
+      ]);
+    });
+
+    test('nothing is left out between chosen columns, or while a heading only passes through the name of another', () => {
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 0.01; I2 <= 5' });
+      expect(typeAndTell(three(), roles, loaded, [[0, 'I2'], [1, 'I1']])).toEqual({ told: [], params: { ...loaded, INPUT_CATEGORIES: 'I2; I1', ABS_WEIGHT_RESTRICTIONS: 'I2 <= 7; I3 <= 0.01; I1 <= 5' } });
+      const passing: [number, string][] = ['', 'I', 'I3', 'I30'].map((h) => [1, h]);
+      expect(typeAndTell(three(), roles, loaded, passing)).toEqual({ told: [], params: { ...loaded, INPUT_CATEGORIES: 'I1; I30', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 0.01; I30 <= 5' } });
+    });
+
+    test('a column being chosen keeps the restrictions on the name it is chosen under, and other columns do not', () => {
+      const g = load('DMU,A,B,C\nX,1,2,3\n');
+      expect(namesTaken(g, ['input', null, null], [['Z', 'A']], 0)).toEqual([]);
+      expect(namesTaken(g, ['input', null, 'input'], [['Z', 'A'], ['Y', 'C']], 0)).toEqual(['C']);
+    });
+
+    test('the errors shown in the weights editor stay with their lines', () => {
+      const lines = { ABS_WEIGHT_RESTRICTIONS: [{ text: 'I3 <= 1' }, { text: 'bad', error: 'E' }], VIRTUAL_WEIGHT_RESTRICTIONS: [], PRICE_RATIO_RESTRICTIONS: [] };
+      const texts = { ABS_WEIGHT_RESTRICTIONS: 'I3 <= 1\nbad', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+      const left = leaveOutRestrictions({ params: makeParameters({}), texts, lines }, ['I3'], three());
+      expect(left.texts.ABS_WEIGHT_RESTRICTIONS).toBe('bad');
+      expect(left.lines!.ABS_WEIGHT_RESTRICTIONS).toEqual([{ text: 'bad', error: 'E' }]);
+    });
+  });
+
+  describe('a restriction that cannot be split into its categories stays as it is, and everything else is renamed', () => {
+    const roles: Use[] = ['input', 'input', 'input', 'output'];
+    const chosen = { INPUT_CATEGORIES: 'I1; I2; I3', OUTPUT_CATEGORIES: 'O1' };
+    /** The lines that would be used by a run, with the columns they apply to. */
+    const applied = (g: Grid, params: ReturnType<typeof makeParameters>) =>
+      (['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'] as const).map((kind) => checkRestrictions(params[kind].split('; ').join('\n'), kind, categoryNames(g)).value);
+
+    test.each([['a swap', [[1, 'I3'], [2, 'I2']], 'I3 <= 0.01', 'Cost/unit; I3; I2'], ['a rename', [[1, 'N2']], 'N2 <= 0.01', 'Cost/unit; N2; I3']] as const)(
+      'a price ratio whose category got a slash, then %s',
+      (_, typed, restriction, inputs) => {
+        const g = load('DMU,I1,I2,I3,O1\nA,2,5,1,9\n');
+        const loaded = makeParameters({ ...chosen, NON_DISCRETIONARY_CATEGORIES: 'I2', ABS_WEIGHT_RESTRICTIONS: 'I2 <= 0.01', PRICE_RATIO_RESTRICTIONS: 'I1/I3 >= 2; I2/O1 <= 7' });
+        const slashed = typeHeadings(g, roles, loaded, [[0, 'Cost/unit']]);
+        expect(slashed.PRICE_RATIO_RESTRICTIONS).toBe('Cost/unit/I3 >= 2; I2/O1 <= 7');
+        const params = typeHeadings(g, roles, slashed, typed.map(([c, h]) => [c, h]));
+        const name = restriction.split(' ')[0]!;
+        expect(params).toEqual({
+          ...loaded,
+          INPUT_CATEGORIES: inputs,
+          NON_DISCRETIONARY_CATEGORIES: name,
+          ABS_WEIGHT_RESTRICTIONS: restriction,
+          PRICE_RATIO_RESTRICTIONS: `Cost/unit/I3 >= 2; ${name}/O1 <= 7`,
+        });
+        expect(chosenColumnProblem(g, roles)).toBeNull();
+        expect(applied(g, params)).toEqual([restriction, '', `${name}/O1 <= 7`]);
+      },
+    );
+
+    test('a swap with a heading that has a slash, and back', () => {
+      const g = load('DMU,I1,Cost/unit,I3,O1\nA,2,5,1,9\n');
+      const loaded = makeParameters({ ...chosen, INPUT_CATEGORIES: 'I1; Cost/unit; I3', NON_DISCRETIONARY_CATEGORIES: 'I1', PRICE_RATIO_RESTRICTIONS: 'I1/I3 >= 2' });
+      const swapped = typeHeadings(g, roles, loaded, [[0, 'Cost/unit'], [1, 'I1']]);
+      expect(swapped).toEqual({ ...loaded, INPUT_CATEGORIES: 'Cost/unit; I1; I3', NON_DISCRETIONARY_CATEGORIES: 'Cost/unit', PRICE_RATIO_RESTRICTIONS: 'Cost/unit/I3 >= 2' });
+      expect(applied(g, swapped)).toEqual(['', '', '']);
+      const undone = typeHeadings(g, roles, swapped, [[0, 'I1'], [1, 'Cost/unit']]);
+      expect(undone).toEqual({ ...loaded, PRICE_RATIO_RESTRICTIONS: 'Cost/unit/I3 >= 2' });
+      expect(names(g)).toEqual(['I1', 'Cost/unit', 'I3', 'O1']);
+      expect(applied(g, undone)).toEqual(['', '', '']);
+    });
+
+    test('a restriction with two bounds from a parameters file, then a swap', () => {
+      const g = load('DMU,I1,I2,I3,O1\nA,2,5,1,9\n');
+      const loaded = makeParameters({ ...chosen, ABS_WEIGHT_RESTRICTIONS: '0.1 <= I3 <= 5; I2 <= 0.01' });
+      const params = typeHeadings(g, roles, loaded, [[0, 'I2'], [1, 'I1']]);
+      expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I2; I1; I3', ABS_WEIGHT_RESTRICTIONS: '0.1 <= I3 <= 5; I1 <= 0.01' });
+      expect(applied(g, params)).toEqual(['I1 <= 0.01', '', '']);
+    });
+  });
+
+  test('a heading that is a number is a name only for a column a parameters file claims', () => {
+    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+    expect(columnProblem(g, 1)).toBe('A category name cannot be a number');
+    expect(claimColumn(g, '7')).toBe(1);
+    const roles: Use[] = [null, 'input', null];
+    claimNames(g, roles);
+    expect(columnProblem(g, 1)).toBeNull();
+    // unticked, it can be ticked again, also after a value that can't be used is corrected
+    claimNames(g, [null, null, null]);
+    expect(names(g)).toEqual(['I1', '7', 'O']);
+    setCell(g, 0, 1, 'x');
+    claimNames(g, [null, null, null], [1]);
+    expect(columnProblem(g, 1)).toBe('The column has 1 value that is negative or not a number');
+    setCell(g, 0, 1, '10');
+    claimNames(g, [null, null, null], [1]);
+    expect(names(g)).toEqual(['I1', '7', 'O']);
+    expect(columnProblem(g, 1)).toBeNull();
+  });
+
+  test('a claimed number heading that is renamed cannot be typed back, as in pyDEA', () => {
+    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+    claimColumn(g, '7');
+    const roles: Use[] = [null, 'input', null];
+    claimNames(g, roles);
+    g.categories[1] = 'X';
+    expect(claimNames(g, roles)).toEqual([['7', 'X']]);
+    g.categories[1] = '7';
+    expect(claimNames(g, roles)).toEqual([]);
+    expect(chosenColumnProblem(g, roles)).toBe('Column C is chosen, but its heading <7> can\'t be used.');
+  });
+
+  test('of two columns with one number heading a parameters file claims the one whose values can be used', () => {
+    const claimed = (csv: string) => claimColumn(load(csv), '7');
+    expect(claimed('DMU,7,7,O\nD0,5,9,1\nD1,-1,5,1\n')).toBe(1);
+    expect(claimed('DMU,7,7,O\nD0,5,9,1\nD1,1,5,1\n')).toBe(0);
+    // neither can be used: the first, to be marked
+    expect(claimed('DMU,7,7,O\nD0,x,9,1\nD1,1,-5,1\n')).toBe(0);
+  });
+
+  test('a parameters file claims a column that can\'t be used, and names the ones the data does not have', () => {
+    const g = load('DMU,I,H,H,O\nX,abc,1,2,3\n');
+    expect(claimColumn(g, 'I')).toBe(0);
+    expect(claimColumn(g, 'H')).toBe(1);
+    expect(claimColumn(g, 'Z')).toBeNull();
+    const loaded = makeParameters({ INPUT_CATEGORIES: 'I;Z;Y', OUTPUT_CATEGORIES: 'O;B' });
+    expect(missingFromData(loaded, headerNames(g))).toEqual(['Y', 'Z', 'B']);
+  });
+
+  test('the core stops on a bad value in a used category, before anything else', async () => {
+    const highs = await createHighs();
+    const data = { dmus: ['A', 'B'], categories: ['I', 'O'], values: [[-1, 1], [null, 1]] };
+    const params = { ...defaultParameters(), INPUT_CATEGORIES: 'I', OUTPUT_CATEGORIES: 'O' };
+    expect(() => runDea(highs, data, params)).toThrow('DMU <A> has the value -1.0 for category <I>. Values must not be negative. Correct it, or stop using I.');
   });
 });

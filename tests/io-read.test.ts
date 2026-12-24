@@ -685,6 +685,15 @@ describe('a title above the headings (spec section 6)', () => {
     expect(table.rows.map((row) => [row.dmu, ...row.values, row.line])).toEqual([['A', 2, 1, 4]]);
   });
 
+  test('a heading left of the DMU names is not a category, as in pyDEA', () => {
+    // only a cell alone in its row, such as a title read as the headings, can be left of the names
+    const table = readCsvData('Bank data,,,\n,DMU,I,O\n,A,2,1\n');
+    expect(table.categories).toEqual(['', '']);
+    expect(table.columns).toEqual([3, 4]);
+    expect(table.rows.map((row) => [row.dmu, ...row.values])).toEqual([['DMU', 'I', 'O'], ['A', 2, 1]]);
+    expect(gridToSave(gridFromTable(table)).header).toEqual(['', '', '']);
+  });
+
   test('the title is shown on one line and cut short, a date without midnight, and numbers as category names are', async () => {
     const long = `"Bank\n  branches\t${'x'.repeat(100)}"\nDMU,I,O\nA,2,1\n`;
     const title = guessOf(long)!.title;

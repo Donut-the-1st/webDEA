@@ -792,7 +792,8 @@ test('a title above the headings asks: Yes leaves it out, and the dialog works w
   await input.setInputFiles(titled());
   await expect(dialog).toContainText(titleQuestion);
   await page.keyboard.press('Enter');
-  await expect(page.locator('#status')).toHaveText('Loaded t.csv: 2 DMUs. Rows 1 to 2, above the headings, were left out.');
+  // several rows are left out: the warning says which, once
+  await expect(page.locator('#status')).toHaveText('Loaded t.csv: 2 DMUs.');
   await expect(headerInput(page, 0)).toHaveValue('I');
   await expect(cellInput(page, 1, 1)).toHaveValue('3');
   await expect(page.locator('#messages .message')).toHaveText(['Warning: Rows 1 to 2, above the headings, were left out. Saved data will not include them.×']);

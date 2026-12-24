@@ -7,9 +7,10 @@
  * non-empty row holds the categories, unless the caller gives the row of the
  * headings; a first row that looks like a title is reported (findTitle). The
  * DMU names are in the column dmuColumnOf finds; its heading, if any, names
- * that column and is not a category. A column right of the names with values but no heading is read
- * too, with an empty category, but a run doesn't use it. A later row is read
- * if it has a name or a value in some column.
+ * that column and is not a category, nor is a heading left of it. A column
+ * right of the names with values but no heading is read too, with an empty
+ * category, but a run doesn't use it. A later row is read if it has a name or
+ * a value in some column.
  */
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
@@ -259,7 +260,9 @@ function readRows(grid: Cell[][], toValue: ToValue): Omit<DataTable, 'sheet'> {
     headerFound = true;
     for (const column of filled) {
       if (column === dmuColumn) dmuColumnName = cellName(row[column]!);
-      else headings.set(column, cellName(row[column]!));
+      // a heading left of the names, alone in its row as a title is, is not a
+      // category: values are only read right of the names
+      else if (column > dmuColumn) headings.set(column, cellName(row[column]!));
     }
   });
   // columns right of the names without a heading that have a value beside other cells

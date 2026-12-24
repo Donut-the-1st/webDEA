@@ -443,7 +443,8 @@ async function loadData(file: File): Promise<boolean> {
     status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${dataRowIndices(state.grid).length} DMUs.`;
     if (read.leftOut) {
       const { titleRow, headingRow } = read.leftOut;
-      status.textContent += headingRow - 1 === titleRow ? ` The title in row ${titleRow} was left out.` : ` Rows ${titleRow} to ${headingRow - 1}, above the headings, were left out.`;
+      // several rows: the warning says which, so the status does not say it too
+      if (headingRow - 1 === titleRow) status.textContent += ` The title in row ${titleRow} was left out.`;
       showMessage('warning', describeLeftOutRows(read.leftOut));
     }
     showHeadingWarning(describeBlankHeadings(read.table));

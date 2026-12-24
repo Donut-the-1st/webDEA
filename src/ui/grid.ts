@@ -327,6 +327,23 @@ export function claimColumn(grid: Grid, name: string): number | null {
   return column;
 }
 
+/**
+ * Which column is meant by each of the names that a parameters file gives
+ * (claimColumn) and more than one column has as its heading, as messages. If
+ * the column can't be used, the message doesn't say that it is.
+ */
+export function describeRepeatedHeadings(grid: Grid, given: readonly string[]): string[] {
+  const headings = headerNames(grid);
+  return [...new Set(given)].flatMap((name) => {
+    const columns = headings.flatMap((heading, c) => (name !== '' && heading === name ? [c] : []));
+    if (columns.length < 2) return [];
+    const letters = columns.map((c) => letterOf(grid, c));
+    const used = columns.find((c) => grid.names?.[c]?.held && grid.names[c]!.name === name && columnProblem(grid, c) === null);
+    const called = `Columns ${letters.slice(0, -1).join(', ')} and ${letters.at(-1)} are ${columns.length === 2 ? 'both' : 'all'} called ${name}.`;
+    return [used === undefined ? called : `${called} Column ${letterOf(grid, used)} is used.`];
+  });
+}
+
 /** The names that columns hold, in column order. */
 export function categoryNames(grid: Grid): string[] {
   return (grid.names ?? []).flatMap((n) => (n?.held ? [n.name] : []));

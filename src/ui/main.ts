@@ -23,6 +23,7 @@ import {
   claimColumn,
   claimNames,
   namesTaken,
+  describeRepeatedHeadings,
   dataRowIndices,
   emptyGrid,
   gridFromDeaData,
@@ -760,6 +761,7 @@ async function loadParameters(files: File[]): Promise<void> {
   columnsChanged();
   renderWeights();
   if (missing) {
+    unused.push(...describeRepeatedHeadings(state.grid, [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]));
     const bad = badChosenCells(state.grid, state.roles);
     if (bad) unused.push(bad);
     if (unused.length) showMessage('warning', el('div', {}, ...unused.map((line) => el('div', {}, line))));

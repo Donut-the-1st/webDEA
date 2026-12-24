@@ -23,6 +23,7 @@ import {
   markedProblem,
   nameProblems,
   addColumns,
+  describeRepeatedHeadings,
   letterOf,
   removeColumns,
   setCell,
@@ -625,6 +626,23 @@ describe('chosen columns', () => {
     expect(marks(g, roles)).toEqual(['heading', null, null, null, null]);
     expect(chosenColumnProblem(g, roles)).toBe("Column B is chosen, but its heading <O1> can't be used.");
     expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'X; O1', OUTPUT_CATEGORIES: 'I1' });
+  });
+
+  test.each([
+    ['DMU,I1,O1,I1\nA,1,2,3\n', ['I1', 'O1'], ['Columns B and D are both called I1. Column B is used.']],
+    ['DMU,I1,O1,I1,I1\nA,1,2,3,4\n', ['I1', 'O1'], ['Columns B, D and E are all called I1. Column B is used.']],
+    // the first that can be used, in the letters of the file
+    [',DMU,I1,O1, I1\n,A,x,2,3\n', ['I1', 'O1', 'I1'], ['Columns C and E are both called I1. Column E is used.']],
+    // none can be used
+    ['DMU,I1,O1,I1\nA,x,2,-3\n', ['I1', 'O1'], ['Columns B and D are both called I1.']],
+    ['DMU,I1,O1,I1,O1\nA,1,2,3,4\n', ['I1', 'O1'], ['Columns B and D are both called I1. Column B is used.', 'Columns C and E are both called O1. Column C is used.']],
+    // a repeated heading that the parameters do not name
+    ['DMU,I1,O1,X,X\nA,1,2,3,4\n', ['I1', 'O1', 'Z', ''], []],
+    ['DMU,7,O1,7\nA,1,2,3\n', ['7', 'O1'], ['Columns B and D are both called 7. Column B is used.']],
+  ])('which column a parameters file means by a repeated heading: %j', (csv, given, expected) => {
+    const g = load(csv);
+    for (const name of given) if (name) claimColumn(g, name);
+    expect(describeRepeatedHeadings(g, given)).toEqual(expected);
   });
 
   test('a number typed in a circle is no name, so its columns wait', () => {

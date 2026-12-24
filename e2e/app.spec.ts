@@ -584,6 +584,15 @@ async function saveParameters(page: Page): Promise<string> {
 
 const NUMBERED = 'DMU,I1,7,O\nA,5,10,1\nB,8,5,1\n';
 
+test('a parameters file that names a repeated heading says which column is used', async ({ page }) => {
+  await loadBoth(page, '<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O1}\n', 'DMU,I1,O1,I1\nA,2,1,4\nB,4,3,2\n');
+  const messages = page.locator('#messages');
+  await expect(messages.locator('.message')).toHaveCount(1);
+  await expect(messages).toContainText('Columns B and D are both called I1. Column B is used.');
+  await expect(page.getByRole('combobox', { name: 'Use I1 as' }).nth(0)).toHaveValue('input');
+  await expect(page.getByRole('combobox', { name: 'Use I1 as' }).nth(1)).toHaveValue('');
+});
+
 test('a heading that is a number, named by a parameters file, is used as in pyDEA', async ({ page }) => {
   await loadBoth(page, '<INPUT_CATEGORIES> {I1;7}\n<OUTPUT_CATEGORIES> {O}\n', NUMBERED);
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', '7']);

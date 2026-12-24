@@ -3,11 +3,11 @@
  * (pyDEA/core/data_processing/read_data.py), and turning it into the data a
  * run uses, as its convert_to_dictionary does.
  *
- * The first non-empty row holds the categories, and its non-empty cells
- * decide which columns are read. In each later non-empty row the first
- * non-empty cell is the DMU name. If the header cell above the first data
- * row's DMU name is not empty, it names the DMU column and the first
- * category is dropped.
+ * A cell with only spaces, or with an xlsx error, is empty. The first
+ * non-empty row holds the categories, and its non-empty cells decide which
+ * columns are read. The DMU names are in the column dmuColumnOf finds; its
+ * heading, if any, names that column and is not a category. A later row is a
+ * DMU if it has a name or a value for some category.
  */
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
@@ -50,36 +50,24 @@ export interface DataTable {
   delimiter?: ',' | ';';
 }
 
-/** What pyDEA's readers report about a cell (XLSXReader and CSVReader). */
-interface CellReader {
-  /** cell_is_not_empty and cell_is_not_blank */
-  isPresent(cell: Cell): boolean;
-  isValidText(cell: Cell): boolean;
-  isText(cell: Cell): boolean;
-  /** Converts stripped text to a number if it is one (Python float()), else returns it. */
-  toValue(text: string): number | string;
+/** Converts stripped text to a number if it is one (Python float()), else returns it. */
+type ToValue = (text: string) => number | string;
+
+/**
+ * Whether a cell has something in it (pyDEA's is_filled). read-excel-file
+ * returns error cells (#DIV/0! and so on) as null, which pyDEA treats as
+ * empty too.
+ */
+function isFilled(cell: Cell | undefined): cell is string | number | boolean | Date {
+  return cell !== null && cell !== undefined && (typeof cell !== 'string' || pyStrip(cell) !== '');
 }
 
-const xlsxReader: CellReader = {
-  // read-excel-file returns error cells (#DIV/0! and so on) as null; openpyxl's
-  // cell_is_not_blank makes pyDEA treat them as empty too
-  isPresent: (cell) => cell !== null && cell !== '',
-  isValidText: (cell) => typeof cell === 'string' && pyStrip(cell) !== '',
-  isText: (cell) => typeof cell === 'string',
-  toValue: (text) => pyFloatOrText(text),
-};
-
-function csvReader(delimiter: ',' | ';'): CellReader {
-  return {
-    isPresent: (cell) => cell !== '',
-    isValidText: (cell) => cell !== '',
-    isText: () => true,
-    toValue: (text) => {
-      const value = pyFloatOrText(text);
-      // a semicolon file may use decimal commas (docs/differences.md)
-      if (typeof value === 'string' && delimiter === ';' && DECIMAL_COMMA.test(text)) return pyFloat(text.replace(',', '.'));
-      return value;
-    },
+function csvValue(delimiter: ',' | ';'): ToValue {
+  return (text) => {
+    const value = pyFloatOrText(text);
+    // a semicolon file may use decimal commas (docs/differences.md)
+    if (typeof value === 'string' && delimiter === ';' && DECIMAL_COMMA.test(text)) return pyFloat(text.replace(',', '.'));
+    return value;
   };
 }
 
@@ -94,83 +82,75 @@ function pyFloatOrText(text: string): number | string {
   }
 }
 
-/** Python's truth value of a cell (pyDEA tests `if dmu_name:`). */
-function truthy(cell: Cell | undefined): boolean {
-  return cell !== null && cell !== undefined && cell !== '' && cell !== 0 && cell !== false;
+/** The index of the first filled cell of a row, -1 if it has none. */
+function firstFilled(row: Cell[]): number {
+  return row.findIndex((cell) => isFilled(cell));
 }
 
 /**
- * pyDEA's read_data on rows of cells. `headerCell` is pyDEA's get_cell_value
- * for the header row and a column index, which differs between its readers.
+ * The column of the DMU names (pyDEA's find_dmu_col): the leftmost column
+ * with anything in it, not counting a cell that is alone in its row, such as
+ * a note beside the table. If no row has two filled cells, every cell counts.
+ * -1 if every cell is empty.
  */
-function readRows(grid: Cell[][], reader: CellReader, headerCell: (row: Cell[], column: number) => Cell | undefined): Omit<DataTable, 'sheet'> {
-  let categories: Name[] = [];
-  let columns: number[] = [];
-  let header: Cell[] | null = null;
-  let dmuColumn = -1;
+function dmuColumnOf(grid: Cell[][]): number {
+  let ofAll = Infinity;
+  let ofTables = Infinity;
+  for (const row of grid) {
+    const first = firstFilled(row);
+    if (first < 0) continue;
+    ofAll = Math.min(ofAll, first);
+    if (row.some((cell, column) => column > first && isFilled(cell))) ofTables = Math.min(ofTables, first);
+  }
+  const column = ofTables < Infinity ? ofTables : ofAll;
+  return column < Infinity ? column : -1;
+}
+
+/** A heading or DMU name cell that is filled: stripped text, a number, or other cells as text. */
+function cellName(cell: string | number | boolean | Date): Name {
+  if (typeof cell === 'string') return pyStrip(cell);
+  return typeof cell === 'number' ? cell : nameText(cell);
+}
+
+/** pyDEA's read_data_table on rows of cells. */
+function readRows(grid: Cell[][], toValue: ToValue): Omit<DataTable, 'sheet'> {
+  const categories: Name[] = [];
+  const columns: number[] = [];
+  let headerFound = false;
+  let dmuColumnName: Name | null = null;
+  const dmuColumn = dmuColumnOf(grid);
   const rows: DataRow[] = [];
-  const firsts: number[] = [];
   grid.forEach((row, index) => {
-    if (!row.some((cell) => reader.isPresent(cell) || reader.isValidText(cell))) return;
-    if (!header) {
-      header = row;
-      // extract_categories
+    const first = firstFilled(row);
+    if (first < 0) return;
+    if (!headerFound) {
+      headerFound = true;
       row.forEach((cell, column) => {
-        if (!reader.isPresent(cell)) return;
-        columns.push(column);
-        categories.push(reader.isValidText(cell) ? pyStrip(cell as string) : typeof cell === 'number' || typeof cell === 'string' ? cell : nameText(cell as boolean | Date));
+        if (!isFilled(cell)) return;
+        if (column === dmuColumn) dmuColumnName = cellName(cell);
+        else {
+          columns.push(column);
+          categories.push(cellName(cell));
+        }
       });
       return;
     }
-    // extract_coefficients
-    const first = row.findIndex((cell) => reader.isPresent(cell));
-    let dmu: Name = '';
-    let key = 'string:';
-    let column = -1;
-    const values: RawValue[] = [];
-    row.forEach((cell, c) => {
-      if (c === first) {
-        if (!reader.isText(cell)) {
-          dmu = typeof cell === 'number' ? cell : nameText(cell as boolean | Date);
-          key = cellKey(cell);
-          column = c;
-        } else if (reader.isValidText(cell)) {
-          dmu = pyStrip(cell as string);
-          key = `string:${dmu}`;
-          column = c;
-        }
-      } else if (first >= 0 && c > first && columns.includes(c)) {
-        if (reader.isPresent(cell)) {
-          if (!reader.isText(cell)) values.push(cell as RawValue);
-          else if (reader.isValidText(cell)) values.push(reader.toValue(pyStrip(cell as string)));
-          // a cell with only spaces is empty. pyDEA drops it, which moves the
-          // row's later values one column left (fork issue 15, docs/differences.md)
-          else values.push('');
-        } else values.push('');
-      }
-    });
-    if (dmuColumn === -1) dmuColumn = column;
+    // left of the DMU column there can only be a cell that is alone in its
+    // row (see dmuColumnOf): it is taken as the name
+    const nameColumn = Math.min(dmuColumn, first);
+    const nameCell = row[nameColumn];
+    const dmu = isFilled(nameCell) ? cellName(nameCell) : '';
+    const key = isFilled(nameCell) && typeof nameCell !== 'string' ? cellKey(nameCell) : `string:${dmu}`;
+    const values: RawValue[] = columns
+      .filter((column) => column > nameColumn && column < row.length)
+      .map((column) => {
+        const cell = row[column];
+        if (!isFilled(cell)) return '';
+        return typeof cell === 'string' ? toValue(pyStrip(cell)) : cell;
+      });
+    if (dmu === '' && values.every((value) => value === '')) return;
     rows.push({ dmu, values, line: index + 1, key });
-    firsts.push(first);
   });
-  let dmuColumnName: Name | null = null;
-  if (header) {
-    const cell = headerCell(header, dmuColumn);
-    if (truthy(cell)) {
-      dmuColumnName = typeof cell === 'string' || typeof cell === 'number' ? cell : nameText(cell as boolean | Date);
-      categories.shift();
-    }
-  }
-  if (!header) categories = [];
-  // A row's first value is its DMU name. If the name cell is empty, a data
-  // value is taken for the name and the others end up one category to the
-  // left, which now looks like a missing value at the end. pyDEA solves with
-  // the shifted row (docs/differences.md)
-  if (rows.some((_, r) => columns.filter((c) => c > firsts[r]!).length !== categories.length)) {
-    const nameColumn = Math.min(...firsts);
-    const blank = Math.max(firsts.findIndex((first) => first > nameColumn), 0);
-    throw new DeaError(`Row ${rows[blank]!.line} has no DMU name, so its values can't be matched to the categories`);
-  }
   return { categories, dmuColumnName, rows };
 }
 
@@ -187,8 +167,7 @@ export function readCsvData(text: string): DataTable {
     delimiter = ';';
     grid = readPythonCsv(text, ';');
   }
-  // CSVReader.get_cell_value: the header row's cell, the last one for column -1
-  const table = readRows(grid, csvReader(delimiter), (row, column) => (column < row.length ? row.at(column) : undefined));
+  const table = readRows(grid, csvValue(delimiter));
   return { ...table, sheet: '', delimiter };
 }
 
@@ -258,10 +237,7 @@ export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''):
       return value;
     }),
   );
-  // XLSXReader.get_cell_value: the cell in the header row (openpyxl fails for
-  // column -1, which happens only with no DMU name in the first data row; the
-  // header then counts as having no DMU column name)
-  const table = readRows(grid, xlsxReader, (row, column) => (column >= 0 ? (row[column] ?? null) : null));
+  const table = readRows(grid, pyFloatOrText);
   if (largeIntegers.size) checkNameIntegers(grid, table, name, largeIntegers);
   return { ...table, sheet: name };
 }
@@ -274,7 +250,6 @@ export async function readXlsxData(bytes: Uint8Array | ArrayBuffer, sheet = ''):
  * (docs/differences.md).
  */
 function checkNameIntegers(grid: Cell[][], table: Omit<DataTable, 'sheet'>, sheet: string, largeIntegers: Map<string, string>): void {
-  const present = (cell: Cell) => xlsxReader.isPresent(cell) || xlsxReader.isValidText(cell);
   const refuse = (what: string, r: number, c: number) => {
     const text = largeIntegers.get(`${r},${c}`);
     if (text === undefined) return;
@@ -282,11 +257,12 @@ function checkNameIntegers(grid: Cell[][], table: Omit<DataTable, 'sheet'>, shee
       `The ${what} in row ${r + 1} of sheet <${sheet}> is the whole number ${text}, which is too large to keep exactly. Store it as text`,
     );
   };
-  const header = grid.findIndex((row) => row.some(present));
+  const header = grid.findIndex((row) => firstFilled(row) >= 0);
   if (header >= 0) grid[header]!.forEach((cell, c) => refuse('header', header, c));
   for (const row of table.rows) {
+    // a row's name is in its first filled cell, if it has a name
     const r = row.line - 1;
-    refuse('DMU name', r, grid[r]!.findIndex((cell) => xlsxReader.isPresent(cell)));
+    if (row.dmu !== '') refuse('DMU name', r, firstFilled(grid[r]!));
   }
 }
 

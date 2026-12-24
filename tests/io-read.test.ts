@@ -71,16 +71,6 @@ describe('reading errors', () => {
     expect(tableToData(readCsvData(',a,b\nA,,2\nB," ",3\nC,nan,4\n')).data.values).toEqual([[null, 2], [null, 3], [Number.NaN, 4]]);
   });
 
-  test.each([
-    ['a named DMU column', 'DMU,I1,I2,O1,X\nA,2,5,3,1\n,4,2,4,2\nC,3,2,5,3\n', 3],
-    ['an unnamed DMU column', ',I1,I2,O1,X\nA,2,5,3,1\n,4,2,4,2\nC,3,2,5,3\n', 3],
-    ['the first row', ',I1,I2,O1,X\n,2,5,3,1\nB,4,2,4,2\n', 2],
-    ['every row', 'DMU,I1,I2,O1\n,2,5,3\n,4,2,4\n', 2],
-  ])('a row without a DMU name is refused, not read one column to the left: %s', (_, text, line) => {
-    // pyDEA b3d7870 reads the row as a DMU named 4 with I1 = 2, I2 = 4, O1 = 2
-    expect(() => readCsvData(text)).toThrow(`Row ${line} has no DMU name, so its values can't be matched to the categories`);
-  });
-
   test('an xlsx cell with only spaces is empty and does not move the later values', async () => {
     // pyDEA b3d7870 drops the cell and reads B as I1 = 7, I2 = 4, O1 = 9 (fork issue 15)
     const bytes = await writeXlsxFile([
@@ -233,7 +223,7 @@ describe('csv as Python reads it', () => {
   test('header and names are stripped, values read with Python\'s float()', () => {
     const table = readCsvData(' DMU , in ,out\n A ,1_000, 2e3 \nB,inf,.5\n');
     expect(table.categories).toEqual(['in', 'out']);
-    expect(table.dmuColumnName).toBe(' DMU ');
+    expect(table.dmuColumnName).toBe('DMU');
     expect(table.rows.map((r) => [r.dmu, ...r.values])).toEqual([
       ['A', 1000, 2000],
       ['B', Infinity, 0.5],
@@ -285,6 +275,69 @@ describe('csv as Python reads it', () => {
   });
 });
 
+/** Writes rows of text and numbers, '' for an empty cell, as csv or xlsx and reads them. */
+async function readRowsAs(kind: 'csv' | 'xlsx', rows: (string | number)[][]) {
+  if (kind === 'csv') return readCsvData(rows.map((row) => `${row.join(',')}\n`).join(''));
+  const bytes = await writeXlsxFile(rows.map((row) => row.map((value) => (value === '' ? null : value)))).toArrayBuffer();
+  return readXlsxData(bytes);
+}
+
+const named = (table: { rows: { dmu: unknown; values: unknown[] }[] }) => table.rows.map((row) => [row.dmu, ...row.values]);
+
+describe('rows, spaces and names, as pyDEA reads them', () => {
+  test('values stay in their columns without a name', () => {
+    const table = readCsvData('DMU,I,O\nA,2,1\n,4,3\nC,5,5\n');
+    expect(named(table)).toEqual([['A', 2, 1], ['', 4, 3], ['C', 5, 5]]);
+    expect(table.rows.map((r) => r.line)).toEqual([2, 3, 4]);
+  });
+
+  test('the first row can be without a name', () => {
+    const table = readCsvData('DMU,I,O\n,4,3\nC,5,5\n');
+    expect(table.dmuColumnName).toBe('DMU');
+    expect(table.categories).toEqual(['I', 'O']);
+    expect(named(table)).toEqual([['', 4, 3], ['C', 5, 5]]);
+  });
+
+  test.each(['csv', 'xlsx'] as const)('a cell of only spaces is empty and keeps its place: %s', async (kind) => {
+    const table = await readRowsAs(kind, [['DMU', 'I', 'O'], ['A', '  ', 1], ['  ', 4, 3]]);
+    expect(named(table)).toEqual([['A', '', 1], ['', 4, 3]]);
+  });
+
+  test('a row without a name and without values is ignored', () => {
+    // the last has something only outside the table's columns
+    const table = readCsvData('\nDMU,I,O\nA,2,1\n,,\n , ,\n,,,note\nC,5,5\n');
+    expect(named(table)).toEqual([['A', 2, 1], ['C', 5, 5]]);
+    // numbered as a spreadsheet shows them, blank lines included
+    expect(table.rows.map((r) => r.line)).toEqual([3, 7]);
+  });
+
+  test.each(['csv', 'xlsx'] as const)('a note left of the table is not in the names column: %s', async (kind) => {
+    const table = await readRowsAs(kind, [['', 'DMU', 'I', 'O'], ['', 'A', 2, 1], ['', 'B', 4, 3], [], ['Source: Stats NZ', '  ', '  ']]);
+    expect(table.dmuColumnName).toBe('DMU');
+    expect(table.categories).toEqual(['I', 'O']);
+    expect(named(table).slice(0, 2)).toEqual([['A', 2, 1], ['B', 4, 3]]);
+    // the note is kept, as a DMU with no values
+    const note = table.rows[2]!;
+    expect(note.dmu).toBe('Source: Stats NZ');
+    expect(note.values.every((v) => v === '')).toBe(true);
+    expect(table.rows.map((r) => r.line)).toEqual([2, 3, 5]);
+  });
+
+  test.each(['csv', 'xlsx'] as const)('a value without a name beside a note is kept: %s', async (kind) => {
+    const table = await readRowsAs(kind, [['', 'DMU', 'I', 'O'], ['', 'A', 2, 1], ['', '', 4, ''], ['Source: Stats NZ']]);
+    expect(table.rows[1]!.dmu).toBe('');
+    expect(table.rows[1]!.values[0]).toBe(4);
+    expect(table.rows.map((r) => r.line)).toEqual([2, 3, 4]);
+  });
+
+  test.each(['csv', 'xlsx'] as const)('the names column without a heading, or with one filled cell in every row: %s', async (kind) => {
+    expect(named(await readRowsAs(kind, [['', 'I', 'O'], ['A', 2, 1]]))).toEqual([['A', 2, 1]]);
+    const single = await readRowsAs(kind, [['', 'DMU'], ['A'], ['B']]);
+    expect(single.categories).toEqual(['DMU']);
+    expect(single.rows.map((r) => r.dmu)).toEqual(['A', 'B']);
+  });
+});
+
 describe('xlsx', () => {
   test('the first sheet, or the named one', async () => {
     const file = caseDataPath('env_abs_harish');
@@ -303,8 +356,8 @@ describe('xlsx', () => {
       ['A', 1, 2],
     ]).toArrayBuffer();
     const table = await readXlsxData(bytes);
-    // a whitespace cell counts as present but is not valid text, so it is not stripped
-    expect(table.dmuColumnName).toBe(' ');
+    // a whitespace cell is empty
+    expect(table.dmuColumnName).toBeNull();
     expect(table.categories).toEqual(['a', 'b']);
   });
 

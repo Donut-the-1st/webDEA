@@ -7,7 +7,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 import { DeaError, makeParameters } from '../src/core/index.ts';
 import { formatFixed, roundSignificant } from '../src/core/pyformat.ts';
-import { formatCalculationTime, formatCsvValue, formatData, pyDeaCsvField, formatRunDate, outputFileName, safeCsvText, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
+import { formatCalculationTime, formatCell, formatCsvValue, pyDeaCsvField, formatRunDate, outputFileName, safeCsvText, sheetsToCsvZip, sheetsToXlsx, sheetToCsv } from '../src/io/index.ts';
+import type { OutputSheet } from '../src/io/index.ts';
 
 describe('Python number formatting', () => {
   test.each([
@@ -42,17 +43,27 @@ describe('Python number formatting', () => {
     expect(roundSignificant(x)).toBe(value);
   });
 
-  test('pyDEA format_data: every number Python\'s float() reads gets 6 decimals', () => {
-    expect(formatData(3)).toBe('3.000000');
-    expect(formatData('1')).toBe('1.000000');
-    expect(formatData('0.05')).toBe('0.050000');
-    expect(formatData(' 1_0 ')).toBe('10.000000');
-    expect(formatData('NaN')).toBe('nan');
-    expect(formatData('Infinity')).toBe('inf');
-    expect(formatData('input orientation, CRS')).toBe('input orientation, CRS');
-    expect(formatData('')).toBe('');
-    // Python: '%.6f' % float('１２') is '12.000000'
-    expect(formatData('１２')).toBe('12.000000');
+  test('pyDEA format_data: numbers get 6 decimals, text is kept', () => {
+    expect(formatCell(3)).toBe('3.000000');
+    for (const text of ['1', '0.05', ' 1_0 ', 'NaN', 'Infinity', 'input orientation, CRS', '', '１２']) {
+      expect(formatCell(text)).toBe(text);
+    }
+  });
+
+  test('text is written as typed, also when it reads as a number', () => {
+    for (const name of ['001', '1', '1e3', 'nan']) expect(formatCell(name)).toBe(name);
+    expect(formatCell(2019, 'name')).toBe('2019');
+    expect(formatCell(2.5, 'name')).toBe('2.5');
+    expect(formatCell(2019)).toBe('2019.000000');
+  });
+
+  test('a number name has no decimals in either csv style, and is not a formula', () => {
+    const sheet: OutputSheet = { name: 'S', writes: [[0, 0, -2019, 'name'], [0, 1, 0.5], [1, 0, '001', 'name']] };
+    for (const style of ['pydea', 'safe'] as const) expect(sheetToCsv(sheet, style)).toBe('\n-2019,0.500000\n001');
+  });
+
+  test('text that reads as a number stays in one cell when it holds a line break', () => {
+    for (const safe of [false, true]) expect(formatCsvValue('1\n', safe)).toBe('"1\n"');
   });
 
   test('run date and calculation time', () => {
@@ -129,8 +140,8 @@ describe('safe csv', () => {
     ['say "hi"', '"say ""hi"""'],
     ['a\nb', '"a\nb"'],
     ['Hospital A', 'Hospital A'],
-    ['-1', '-1.000000'],
-    [' -1e3 ', '-1000.000000'],
+    ['-1', '-1'],
+    [' -1e3 ', ' -1e3 '],
     ['', ''],
   ])('pyDEA writes text %j as %j', (text, field) => {
     expect(pyDeaCsvField(text)).toBe(field);
@@ -148,8 +159,8 @@ describe('safe csv', () => {
       name: 'S',
       writes: [[0, 0, 'input orientation, CRS'], [1, 0, '=cmd'], [1, 1, -0.25], [2, 0, 'DMU 1'], [2, 1, '1']] as const,
     };
-    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] })).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1.000000');
-    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe')).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1.000000');
+    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] })).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1');
+    expect(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe')).toBe('\n"input orientation, CRS"\n\'=cmd,-0.250000\nDMU 1,1');
     const zip = unzipSync(sheetsToCsvZip([{ name: 'S', writes: [...sheet.writes] }], 'r', 'safe'));
     expect(strFromU8(zip['r/S.csv']!)).toBe(sheetToCsv({ name: 'S', writes: [...sheet.writes] }, 'safe'));
   });

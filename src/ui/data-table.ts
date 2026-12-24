@@ -110,7 +110,11 @@ export class DataTable {
   }
 
   private headerInput(c: number): HTMLInputElement {
-    const input = this.textInput(undefined, this.grid.categories[c] ?? '', `Name of category in column ${c + 1}`, { 'data-kind': 'header', 'data-column': c });
+    // a column loaded without a header is told apart by the letter the warning gives it
+    const letter = this.grid.fileLetters?.[c];
+    const label = `Name of category in column ${c + 1}${letter ? ` (column ${letter} of the file)` : ''}`;
+    const input = this.textInput(undefined, this.grid.categories[c] ?? '', label, { 'data-kind': 'header', 'data-column': c });
+    if (letter) input.placeholder = `Column ${letter}`;
     this.markHeader(input, c);
     return input;
   }
@@ -200,7 +204,7 @@ export class DataTable {
 
   /** Marks an empty DMU name in a row with values, in words too: an empty cell has no text to show red. */
   private markName(th: HTMLElement, input: HTMLInputElement, r: number): void {
-    const unnamed = isUnnamed(this.grid.rows[r]!);
+    const unnamed = isUnnamed(this.grid, r);
     th.className = unnamed ? 'invalid' : '';
     input.setAttribute('aria-invalid', String(unnamed));
     input.title = unnamed ? 'This row has values but no DMU name' : '';
@@ -218,6 +222,10 @@ export class DataTable {
       const header = this.wrap.querySelector<HTMLInputElement>(`input[data-kind="header"][data-column="${c}"]`);
       if (header) this.markHeader(header, c);
     }
+    // a cell, a name or a header can change whether a name is marked
+    for (const name of this.wrap.querySelectorAll<HTMLInputElement>('input[data-kind="name"]')) {
+      this.markName(name.parentElement!, name, Number(name.dataset.row));
+    }
   }
 
   private onInput(event: Event): void {
@@ -231,11 +239,6 @@ export class DataTable {
     } else if (kind === 'name') this.events.name(row, input.value);
     else if (kind === 'header') this.events.header(column, input.value);
     else if (kind === 'dmu-header') this.events.dmuHeader(input.value);
-    if (kind === 'cell' || kind === 'name') {
-      // any cell of a row can change whether its name is marked; the table may have been redrawn
-      const name = this.wrap.querySelector<HTMLInputElement>(`input[data-kind="name"][data-row="${row}"]`);
-      if (name) this.markName(name.parentElement!, name, row);
-    }
   }
 
   private onChange(event: Event): void {

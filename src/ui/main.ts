@@ -7,7 +7,7 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
+import { describeBlankHeadings, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, OutputSheet } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
@@ -18,6 +18,7 @@ import {
   addColumns,
   addRows,
   columnProblem,
+  dataRowIndices,
   emptyGrid,
   gridFromDeaData,
   gridFromTable,
@@ -361,7 +362,8 @@ async function loadData(file: File): Promise<boolean> {
       return false;
     }
     setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
-    status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${read.table.rows.length} DMUs.`;
+    status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${dataRowIndices(state.grid).length} DMUs.`;
+    for (const warning of describeBlankHeadings(read.table)) showMessage('warning', warning);
     return true;
   } catch (error) {
     status.textContent = 'Ready.';

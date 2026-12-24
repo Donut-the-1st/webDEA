@@ -579,3 +579,42 @@ test('a large run shows progress and can be cancelled, and the next run works', 
   await runAndWait(page);
   await expect(page.getByRole('tab', { name: 'Peers' })).toBeVisible();
 });
+
+test('a column with values but no heading is named, and can be used once a heading is typed', async ({ page }) => {
+  await open(page);
+  // a table starting in column B, with a note of two cells beside it below the data
+  await page.locator('#data-file').setInputFiles(csvFile(',DMU,I,,O\n,A,2,5,1\n,B,4,1,3\n,,,,,,Source:,Stats NZ\n'));
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  for (const letter of ['D', 'G', 'H']) {
+    await expect(page.getByRole('alert').filter({ hasText: `Column ${letter} has values but no heading. Type a heading to use it.` })).toBeVisible();
+  }
+  await expect(page.locator('#messages').getByRole('alert')).toHaveCount(3);
+
+  const header = page.getByRole('textbox', { name: 'Name of category in column 2 (column D of the file)' });
+  await expect(header).toHaveValue('');
+  await expect(header).toHaveAttribute('placeholder', 'Column D');
+  const useAs = page.locator('select[data-kind="role"][data-column="1"]');
+  await expect(useAs).toBeDisabled();
+  // the note's row has no name, and is not marked
+  const name = page.locator('input[data-kind="name"][data-row="2"]');
+  await expect(name).toHaveAttribute('aria-invalid', 'false');
+
+  // a heading over the note's column makes its row one that needs a name
+  const noteHeader = page.locator('input[data-kind="header"][data-column="4"]');
+  await noteHeader.fill('N');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await noteHeader.fill('');
+  await expect(name).toHaveAttribute('aria-invalid', 'false');
+
+  await header.pressSequentially('New');
+  await expect(useAs).toBeEnabled();
+  await useAs.selectOption('Input');
+  await page.getByRole('combobox', { name: 'Use O as' }).selectOption('Output');
+  await runAndWait(page);
+  await expect(page.locator('#messages').getByRole('alert')).toHaveCount(0);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save solution' }).click();
+  const sheets = await readXlsxFile(await bytesOf(await downloading));
+  // the run used the column that now has a heading
+  expect(sheets.find((s) => s.sheet === 'Targets')!.data.flat()).toContain('New');
+});

@@ -2,7 +2,8 @@
  * Saving the data table the user edited, as pyDEA's
  * save_data_to_file.save_data_to_xlsx does: a header row (the DMU column's
  * header, then the categories, each stripped), then one row per DMU. Values
- * Python's float() reads are written as numbers, anything else as text. DMU
+ * Python's float() reads are written as numbers, anything else as text; an
+ * unedited date or TRUE/FALSE cell keeps its type in xlsx. DMU
  * names stay as they are: pyDEA's xlsx turns a name such as 001 into 1
  * (docs/differences.md).
  *
@@ -18,12 +19,12 @@ import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import type { Row } from 'write-excel-file/universal-single-thread';
 import { DeaError, pyFloat, pyStrip } from '../core/params.ts';
 import { roundSignificant } from '../core/pyformat.ts';
-import { detectFileFormat, fileExtension } from './read-data.ts';
+import { detectFileFormat, fileExtension, nameText } from './read-data.ts';
 import type { FileFormat } from './read-data.ts';
 import { csvBytes } from './text.ts';
 
-/** A cell of the edited table: its text, or a number. */
-export type TableValue = string | number;
+/** A cell of the edited table: its text, a number, or the date or TRUE/FALSE it was loaded as. */
+export type TableValue = string | number | boolean | Date;
 
 export interface DataTableToSave {
   /** The header row: the DMU column's header, then the categories. */
@@ -34,7 +35,7 @@ export interface DataTableToSave {
 
 /** Python's float(value) if it reads as a number, else the value (pyDEA's try float(coeff)). */
 function asNumberIfPossible(value: TableValue): TableValue {
-  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return value;
   try {
     return pyFloat(value);
   } catch (error) {
@@ -56,6 +57,9 @@ const cellsToWrite = (row: readonly TableValue[]): TableValue[] => row.map((v, c
 /** One csv field, quoted as Python's csv module does when it must be (a comma, quote or line break). */
 function csvField(v: TableValue): string {
   if (typeof v === 'number') return numberText(v);
+  // csv has no cell types: the text the table shows
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  if (v instanceof Date) return nameText(v);
   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 

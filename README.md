@@ -32,7 +32,7 @@ If you do not have any data handy, there are some examples built in.
    | Hospital B | 19 | 131 | 150 |
    | Hospital C | 25 | 160 | 160 |
 
-   The category names go in the first row and the DMU names go in the first column. A note to the right of the table, in a column without a heading, is ignored. A note below the table or to the left of it must be the only thing in its row, and is then reported as a DMU left out of the run. Every DMU needs a name of its own, and the same goes for categories. A category name also can't be a number or contain a semicolon.
+   The category names go in the first row and the DMU names go in the first column. A column right of the DMU names that has values but no heading is loaded, and webDEA names it ("Column C has values but no heading"): type a heading above it to use it. A row whose only values are in such columns, such as a note of two cells beside the table, is left out of a run. A single note to the right of the table, alone in its row and in a column with nothing else, is ignored. A note below the table or to the left of it must be the only thing in its row, and is then reported as a DMU left out of the run. Every DMU needs a name of its own, and the same goes for categories. A category name also can't be a number or contain a semicolon.
 
 2. **Load the file** using **Load data...**, or type the data straight into the table. If the workbook has more than one sheet, webDEA will ask which one to use.
 3. **Choose the inputs and outputs** using the **Use column as** list above each column.

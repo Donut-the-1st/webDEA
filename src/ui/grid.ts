@@ -9,13 +9,14 @@
  * output only if its header is a valid category name, it has at least one
  * valid value and no invalid one. Empty cells are missing values, which the
  * run handles as MISSING_VALUES says. Columns that can't are left out of the
- * run.
+ * run. A row is a DMU only if it has a name or a value in a column with a
+ * header, so a note beside the table is kept but never reaches a run.
  */
 import { categoryNameProblem, pyFloat, pyStrip } from '../core/params.ts';
 import { DeaError } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
-import { describeNameProblems, describeSameKeys, nameText } from '../io/read-data.ts';
-import type { DataTable, InputData, Name } from '../io/read-data.ts';
+import { columnLetter, describeNameProblems, describeSameKeys, nameText } from '../io/read-data.ts';
+import type { DataTable, InputData, Name, RawValue } from '../io/read-data.ts';
 import type { DataTableToSave } from '../io/data-file.ts';
 
 export interface GridRow {
@@ -27,12 +28,16 @@ export interface GridRow {
   key?: string;
   /** Cell texts by column; missing cells are empty. */
   values: string[];
+  /** The date and TRUE/FALSE cells of the file by column, saved with their type until typed over. */
+  originals?: (Date | boolean | undefined)[];
 }
 
 export interface Grid {
   dmuHeader: string;
   categories: string[];
   rows: GridRow[];
+  /** By column: the file's letter of a column loaded with values but no header, to find it by. */
+  fileLetters?: (string | undefined)[];
 }
 
 /** pyDEA's is_valid_coeff, plus an empty cell. */
@@ -72,13 +77,14 @@ export function cell(grid: Grid, row: number, column: number): string {
   return grid.rows[row]?.values[column] ?? '';
 }
 
-/** Rows that hold anything: a name or a value. Empty rows are not DMUs. */
-export function isDataRow(row: GridRow): boolean {
-  return row.name.trim() !== '' || row.values.some((v) => v.trim() !== '');
+/** Whether a row is a DMU: it has a name, or a value in a column with a header. */
+function isDataRow(grid: Grid, row: GridRow): boolean {
+  return row.name.trim() !== '' || row.values.some((v, c) => v.trim() !== '' && pyStrip(grid.categories[c] ?? '') !== '');
 }
 
+/** The rows that are DMUs. */
 export function dataRowIndices(grid: Grid): number[] {
-  return grid.rows.flatMap((row, i) => (isDataRow(row) ? [i] : []));
+  return grid.rows.flatMap((row, i) => (isDataRow(grid, row) ? [i] : []));
 }
 
 /** The number of a row as messages and labels give it: the headings are row 1, as in pyDEA's window. */
@@ -87,8 +93,9 @@ export function tableRow(index: number): number {
 }
 
 /** A DMU that has values but no name: its name cell is marked, and a run stops. */
-export function isUnnamed(row: GridRow): boolean {
-  return row.name.trim() === '' && isDataRow(row);
+export function isUnnamed(grid: Grid, index: number): boolean {
+  const row = grid.rows[index]!;
+  return row.name.trim() === '' && isDataRow(grid, row);
 }
 
 /** The category names as pyDEA's GUI checks them (stripped). */
@@ -129,15 +136,19 @@ export function usableCategories(grid: Grid): string[] {
 }
 
 export function gridFromTable(table: DataTable): Grid {
-  const text = (v: unknown) =>
-    typeof v === 'number' ? numberText(v) : typeof v === 'boolean' ? (v ? '1' : '0') : v instanceof Date ? v.toISOString() : String(v);
+  const text = (v: RawValue) => (typeof v === 'number' ? numberText(v) : typeof v === 'boolean' ? (v ? '1' : '0') : nameText(v));
+  const categories = table.categories.map((c) => nameText(c));
   return {
     dmuHeader: table.dmuColumnName === null ? '' : nameText(table.dmuColumnName),
-    categories: table.categories.map((c) => nameText(c)),
+    categories,
+    fileLetters: categories.map((c, i) => (c === '' ? columnLetter(table.columns[i]!) : undefined)),
     rows: table.rows.map((row) => {
       const r: GridRow = { name: nameText(row.dmu), values: row.values.map(text) };
       if (typeof row.dmu === 'number') r.original = row.dmu;
       if (row.key !== `string:${r.name}`) r.key = row.key;
+      if (row.values.some((v) => typeof v === 'boolean' || v instanceof Date)) {
+        r.originals = row.values.map((v) => (typeof v === 'boolean' || v instanceof Date ? v : undefined));
+      }
       return r;
     }),
   };
@@ -170,15 +181,16 @@ export function gridToInput(grid: Grid): InputData {
   };
 }
 
-/** The table to save (pyDEA's save_data_to_xlsx): every column, the data rows. */
+/** The table to save (pyDEA's save_data_to_xlsx): every column, and every row with a name or a value in any of them. */
 export function gridToSave(grid: Grid): DataTableToSave {
   return {
     header: [grid.dmuHeader, ...grid.categories],
-    rows: dataRowIndices(grid).map((r) => {
-      const row = grid.rows[r]!;
-      const name = row.original !== undefined && nameText(row.original) === row.name ? row.original : row.name;
-      return [name, ...grid.categories.map((_, c) => row.values[c] ?? '')];
-    }),
+    rows: grid.rows
+      .filter((row) => row.name.trim() !== '' || row.values.some((v) => v.trim() !== ''))
+      .map((row) => {
+        const name = row.original !== undefined && nameText(row.original) === row.name ? row.original : row.name;
+        return [name, ...grid.categories.map((_, c) => row.originals?.[c] ?? row.values[c] ?? '')];
+      }),
   };
 }
 
@@ -206,6 +218,8 @@ export function setCell(grid: Grid, row: number, column: number, text: string): 
   const target = grid.rows[row]!;
   while (target.values.length <= column) target.values.push('');
   target.values[column] = text;
+  // a typed cell is saved as typed
+  if (target.originals && column < target.originals.length) target.originals[column] = undefined;
   const edit: CellEdit = {};
   if (text.trim() !== '') {
     if (target.name.trim() === '') {
@@ -245,8 +259,13 @@ export function removeRows(grid: Grid, rows: ReadonlySet<number>): void {
 /** Removes the columns and returns the names of those that were usable categories. */
 export function removeColumns(grid: Grid, columns: ReadonlySet<number>): string[] {
   const removed = [...columns].filter((c) => c < grid.categories.length && columnProblem(grid, c) === null).map((c) => grid.categories[c]!.trim());
-  grid.categories = grid.categories.filter((_, c) => !columns.has(c));
-  for (const row of grid.rows) row.values = row.values.filter((_, c) => !columns.has(c));
+  const kept = <T>(list: T[]) => list.filter((_, c) => !columns.has(c));
+  grid.categories = kept(grid.categories);
+  if (grid.fileLetters) grid.fileLetters = kept(grid.fileLetters);
+  for (const row of grid.rows) {
+    row.values = kept(row.values);
+    if (row.originals) row.originals = kept(row.originals);
+  }
   return removed;
 }
 

@@ -93,9 +93,12 @@ for (const [name, expected] of Object.entries(EXPECTED)) {
     if (expected.warning) expect(warnings.join('\n')).toContain(expected.warning);
     else expect(warnings).toEqual([]);
 
+    // the warning on loading can have the same text: only the box beside Run shows what the run said
+    const runError = page.locator('#run-error');
+    await expect(runError).toHaveText('');
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     if (expected.error) {
-      await expect(alerts.filter({ hasText: expected.error })).toBeVisible();
+      await expect(runError).toHaveText(`Error: ${expected.error}`);
       await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
     } else {
       await expect(page.locator('#status')).toHaveText(/^Solved \d+ models? in/, { timeout: 60_000 });

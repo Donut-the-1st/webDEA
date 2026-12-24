@@ -103,7 +103,7 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   await expect(page.locator('tr.column-controls td[data-column="0"]')).toContainText('Run stops: check its cells');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['Category1']);
   await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'DMU <DMU2> has the value -1 for category <Category1>. Values must not be negative. Correct it, or stop using Category1.' })).toBeVisible();
+  await expect(page.locator('#run-error')).toHaveText('Error: DMU <DMU2> has the value -1 for category <Category1>. Values must not be negative. Correct it, or stop using Category1.');
   await cellInput(1, 0).fill('2');
   await expect(page.locator('tr.column-controls td[data-column="0"]')).not.toContainText('Run stops');
   // renaming the column renames the input category
@@ -142,7 +142,7 @@ for (const value of ['abc', '"8,5"']) {
     await goTo(1);
     await expectMarked(1, true);
     await page.getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Rows 3 and 57 have no DMU name.' })).toBeVisible();
+    await expect(page.locator('#run-error')).toContainText('Rows 3 and 57 have no DMU name.');
     // the controls labelled with the message's rows are those of the unnamed rows, on either page
     const expectRow = async (row: number, index: number) => {
       const named = page.getByLabel(`DMU name, row ${row}`, { exact: true });
@@ -278,7 +278,7 @@ test('a chosen column with a bad value stays chosen and stops the run; unticked,
   await expect(header.locator('..')).toHaveClass('invalid');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const message = 'DMU <A> has <8,5> for category <I2>, which is not a number. Correct it, or stop using I2.';
-  await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+  await expect(page.locator('#run-error')).toHaveText(`Error: ${message}`);
   await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
 
   // unticked with the keyboard, the list becomes unavailable and the focus moves to the heading
@@ -308,7 +308,7 @@ test('a chosen column keeps its marks and restrictions through a bad value and a
   const i2 = page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]');
   const header = page.locator('input[data-kind="header"][data-column="1"]');
   const run = page.getByRole('button', { name: 'Run', exact: true });
-  const alert = (text: string) => expect(page.getByRole('alert').filter({ hasText: text })).toBeVisible();
+  const alert = (text: string) => expect(page.locator('#run-error')).toHaveText(`Error: ${text}`);
   /** The parameters file has the column's role, mark and restriction, under this name. */
   const expectSaved = async (name: string) => {
     const downloading = page.waitForEvent('download');
@@ -814,7 +814,7 @@ test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Both input and output categories must be specified' })).toBeVisible();
+  await expect(page.locator('#run-error')).toHaveText('Error: Both input and output categories must be specified');
 });
 
 test('a worker that can\'t load is tried once per request, and works again when it can', async ({ page }) => {
@@ -841,7 +841,7 @@ test('a worker that can\'t load is tried once per request, and works again when 
   await page.locator('#sample').selectOption('page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'The run failed' })).toBeVisible();
+  await expect(page.locator('#run-error')).toContainText('The run failed');
   expect(await workers()).toBe(2);
   await page.evaluate(() => ((window as unknown as { broken: boolean }).broken = false));
   await runAndWait(page);

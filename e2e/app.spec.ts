@@ -114,6 +114,51 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   await expect(page.locator('#data-file-name')).toHaveText('File: *');
 });
 
+// 60 DMUs, so row 55 is on the second page of 50; one row on each page has no name
+for (const value of ['abc', '"8,5"']) {
+  test(`a row without a DMU name keeps it empty and marked, and stops the run: ${value}`, async ({ page }) => {
+    const rows = Array.from({ length: 60 }, (_, i) => `D${i},1,1`);
+    rows[1] = `,${value},1`;
+    rows[55] = `,${value},1`;
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${rows.join('\n')}\n`));
+    const name = (r: number) => page.locator(`input[data-kind="name"][data-row="${r}"]`);
+    const cellInput = (r: number, c: number) => page.locator(`input[data-kind="cell"][data-row="${r}"][data-column="${c}"]`);
+    const goTo = (n: number) => page.locator('#data-page').fill(String(n)).then(() => page.locator('#data-page').press('Enter'));
+    const expectMarked = async (r: number, marked: boolean) => {
+      await expect(name(r)).toHaveValue(marked ? '' : /./);
+      await expect(name(r)).toHaveAttribute('aria-invalid', String(marked));
+      await expect(name(r)).toHaveAttribute('title', marked ? 'This row has values but no DMU name' : '');
+      await expect(name(r).locator('..')).toHaveClass(marked ? 'invalid' : '');
+    };
+
+    // loading makes up no name, on either page
+    await expectMarked(1, true);
+    await expectMarked(0, false);
+    await goTo(2);
+    await expectMarked(55, true);
+    await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+    await goTo(1);
+    await expectMarked(1, true);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Rows 3 and 57 have no DMU name.' })).toBeVisible();
+
+    // a name takes the mark away, and deleting it brings it back
+    await name(1).fill('B');
+    await expectMarked(1, false);
+    await name(1).fill('');
+    await expectMarked(1, true);
+    // so do removing the row's values and typing one again, which names the row
+    await cellInput(1, 0).fill('');
+    await expectMarked(1, true);
+    await cellInput(1, 1).fill('');
+    await expect(name(1)).toHaveAttribute('aria-invalid', 'false');
+    await cellInput(1, 1).fill('2');
+    await expect(name(1)).toHaveValue('DMU2');
+    await expectMarked(1, false);
+  });
+}
+
 test('a column is an input or an output, and retyping keeps a category\'s marks and restrictions', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));

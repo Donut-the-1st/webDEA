@@ -14,7 +14,7 @@
 import { categoryNameProblem, pyFloat, pyStrip } from '../core/params.ts';
 import { DeaError } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
-import { nameText } from '../io/read-data.ts';
+import { describeNameProblems, nameText } from '../io/read-data.ts';
 import type { DataTable, InputData, Name } from '../io/read-data.ts';
 import type { DataTableToSave } from '../io/data-file.ts';
 
@@ -77,6 +77,11 @@ export function isDataRow(row: GridRow): boolean {
 
 export function dataRowIndices(grid: Grid): number[] {
   return grid.rows.flatMap((row, i) => (isDataRow(row) ? [i] : []));
+}
+
+/** A DMU that has values but no name: its name cell is marked, and a run stops. */
+export function isUnnamed(row: GridRow): boolean {
+  return row.name.trim() === '' && isDataRow(row);
 }
 
 /** The category names as pyDEA's GUI checks them (stripped). */
@@ -169,15 +174,13 @@ export function gridToSave(grid: Grid): DataTableToSave {
   };
 }
 
-/** Whether two DMUs share a name (pyDEA: "Some DMUs have the same name"). */
-export function hasDuplicateNames(grid: Grid): boolean {
-  const seen = new Set<string>();
-  for (const r of dataRowIndices(grid)) {
-    const name = grid.rows[r]!.name.trim();
-    if (seen.has(name)) return true;
-    seen.add(name);
-  }
-  return false;
+/** The DMUs without a name and the repeated names, or null. The rows are the table's, the headings being row 1, as in pyDEA's window. */
+export function nameProblems(grid: Grid): string | null {
+  const rows = dataRowIndices(grid);
+  return describeNameProblems(
+    rows.map((r) => grid.rows[r]!.name.trim()),
+    rows.map((r) => r + 2),
+  );
 }
 
 /** What setCell changed besides the cell: names pyDEA's GUI fills in. */

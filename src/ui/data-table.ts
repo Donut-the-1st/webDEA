@@ -8,7 +8,7 @@
  * selection: the controller owns the grid and is told about every edit.
  */
 import { el } from './dom.ts';
-import { cell, cellKind, columnProblem, headerProblem, pageCount } from './grid.ts';
+import { cell, cellKind, columnProblem, headerProblem, isUnnamed, pageCount } from './grid.ts';
 import type { Grid } from './grid.ts';
 import type { ColumnUse } from './settings.ts';
 
@@ -172,9 +172,12 @@ export class DataTable {
     const row = this.grid.rows[r]!;
     const tr = el('tr', { 'aria-rowindex': r + 4 });
     const name = row.name || `row ${r + 1}`;
+    const nameInput = this.textInput(undefined, row.name, `DMU name, row ${r + 1}`, { 'data-kind': 'name', 'data-row': r });
+    const th = el('th', { scope: 'row' }, nameInput);
+    this.markName(th, nameInput, r);
     tr.append(
       el('td', { className: 'select-col select-ui' }, el('input', { type: 'checkbox', 'data-kind': 'select-row', 'data-row': r, 'aria-label': `Select ${name} for removal`, checked: this.selectedRows.has(r) })),
-      el('th', { scope: 'row' }, this.textInput(undefined, row.name, `DMU name, row ${r + 1}`, { 'data-kind': 'name', 'data-row': r })),
+      th,
     );
     for (let c = 0; c < this.grid.categories.length; c++) {
       const text = cell(this.grid, r, c);
@@ -192,6 +195,15 @@ export class DataTable {
     td.className = kind === 'zero' || kind === 'invalid' ? kind : '';
     input.setAttribute('aria-invalid', String(kind === 'invalid'));
     input.title = KIND_TITLE[kind];
+  }
+
+  /** Marks an empty DMU name in a row with values, in words too: an empty cell has no text to show red. */
+  private markName(th: HTMLElement, input: HTMLInputElement, r: number): void {
+    const unnamed = isUnnamed(this.grid.rows[r]!);
+    th.className = unnamed ? 'invalid' : '';
+    input.setAttribute('aria-invalid', String(unnamed));
+    input.title = unnamed ? 'This row has values but no DMU name' : '';
+    input.placeholder = unnamed ? 'No name' : '';
   }
 
   /** Updates the boxes and marks above the columns after the data changed (pyDEA's change_state_based_on_data). */
@@ -218,6 +230,11 @@ export class DataTable {
     } else if (kind === 'name') this.events.name(row, input.value);
     else if (kind === 'header') this.events.header(column, input.value);
     else if (kind === 'dmu-header') this.events.dmuHeader(input.value);
+    if (kind === 'cell' || kind === 'name') {
+      // any cell of a row can change whether its name is marked; the table may have been redrawn
+      const name = this.wrap.querySelector<HTMLInputElement>(`input[data-kind="name"][data-row="${row}"]`);
+      if (name) this.markName(name.parentElement!, name, row);
+    }
   }
 
   private onChange(event: Event): void {

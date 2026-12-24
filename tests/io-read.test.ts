@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, prepareData, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { decodeText, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { decodeText, describeNameProblems, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 
@@ -90,13 +90,14 @@ describe('reading errors', () => {
     expect(() => runDea(highs, data, makeParameters(reference.parameters))).toThrow(new DeaError(message));
   });
 
-  test('duplicate DMU names', async () => {
-    expect(loadReference('error_duplicate_names').errors).toEqual(['Some DMUs have the same name']);
+  test('duplicate DMU names: pyDEA\'s message, with the rows', async () => {
+    const message = 'DMU <A> appears more than once, in rows 2 and 4.';
+    expect(loadReference('error_duplicate_names').errors).toEqual([message]);
     const table = await readCase('error_duplicate_names');
-    expect(() => tableToData(table)).toThrow(new DeaError('Some DMUs have the same name'));
-    expect(() => tableToData(readCsvData('x,a\nA,1\nA,2\n'))).toThrow(new DeaError('Some DMUs have the same name'));
+    expect(() => tableToData(table)).toThrow(new DeaError(message));
+    expect(() => tableToData(readCsvData('x,a\nA,1\nA,2\n'))).toThrow(new DeaError('DMU <A> appears more than once, in rows 2 and 3.'));
     // names are stripped before they are compared
-    expect(() => tableToData(readCsvData('x,a\n1,1\n 1,2\n'))).toThrow(new DeaError('Some DMUs have the same name'));
+    expect(() => tableToData(readCsvData('x,a\n1,1\n 1,2\n'))).toThrow(new DeaError('DMU <1> appears more than once, in rows 2 and 3.'));
   });
 
   test('as in Python, TRUE and 1 are the same DMU name', async () => {
@@ -335,6 +336,60 @@ describe('rows, spaces and names, as pyDEA reads them', () => {
     const single = await readRowsAs(kind, [['', 'DMU'], ['A'], ['B']]);
     expect(single.categories).toEqual(['DMU']);
     expect(single.rows.map((r) => r.dmu)).toEqual(['A', 'B']);
+  });
+});
+
+describe('name problems', () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => i + 2);
+
+  test('none', () => {
+    expect(describeNameProblems(['A', 'B'], [2, 3])).toBeNull();
+  });
+
+  test.each([
+    [['A', 'B', 'C', 'A'], 'DMU <A> appears more than once, in rows 2 and 5.'],
+    [[''], 'Row 2 has no DMU name.'],
+    [['', ' ', ''], 'Rows 2, 3 and 4 have no DMU name.'],
+    [Array<string>(7).fill(''), 'Rows 2, 3, 4 and 4 more have no DMU name.'],
+    [Array<string>(5).fill('A'), 'DMU <A> appears more than once, in rows 2, 3, 4 and 2 more.'],
+    [
+      [...'AABBCC'],
+      'DMU <A> appears more than once, in rows 2 and 3; DMU <B> appears more than once, in rows 4 and 5; DMU <C> appears more than once, in rows 6 and 7.',
+    ],
+    [
+      [...'ABCDEFGABCDEFG'],
+      'DMU <A> appears more than once, in rows 2 and 9; DMU <B> appears more than once, in rows 3 and 10; DMU <C> appears more than once, in rows 4 and 11; and 4 more.',
+    ],
+    [['A', '', 'A'], 'Row 3 has no DMU name. DMU <A> appears more than once, in rows 2 and 4.'],
+  ])('%j', (names, message) => {
+    expect(describeNameProblems(names, rows(names.length))).toBe(message);
+  });
+
+  test.each([
+    ['DMU,I1,O1\nA,2,3\n,1,4\nC,3,5\n', 'Row 3 has no DMU name.'],
+    // the rows are the file's, blank lines included
+    ['\nDMU,I1,O1\nA,2,3\n\nB,1,4\nA,3,5\n', 'DMU <A> appears more than once, in rows 3 and 6.'],
+    // names are checked before values
+    ['DMU,I1,O1\nA,2,3\n,abc,4\n', 'Row 3 has no DMU name.'],
+    ['DMU,I1,O1\nA,2,3\nA,,4\n', 'DMU <A> appears more than once, in rows 2 and 3.'],
+  ])('reading %j for a run stops', (text, message) => {
+    expect(() => tableToData(readCsvData(text))).toThrow(new DeaError(message));
+  });
+
+  test('a number cell and the same text are the same name, and the rows are the sheet\'s', async () => {
+    const bytes = await writeXlsxFile([['', 'I', 'O'], [2019, 1, 4], [], ['2019', 3, 5]]).toArrayBuffer();
+    const table = await readXlsxData(bytes);
+    expect(() => tableToData(table)).toThrow(new DeaError('DMU <2019> appears more than once, in rows 2 and 4.'));
+  });
+
+  test.each([
+    ['below the table', 'DMU,I1,O1\nA,2,3\nB,1,4\n\nSource: Stats NZ,,\n'],
+    ['left of the table', ',DMU,I1,O1\n,A,2,3\n,B,1,4\n\nSource: Stats NZ\n'],
+  ])('a note %s is left out of the run with a warning', (_, text) => {
+    const { data } = tableToData(readCsvData(text));
+    const result = runDea(highs, data, makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' }));
+    expect(result.warnings).toContain('1 DMU(s) left out because of missing values: Source: Stats NZ (no value for I1, O1)');
+    expect(result.models[0]!.dmus.map((d) => d.name)).toEqual(['A', 'B']);
   });
 });
 

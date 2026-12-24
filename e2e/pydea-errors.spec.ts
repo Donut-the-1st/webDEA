@@ -55,7 +55,7 @@ const EXPECTED: Record<string, Expected> = {
   error_negative_value: { error: NO_CATEGORIES },
   error_no_outputs: { error: NO_CATEGORIES },
   error_category_both_sides: { error: 'Category: Nurses was previously added to input categories' },
-  error_duplicate_names: { error: 'Some DMUs have the same name' },
+  error_duplicate_names: { error: 'DMU <A> appears more than once, in rows 2 and 4.' },
   error_nan_cell: { error: 'Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers' },
   error_nd_all_inputs: { error: 'Too many non-discretionary categories. At least one input must be discretionary' },
   error_nd_wrong_side: { error: 'For input-oriented model only input categories can be non-discretionary' },

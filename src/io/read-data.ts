@@ -364,6 +364,36 @@ function describeValue(value: RawValue): string {
   return `<${String(value)}>`;
 }
 
+/** At most three row numbers in words: "5, 9 and 12", or "5, 9, 12 and 4 more". */
+function listRows(numbers: readonly number[]): string {
+  const shown = numbers.slice(0, 3).map(String);
+  if (numbers.length > 3) shown.push(`${numbers.length - 3} more`);
+  return shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+}
+
+/**
+ * pyDEA's describe_name_problems: the DMUs without a name and the names used
+ * more than once, or null if every DMU has its own name. Names are compared
+ * as they are given; `rows` holds the row of each DMU as the user sees it.
+ */
+export function describeNameProblems(names: readonly string[], rows: readonly number[]): string | null {
+  const unnamed: number[] = [];
+  const rowsByName = new Map<string, number[]>();
+  names.forEach((name, d) => {
+    if (pyStrip(name) === '') unnamed.push(rows[d]!);
+    else if (rowsByName.has(name)) rowsByName.get(name)!.push(rows[d]!);
+    else rowsByName.set(name, [rows[d]!]);
+  });
+  const problems: string[] = [];
+  if (unnamed.length) problems.push(`${unnamed.length === 1 ? 'Row' : 'Rows'} ${listRows(unnamed)} ${unnamed.length === 1 ? 'has' : 'have'} no DMU name.`);
+  const repeated = [...rowsByName]
+    .filter(([, of]) => of.length > 1)
+    .map(([name, of]) => `DMU <${name}> appears more than once, in rows ${listRows(of)}`);
+  if (repeated.length > 3) repeated.splice(3, repeated.length, `and ${repeated.length - 3} more`);
+  if (repeated.length) problems.push(`${repeated.join('; ')}.`);
+  return problems.length ? problems.join(' ') : null;
+}
+
 /**
  * pyDEA's convert_to_dictionary: every value becomes a number, or null for
  * an empty cell (a missing value, which the run handles as MISSING_VALUES
@@ -371,12 +401,17 @@ function describeValue(value: RawValue): string {
  * TRUE and FALSE cells are 1 and 0, as Python's float() makes them. Text
  * Python reads as a number (such as "nan" or "1e3") is that number.
  *
- * Duplicate DMU names stop the run with pyDEA's "Some DMUs have the same
- * name", and a category that appears twice in the header with a clearer
+ * DMUs without a name or with a repeated name stop the run first, with the
+ * file's rows (describeNameProblems), and a category that appears twice in the header with a clearer
  * message than pyDEA's "'Pair (dmu_1, I1) is already recorded'".
  */
 export function tableToData(table: DataTable): InputData {
   const categories = table.categories.map(nameText);
+  const problems = describeNameProblems(
+    table.rows.map((row) => nameText(row.dmu)),
+    table.rows.map((row) => row.line),
+  );
+  if (problems) throw new DeaError(problems);
   table.rows.forEach((row) => {
     row.values.forEach((value, i) => {
       if (typeof value === 'number' || typeof value === 'boolean' || value === '') return;
@@ -385,6 +420,8 @@ export function tableToData(table: DataTable): InputData {
       throw new DeaError(`${where} has ${describeValue(value)} for ${category}, which is not a number`);
     });
   });
+  // names that differ as text but are one Python dict key (TRUE and 1), which
+  // pyDEA's convert_to_dictionary still refuses
   const seen = new Set<string>();
   for (const row of table.rows) {
     if (seen.has(row.key)) throw new DeaError('Some DMUs have the same name');

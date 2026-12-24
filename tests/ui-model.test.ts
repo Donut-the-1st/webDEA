@@ -11,11 +11,13 @@ import {
   gridFromTable,
   gridToInput,
   gridToSave,
-  hasDuplicateNames,
+  isUnnamed,
+  nameProblems,
   removeColumns,
   setCell,
   usableCategories,
 } from '../src/ui/grid.ts';
+import { readCsvData } from '../src/io/index.ts';
 import type { Grid } from '../src/ui/grid.ts';
 import {
   categoricalChoices,
@@ -110,11 +112,36 @@ describe('data table', () => {
     expect(g.rows[1]).toEqual({ name: 'DMU2', values: ['', '5'] });
   });
 
+  test('name problems give the table\'s rows, the headings being row 1, and skip empty rows', () => {
+    const g = grid();
+    g.rows = [
+      { name: 'A', values: ['1'] },
+      { name: '', values: ['', '  '] },
+      { name: ' ', values: ['', '4'] },
+      { name: '', values: [] },
+      { name: 'A', values: ['5'] },
+    ];
+    expect(g.rows.map(isUnnamed)).toEqual([false, false, true, false, false]);
+    expect(nameProblems(g)).toBe('Row 4 has no DMU name. DMU <A> appears more than once, in rows 2 and 6.');
+  });
+
+  test.each(['abc', '"8,5"', '4'])('loading a row without a name makes up none: %s', (value) => {
+    const rows = Array.from({ length: 100 }, (_, i) => `D${i},1,1`);
+    // on the first page of the table and on a later one
+    rows[1] = `,${value},1`;
+    rows[60] = `,${value},1`;
+    const g = gridFromTable(readCsvData(`DMU,I,O\n${rows.join('\n')}\n`));
+    expect([g.rows[1]!.name, g.rows[60]!.name]).toEqual(['', '']);
+    expect(nameProblems(g)).toBe('Rows 3 and 62 have no DMU name.');
+    // typing a value into the row does name it
+    expect(setCell(g, 60, 0, value)).toEqual({ namedRow: 'DMU61' });
+  });
+
   test('duplicate names and removing columns', () => {
     const g = grid();
-    expect(hasDuplicateNames(g)).toBe(false);
+    expect(nameProblems(g)).toBeNull();
     g.rows[1]!.name = ' A ';
-    expect(hasDuplicateNames(g)).toBe(true);
+    expect(nameProblems(g)).toBe('DMU <A> appears more than once, in rows 2 and 3.');
     expect(removeColumns(g, new Set([0, 1]))).toEqual(['I1']);
     expect(g.categories).toEqual(['O1', '']);
     expect(g.rows[0]!.values).toEqual(['3']);

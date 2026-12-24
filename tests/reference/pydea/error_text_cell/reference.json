@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA cb63a06cdf631156ef94c218ed1c671abb6c756d",
+ "source": "pyDEA fc32f3391e7383bc66ea2d0dfd0be1a3f4d06553",
  "pythonHashSeed": "0",
  "case": "error_text_cell",
  "parameters": {
@@ -32,7 +32,7 @@
   ]
  },
  "errors": [
-  "DMU <B> has <abc> for category <I1>, which is not a number"
+  "DMU <B> has <abc> for category <I1>, which is not a number. Correct it, or stop using I1."
  ],
  "warnings": [],
  "crash": null

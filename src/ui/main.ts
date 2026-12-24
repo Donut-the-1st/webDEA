@@ -9,7 +9,7 @@
  */
 import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
-import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategories } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { DataTable } from './data-table.ts';
@@ -190,7 +190,7 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     // a column being chosen takes its name, if a change of cells left it without
     // one; a column being unticked still has its name here
     if (role && !state.grid.names![column]?.held) {
-      for (const [old, name] of claimNames(state.grid, state.roles, undefined, column)) renameEverywhere(old, name);
+      renameEverywhere(claimNames(state.grid, state.roles, undefined, column));
     }
     // the list can be used only for a column that can then have a name
     const { name } = state.grid.names![column]!;
@@ -213,13 +213,14 @@ modifyTable.addEventListener('toggle', () => {
   }
 });
 
-/** Renames a category in the parameters and the weights editor. */
-function renameEverywhere(old: string, name: string): void {
-  state.params = renameCategory(state.params, old, name);
+/** Renames categories, all at once, in the parameters and the weights editor. */
+function renameEverywhere(renames: readonly [string, string][]): void {
+  if (!renames.length) return;
+  state.params = renameCategories(state.params, renames);
   for (const { name: kind } of RESTRICTION_KINDS) {
     state.weightTexts[kind] = state.weightTexts[kind]
       .split('\n')
-      .map((line) => (pyStrip(line) ? renameCategory(makeParameters({ [kind]: line }), old, name)[kind] : line))
+      .map((line) => (pyStrip(line) ? renameCategories(makeParameters({ [kind]: line }), renames)[kind] : line))
       .join('\n');
   }
   renderWeights();
@@ -231,7 +232,7 @@ function renameEverywhere(old: string, name: string): void {
  * changed (claimNames).
  */
 function columnsChanged(edited?: readonly number[]): void {
-  for (const [old, name] of claimNames(state.grid, state.roles, edited)) renameEverywhere(old, name);
+  renameEverywhere(claimNames(state.grid, state.roles, edited));
   state.params = dropUnusable(state.params, categoryNames(state.grid));
   table.refreshColumns(state.roles);
   renderAfterCategories();

@@ -180,7 +180,7 @@ function hasBadCell(grid: Grid, column: number): boolean {
 /**
  * Gives columns their names after the table or a choice changed (pyDEA's
  * _recheck_columns), and returns the renamed categories, to rename in the
- * parameters and weight restrictions, in order. A chosen column keeps its name
+ * parameters and weight restrictions, all at once. A chosen column keeps its name
  * while its header can't be used. A column that is not chosen lets go of a
  * name it can't use, so that another column can have it.
  *
@@ -194,6 +194,7 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   const headings = headerNames(grid);
   const names = grid.categories.map((_, c) => grid.names?.[c]);
   grid.names = names;
+  const before = names.map((own) => own?.name);
   const chosen = (c: number) => (roles[c] ?? null) !== null;
   // a change of cells changes nothing for the other columns, and reading all
   // their values would make each edit of a large table slower
@@ -203,7 +204,6 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
     if (own && !unchanged(c)) own.held = chosen(c) || (own.held && own.name === headings[c] && usable(c));
   });
   const taken = (name: string, column: number) => names.some((n, c) => c !== column && n?.held && n.name === name);
-  const renames: [string, string][] = [];
   /** Gives column c its heading as its name, if it can have it and hasn't; says whether that freed another name. */
   const claim = (c: number) => {
     const heading = headings[c]!;
@@ -213,7 +213,6 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
     const held = chosen(c) || usable(c);
     if (edited && (!held || chosen(c) || own?.held)) return false;
     if (own?.name === heading && own.held === held) return false;
-    if (own && own.name !== heading) renames.push([own.name, heading]);
     if (held) forgetName(names, heading);
     names[c] = { name: heading, held, claimed };
     return own !== undefined && own.held && own.name !== heading;
@@ -225,7 +224,36 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   for (let i = 0; i < order.length; i++) {
     if (claim(order[i]!)) i = -1;
   }
-  return renames;
+  for (const c of columnsInCircles(names, headings)) names[c] = { name: headings[c]!, held: true };
+  // from the names before, also of a column that forgot its own as another took
+  // it: its restrictions must not come to apply to that column
+  return names.flatMap((own, c): [string, string][] => {
+    const old = before[c];
+    return own && old !== undefined && old !== own.name ? [[old, own.name]] : [];
+  });
+}
+
+/**
+ * The columns that each wait for the name that the next one holds, for example
+ * after two headings were swapped (pyDEA's _rename_circles). None of them can
+ * be the first to take its name, so all have to take them at once.
+ */
+function columnsInCircles(names: readonly (ColumnName | undefined)[], headings: readonly string[]): number[] {
+  const holders = new Map(names.flatMap((own, c): [string, number][] => (own?.held ? [[own.name, c]] : [])));
+  /** By column that waits for a name: the column that holds it. */
+  const waitsFor = new Map<number, number>();
+  names.forEach((own, c) => {
+    const holder = holders.get(headings[c]!);
+    if (own?.held && holder !== undefined && holder !== c && categoryNameProblem(headings[c]!, c, []) === null) waitsFor.set(c, holder);
+  });
+  // a column is in no circle if it waits for one that does not wait, or if none
+  // waits for it; without it the same can hold for another
+  for (let size = -1; size !== waitsFor.size; ) {
+    size = waitsFor.size;
+    const waitedFor = new Set(waitsFor.values());
+    for (const [c, holder] of waitsFor) if (!waitsFor.has(holder) || !waitedFor.has(c)) waitsFor.delete(c);
+  }
+  return [...waitsFor.keys()];
 }
 
 /** A column takes this name: no other may rename it as its old name. */

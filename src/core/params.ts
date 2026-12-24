@@ -224,41 +224,48 @@ function restrictionCategory(constraint: string): { name: string; start: number 
   return { name, start: side.offset + side.text.indexOf(name) };
 }
 
+/** Renames one category, see renameCategories. */
+export function renameCategory(params: Parameters, oldName: string, newName: string): Parameters {
+  return renameCategories(params, [[oldName, newName]]);
+}
+
 /**
- * pyDEA's Parameters.change_category_name: renames a category in every
+ * pyDEA's Parameters.change_category_names: renames categories, given as
+ * [old name, new name], all at once, so that they can also swap names, in every
  * parameter that names categories, also inside weight restrictions and in
  * either part of a price ratio. List values are written back joined by
  * '; ', in their order (pyDEA uses set order, see docs/differences.md).
  */
-export function renameCategory(params: Parameters, oldName: string, newName: string): Parameters {
+export function renameCategories(params: Parameters, renames: readonly (readonly [string, string])[]): Parameters {
   const result = { ...params };
-  if (oldName === newName) return result;
+  const newNames = new Map<string, string>();
+  for (const [old, name] of renames) if (old !== name && !newNames.has(old)) newNames.set(old, name);
+  if (!newNames.size) return result;
   for (const name of CATEGORY_AND_DATA_PARAMETERS) {
     if (name === 'DATA_FILE' || name === 'OUTPUT_FILE') continue;
     if (name === 'CATEGORICAL_CATEGORY') {
-      if (params[name] === oldName) result[name] = newName;
+      result[name] = newNames.get(params[name]) ?? params[name];
       continue;
     }
     const items = parameterList(params[name]);
     let changed = false;
     const renamed = items.map((item) => {
       if (name === 'INPUT_CATEGORIES' || name === 'OUTPUT_CATEGORIES' || name === 'NON_DISCRETIONARY_CATEGORIES' || name === 'WEAKLY_DISPOSAL_CATEGORIES') {
-        if (item !== oldName) return item;
+        const newName = newNames.get(item);
+        if (newName === undefined) return item;
         changed = true;
         return newName;
       }
       const found = restrictionCategory(item);
       if (!found) return item;
-      let replacement: string;
+      let replacement: string | undefined;
       if (name === 'PRICE_RATIO_RESTRICTIONS') {
         const parts = found.name.split('/');
         if (parts.length !== 2) return item;
         const [a, b] = parts.map(pyStrip) as [string, string];
-        if (a === oldName) replacement = `${newName}/${b}`;
-        else if (b === oldName) replacement = `${a}/${newName}`;
-        else return item;
-      } else if (found.name === oldName) replacement = newName;
-      else return item;
+        if (newNames.has(a) || newNames.has(b)) replacement = `${newNames.get(a) ?? a}/${newNames.get(b) ?? b}`;
+      } else replacement = newNames.get(found.name);
+      if (replacement === undefined) return item;
       changed = true;
       return item.slice(0, found.start) + replacement + item.slice(found.start + found.name.length);
     });

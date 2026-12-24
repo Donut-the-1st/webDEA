@@ -249,6 +249,50 @@ test('restrictions follow their columns when a new name is a duplicate for a whi
   await expect(page.getByRole('checkbox', { name: 'C is non-discretionary' })).not.toBeChecked();
 });
 
+test('chosen columns whose headings are swapped are renamed, and run as a file with the new headings does', async ({ page }) => {
+  const rows = 'A,2,5,1\nB,4,2,3\nC,3,3,2\nD,5,6,2\n';
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile(`DMU,I1,I2,O1\n${rows}`));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  const use = (name: string) => page.getByRole('combobox', { name: `Use ${name} as`, exact: true });
+  for (const [name, role] of [['I1', 'Input'], ['I2', 'Input'], ['O1', 'Output']] as const) await use(name).selectOption(role);
+  await page.getByRole('checkbox', { name: 'I1 is weakly disposable' }).check();
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  const ratio = page.getByLabel('Enter price ratio weight restrictions:');
+  await absolute.fill('I1 <= 50\nO1 <= 70');
+  await ratio.fill('I1/I2 >= 0.01');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  const header = (c: number) => page.locator(`input[data-kind="header"][data-column="${c}"]`);
+  await header(0).fill('O1');
+  await expect(header(0).locator('..')).toHaveClass('invalid');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', 'I2']);
+  await header(2).fill('I1');
+  for (const c of [0, 2]) await expect(header(c).locator('..')).not.toHaveClass('invalid');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['O1', 'I2']);
+  await expect(page.locator('#output-categories th[scope="row"]')).toHaveText(['I1']);
+  await expect(page.getByRole('checkbox', { name: 'O1 is weakly disposable' })).toBeChecked();
+  await expect(absolute).toHaveValue('O1 <= 50\nI1 <= 70');
+  await expect(ratio).toHaveValue('O1/I2 >= 0.01');
+
+  await page.getByRole('checkbox', { name: 'O1 is weakly disposable' }).uncheck();
+  await page.getByRole('tab', { name: /^Weights editor/ }).click();
+  for (const box of [absolute, ratio]) await box.fill('');
+  const scores = async () => {
+    await runAndWait(page);
+    return page.locator('#solution-view tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].map((c) => c.textContent)).filter((cells) => /^[A-D]$/.test(cells[0] ?? '')));
+  };
+  const swapped = await scores();
+  expect(swapped.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(swapped.map((cells) => cells[1])).size).toBeGreaterThan(1);
+
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile(`DMU,O1,I2,I1\n${rows}`));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  for (const [name, role] of [['O1', 'Input'], ['I2', 'Input'], ['I1', 'Output']] as const) await use(name).selectOption(role);
+  expect(await scores()).toEqual(swapped);
+});
+
 // B is efficient with I2 (1.000000), and not without it (0.625000)
 const TWO_INPUTS = 'DMU,I1,I2,O\nA,5,10,1\nB,8,5,1\n';
 

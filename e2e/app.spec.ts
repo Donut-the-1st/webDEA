@@ -368,6 +368,21 @@ test('a stopped run keeps the warnings that still apply, and the status says tha
   await expect(page.locator('#messages .message')).toHaveCount(0);
 });
 
+test('a chosen column takes the name that an edited value of another column frees, and Run solves', async ({ page }) => {
+  await chooseTwoInputs(page);
+  const use = (name: string) => page.getByRole('combobox', { name: `Use ${name} as` });
+  await use('I2').selectOption('Not used');
+  const header = page.locator('input[data-kind="header"][data-column="0"]');
+  await header.fill('I2');
+  await expect(header.locator('..')).toHaveClass('invalid');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1']);
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]').fill('x');
+  await expect(header.locator('..')).not.toHaveClass('invalid');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I2']);
+  await runAndWait(page);
+  await expect(scoreOfB(page)).toHaveText('0.625000');
+});
+
 // B is efficient with I2 (1.000000), and not without it (0.625000)
 const TWO_INPUTS = 'DMU,I1,I2,O\nA,5,10,1\nB,8,5,1\n';
 
@@ -573,16 +588,31 @@ test('a column whose heading a bad value freed can be chosen', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test('of two columns a bad value freed a heading for, the chosen one takes it', async ({ page }) => {
+test('of the columns that wait for a heading a bad value frees, the first takes it at once, also before a chosen one', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,A\nX,1,2,3\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
-  await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('x');
-  await page.getByRole('combobox', { name: 'Use A as' }).nth(2).selectOption('Input');
-  await expect(page.getByRole('combobox', { name: 'Use A as' }).nth(2)).toHaveValue('input');
+  const bad = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+  await bad.fill('x');
+  const useA = page.getByRole('combobox', { name: 'Use A as' });
+  await expect(useA.nth(1)).toBeEnabled();
+  await expect(useA.nth(2)).toBeDisabled();
+  await useA.nth(1).selectOption('Input');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['A']);
+
+  // the third is chosen before, and waits for the name: it stays chosen and marked, as in pyDEA
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,X\nQ,1,2,3\n'));
+  await page.getByRole('combobox', { name: 'Use X as' }).selectOption('Input');
+  await page.locator('input[data-kind="header"][data-column="2"]').fill('A');
+  await bad.fill('x');
+  await expect(useA.nth(1)).toBeEnabled();
+  await expect(useA.nth(2)).toHaveValue('input');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['X']);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toHaveText("Error: Column D is chosen, but its heading <A> can't be used.");
   expect(errors).toEqual([]);
 });
 

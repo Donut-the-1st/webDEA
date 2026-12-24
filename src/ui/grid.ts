@@ -199,11 +199,12 @@ function hasBadCell(grid: Grid, column: number): boolean {
  * while its header can't be used. A column that is not chosen lets go of a
  * name it can't use, so that another column can have it.
  *
- * After a change of cells only (`edited`, the columns changed), pyDEA passes
- * no name on: only a column that was edited, is not chosen and has no name can
- * take one. Without `edited`, after a heading, a choice or the columns
- * changed, every column can. `first`, a column being chosen, is offered its
- * name before the others.
+ * After a change of cells only (`edited`, the columns changed), only a column
+ * that was edited, is not chosen and has no name can take one, unless an edited
+ * column gives up a name that is the heading of another (pyDEA's
+ * _frees_a_wanted_name). Then, and without `edited`, after a heading, a choice
+ * or the columns changed, every column can. `first`, a column being chosen,
+ * is offered its name before the others.
  */
 export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edited?: readonly number[], first?: number): [string, string][] {
   const headings = headerNames(grid);
@@ -216,9 +217,14 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
   // their values would make each edit of a large table slower
   const unchanged = (c: number) => edited !== undefined && !edited.includes(c);
   const usable = (c: number) => valuesProblem(grid, c) === null;
+  let freed = false;
   names.forEach((own, c) => {
-    if (own && !unchanged(c)) own.held = chosen(c) || (own.held && own.name === headings[c] && usable(c));
+    if (!own || unchanged(c)) return;
+    const had = own.held;
+    own.held = chosen(c) || (had && own.name === headings[c] && usable(c));
+    if (had && !own.held && headings.some((heading, other) => other !== c && heading === own.name)) freed = true;
   });
+  if (edited && freed) return claimNames(grid, roles);
   const taken = (name: string, column: number) => names.some((n, c) => c !== column && n?.held && n.name === name);
   /** Gives column c its heading as its name, if it can have it and hasn't; says whether that freed another name. */
   const claim = (c: number) => {

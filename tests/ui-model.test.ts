@@ -533,7 +533,7 @@ describe('chosen columns', () => {
     expect(badChosenCells(g, ['input'])).toBe('DMU <A> has <2025-03-04> for category <I>, which is not a number. Correct it, or stop using I.');
   });
 
-  test('a changed cell does not pass a name to another column, as in pyDEA', () => {
+  test('a name that a changed cell frees goes to the column that waits for it at once, as in pyDEA', () => {
     const g = load('DMU,A,B,C\nX,1,2,3\n');
     const roles: Use[] = ['input', null, null];
     g.categories[0] = 'C';
@@ -541,11 +541,10 @@ describe('chosen columns', () => {
     expect(chosenColumnProblem(g, roles)).toBe('Column B is chosen, but its heading <C> can\'t be used.');
     // the column that has the name lets go of it
     setCell(g, 0, 2, 'x');
-    expect(claimNames(g, roles, [2])).toEqual([]);
-    expect(names(g)).toEqual(['A', 'B', '']);
-    // the next change of a heading or a choice passes it on
-    expect(claimNames(g, roles)).toEqual([['A', 'C']]);
+    expect(claimNames(g, roles, [2])).toEqual([['A', 'C']]);
+    expect(names(g)).toEqual(['C', 'B', '']);
     expect(chosenColumnProblem(g, roles)).toBeNull();
+    expect(claimNames(g, roles)).toEqual([]);
     // the edited column takes its name back once it can be used
     setCell(g, 0, 1, 'x');
     claimNames(g, roles, [1]);
@@ -553,6 +552,22 @@ describe('chosen columns', () => {
     setCell(g, 0, 1, '2');
     claimNames(g, roles, [1]);
     expect(names(g)).toEqual(['C', 'B', '']);
+  });
+
+  test('a changed cell passes a freed name on through columns that wait for each other, and gives nothing else out', () => {
+    const g = load('DMU,A,B,C,D\nX,1,2,3,4\n');
+    const roles: Use[] = ['input', 'output', null, null];
+    // the first waits for the name of the second, which waits for that of the third
+    g.categories[0] = 'B';
+    g.categories[1] = 'C';
+    expect(claimNames(g, roles)).toEqual([]);
+    // a column that no other waits for gives its name up to nobody
+    setCell(g, 0, 3, '-1');
+    expect(claimNames(g, roles, [3])).toEqual([]);
+    expect(names(g)).toEqual(['A', 'B', 'C', '']);
+    setCell(g, 0, 2, '');
+    expect(claimNames(g, roles, [2])).toEqual([['A', 'B'], ['B', 'C']]);
+    expect(names(g)).toEqual(['B', 'C', '', '']);
   });
 
   test('a freed name goes to the first column that wants it', () => {
@@ -757,21 +772,19 @@ describe('chosen columns', () => {
     });
 
     test('columns that take names in one step have a sentence each', () => {
-      // the second and third columns wait for names that a value edit freed
+      // two columns wait for names that one change of cells frees, as removing a row can
       const g = load('DMU,A,B,C,D\nX,1,2,3,4\n');
       const uses: Use[] = ['input', 'input', null, null];
       g.categories[0] = 'C';
       g.categories[1] = 'D';
       claimNames(g, uses);
-      for (const c of [2, 3]) {
-        setCell(g, 0, c, 'x');
-        claimNames(g, uses, [c]);
-      }
-      const { told } = typeAndTell(g, uses, makeParameters({ INPUT_CATEGORIES: 'A; B', ABS_WEIGHT_RESTRICTIONS: 'C <= 1; D <= 2; D >= 0.1' }), [[2, '']]);
-      expect(told).toEqual([[
+      for (const c of [2, 3]) setCell(g, 0, c, 'x');
+      const renames = claimNames(g, uses, [2, 3]);
+      const texts = { ABS_WEIGHT_RESTRICTIONS: 'C <= 1\nD <= 2\nD >= 0.1', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+      expect(leaveOutRestrictions({ params: makeParameters({}), texts, lines: null }, namesTaken(g, uses, renames), g).messages).toEqual([
         message('C <= 1', 'B', 'C'),
         'The weight restrictions <D <= 2>, <D >= 0.1> were left out, because column C is now called D. Write them again if they are meant for this column.',
-      ]]);
+      ]);
     });
 
     test('nothing is left out between chosen columns, or while a heading only passes through the name of another', () => {

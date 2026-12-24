@@ -161,10 +161,11 @@ const READING_ERRORS = new Set(['error_text_cell']);
 
 describe.each(errorCases.filter((c) => !READING_ERRORS.has(c)))('%s', (name) => {
   const reference = loadReference(name);
-  test("stops with pyDEA's message", () => {
-    const data = errorCaseData(name)!;
+  test("stops with pyDEA's message", async () => {
     let error: unknown;
     try {
+      // name problems are found on reading, with the file's rows
+      const data = name === 'error_duplicate_names' ? (await caseInput(name)).data : errorCaseData(name)!;
       runDea(highs, data, reference.parameters);
     } catch (e) {
       error = e;

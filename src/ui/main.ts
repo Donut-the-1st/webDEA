@@ -23,8 +23,8 @@ import {
   gridFromTable,
   gridToInput,
   gridToSave,
-  hasDuplicateNames,
   headerProblem,
+  nameProblems,
   removeColumns,
   removeRows,
   setCell,
@@ -781,7 +781,8 @@ async function run(): Promise<void> {
   clearMessages();
   const weightsOk = validateWeights();
   if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
-  if (hasDuplicateNames(state.grid)) return showMessage('error', 'Some DMUs have the same name');
+  const problems = nameProblems(state.grid);
+  if (problems) return showMessage('error', problems);
   const input = gridToInput(state.grid);
   const dataFile = state.dataFile?.name ?? '';
   const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };

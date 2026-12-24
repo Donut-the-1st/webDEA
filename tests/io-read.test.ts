@@ -7,11 +7,12 @@
 import fs from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import type { Row } from 'write-excel-file/universal-single-thread';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, prepareData, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { dataToCsv, decimalMark, decodeText, describeBlankHeadings, describeNameProblems, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
+import { dataToCsv, decimalMark, decodeText, describeBlankHeadings, describeLeftOutRows, describeNameProblems, describeTitle, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
 import { loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 import { cellKind, gridFromTable, gridToSave } from '../src/ui/grid.ts';
@@ -649,4 +650,163 @@ describe('columns with values but no heading, as pyDEA reads them', () => {
     expect(data.dmus).toEqual(['A', 'B']);
     expect(data.values).toEqual([[2, 1], [null, null]]);
   });
+});
+
+describe('a title above the headings (spec section 6)', () => {
+  const TITLE = 'Bank branches 2025,,\n\nDMU,I,O\nA,2,1\nB,4,3\n';
+  const guessOf = (text: string) => readCsvData(text).titleGuess;
+  const bytes = (text: string) => new TextEncoder().encode(text);
+
+  test('is suspected, and skipped when the heading row is given', async () => {
+    expect(guessOf(TITLE)).toEqual({ title: 'Bank branches 2025', titleRow: 1, headingRow: 3, headings: ['DMU', 'I', 'O'] });
+    const table = await readDataFile('t.csv', bytes(TITLE), '', undefined, 3);
+    expect(table.categories).toEqual(['I', 'O']);
+    expect(table.dmuColumnName).toBe('DMU');
+    expect(table.rows.map((row) => row.line)).toEqual([4, 5]);
+    expect(table.titleGuess).toBeUndefined();
+  });
+
+  test.each(['DMU,I,O\nA,2,1\n', 'I\nA,2\n', 'Title,2025\nDMU,I,O\nA,2,1\n', '', 'Title\nDMU,I\nA,2\n'])('is not suspected in %j', (text) => {
+    expect(guessOf(text)).toBeUndefined();
+  });
+
+  test('a title and a subtitle offer the row below both, keeping the file\'s row numbers past blank lines', () => {
+    const text = '\nBank branches 2025\nStaff and loans\n\nDMU,I,O\nA,2,1\n';
+    expect(guessOf(text)).toEqual({ title: 'Bank branches 2025', titleRow: 2, headingRow: 5, headings: ['DMU', 'I', 'O'] });
+  });
+
+  test('everything above the heading row is ignored: the names column, notes and columns without a heading', async () => {
+    // a title left of the table, and a subtitle with two cells
+    const text = 'Title\n,,,,,by me\n,DMU,I,O\n,A,2,1\n';
+    const table = await readDataFile('t.csv', bytes(text), '', undefined, 3);
+    expect(table.categories).toEqual(['I', 'O']);
+    expect(table.columns).toEqual([3, 4]);
+    expect(describeBlankHeadings(table)).toEqual([]);
+    expect(table.rows.map((row) => [row.dmu, ...row.values, row.line])).toEqual([['A', 2, 1, 4]]);
+  });
+
+  test('a heading left of the DMU names is not a category, as in pyDEA', () => {
+    // only a cell alone in its row, such as a title read as the headings, can be left of the names
+    const table = readCsvData('Bank data,,,\n,DMU,I,O\n,A,2,1\n');
+    expect(table.categories).toEqual(['', '']);
+    expect(table.columns).toEqual([3, 4]);
+    expect(table.rows.map((row) => [row.dmu, ...row.values])).toEqual([['DMU', 'I', 'O'], ['A', 2, 1]]);
+    expect(gridToSave(gridFromTable(table)).header).toEqual(['', '', '']);
+  });
+
+  test('the title is shown on one line and cut short, a date without midnight, and numbers as category names are', async () => {
+    const long = `"Bank\n  branches\t${'x'.repeat(100)}"\nDMU,I,O\nA,2,1\n`;
+    const title = guessOf(long)!.title;
+    expect(title).toBe(`Bank branches ${'x'.repeat(65)}\u2026`);
+    expect([...title]).toHaveLength(80);
+    // counted in characters, not UTF-16 units
+    expect([...guessOf(`${'\u{1D54F}'.repeat(100)}\nDMU,I,O\n`)!.title]).toHaveLength(80);
+    const xlsx = async (cell: Date | number) => {
+      const title: Row = [cell instanceof Date ? { value: cell, type: Date, format: 'yyyy-mm-dd' } : { value: cell, type: Number }];
+      const headings: Row = [{ value: 'DMU', type: String }, { value: 5, type: Number }, { value: 'O', type: String }];
+      const sheet = await writeXlsxFile([title, headings]).toArrayBuffer();
+      return (await readXlsxData(sheet)).titleGuess;
+    };
+    expect(await xlsx(new Date(Date.UTC(2025, 0, 31)))).toMatchObject({ title: '2025-01-31', headings: ['DMU', '5', 'O'] });
+    expect((await xlsx(new Date(Date.UTC(2025, 0, 31, 13, 30))))?.title).toBe('2025-01-31 13:30:00');
+    expect((await xlsx(2025))?.title).toBe('2025');
+  });
+
+  test('the messages are pyDEA\'s', () => {
+    const guess = guessOf(TITLE)!;
+    expect(describeTitle(guess)).toBe('Row 1 looks like a title: Bank branches 2025. Use row 3 as the headings? Row 3 has: DMU, I, O.');
+    expect(describeLeftOutRows(guess)).toBe('Rows 1 to 2, above the headings, were left out. Saved data will not include them.');
+    expect(describeLeftOutRows(guessOf('T\nDMU,I,O\n')!)).toBe('Row 1, above the headings, was left out. Saved data will not include it.');
+  });
+
+  test.each([
+    ['padded with semicolons', 'Bank branches 2025;;\nDMU;I;O\nA;2,5;1\n'],
+    ['typed without them', 'Bank branches 2025\nDMU;I;O\nA;2,5;1\n'],
+    ['with a comma, padded', 'Banks, 2025;;\nDMU;I;O\nA;2,5;1\n'],
+    ['with a subtitle', 'Banks, 2025;;\nStaff, loans;;\nDMU;I;O\nA;2,5;1\n'],
+  ])('in a semicolon file, a title %s does not decide the delimiter', async (_, text) => {
+    const guess = guessOf(text)!;
+    expect(guess.headings).toEqual(['DMU', 'I', 'O']);
+    const table = readCsvData(text, undefined, guess.headingRow);
+    expect(table.delimiter).toBe(';');
+    expect(table.categories).toEqual(['I', 'O']);
+    expect(table.rows.map((row) => row.values)).toEqual([[2.5, 1]]);
+  });
+
+  test('a comma file is still read with commas, whatever semicolons its title or notes have', () => {
+    const report = readCsvData('Report; final\nDMU,I,O\nA,2,1\n');
+    expect(report.delimiter).toBe(',');
+    expect(report.titleGuess?.headings).toEqual(['DMU', 'I', 'O']);
+    // a footer note with semicolons is not a semicolon file's headings
+    const notes = readCsvData('DMU,I,O\nA,2,1\nSource: a; b; c\n');
+    expect(notes.delimiter).toBe(',');
+    expect(notes.categories).toEqual(['I', 'O']);
+    expect(notes.titleGuess).toBeUndefined();
+    // nor does a note with commas in a semicolon file make it a comma file
+    const commasInNote = readCsvData('DMU;I;O\nSee, page, 3\nA;1;2\n');
+    expect(commasInNote.delimiter).toBe(';');
+    expect(commasInNote.categories).toEqual(['I', 'O']);
+    const titledNotes = readCsvData('Bank branches\nDMU,I,O\nA,2,1\nSource: a; b; c\n');
+    expect(titledNotes.delimiter).toBe(',');
+    expect(titledNotes.titleGuess?.headings).toEqual(['DMU', 'I', 'O']);
+    // decimal commas make a semicolon file's rows long enough, read with commas, to look like a table below a title
+    const decimals = readCsvData('DMU;I;O\nA;1,5;2,5\n');
+    expect(decimals.delimiter).toBe(';');
+    expect(decimals.titleGuess).toBeUndefined();
+  });
+
+  test.each([
+    ['a padded title and commas in the headings', 'Title;;\nDMU;Staff, FTE;Loans\nA;2;1\nB;4;3\n', ';'],
+    ['commas in two headings and decimal commas', 'Title;;\nDMU;Staff, FTE;Loans, $m\nA;2,5;7,3\n', ';'],
+    ['a padded title and a footer with commas', 'Bank branches;;\nDMU;I;O\nA;2;1\nSource: Stats NZ, 2025, table 3\n', ';'],
+    ['a typed title with a semicolon and a footer with commas', 'Costs; 2025\nDMU;I;O\nA;2;1\nSource: Stats NZ, 2025, table 3\n', ';'],
+    ['a comma title with a semicolon and a footer with one', 'Report; final\nDMU,I,O\nA,2,1\nSource: a; b\n', ','],
+    ['a comma title with a semicolon and a name with one', 'Report; final\nDMU,I,O\nA; north,2,1\n', ','],
+    ['a semicolon file without a title, with a note with commas under its headings', 'DMU;I;O\nSee, page, 3\nA;1,5;2,5\n', ';'],
+  ])('the separator of a file with %s', (_, text, delimiter) => {
+    const first = readCsvData(text);
+    expect(first.delimiter).toBe(delimiter);
+    const headingRow = first.titleGuess?.headingRow;
+    if (headingRow !== undefined) expect(readCsvData(text, undefined, headingRow).delimiter).toBe(delimiter);
+  });
+
+  test('Yes, No and the decimal mark answer read a file with the separator behind the question', () => {
+    let seed = 5;
+    const pick = <T>(list: T[]) => list[(seed = (seed * 48271) % 2147483647) % list.length]!;
+    let asked = 0;
+    for (let n = 0; n < 3000; n++) {
+      const d = pick([',', ';']);
+      const quote = (cell: string) => (cell.includes(d) && pick([true, false]) ? `"${cell}"` : cell);
+      const title = pick(['Title', 'Banks, 2025', 'Report; final', 'a; b; c', 'Staff, loans, 2025']) + pick([d + d, '']);
+      const headings = ['DMU', pick(['I', 'Staff, FTE', 'Staff; FTE']), pick(['O', 'Loans, $m', 'Loans; $m'])].map(quote);
+      const row = () => [pick(['A', 'A; north', 'B, south']), pick(['2', '2,5', '1.234']), pick(['1', '7.3'])].map(quote);
+      const footer = pick(['', 'Source: a; b; c', 'Source: Stats NZ, 2025, table 3', `Source${d}x`]);
+      const text = [title, headings.join(d), row().join(d), row().join(d), footer, ''].join('\n');
+      const first = readCsvData(text);
+      const answered = readCsvData(text, ',');
+      expect(answered.delimiter, text).toBe(first.delimiter);
+      expect(answered.rows.map((r) => r.line), text).toEqual(first.rows.map((r) => r.line));
+      if (!first.titleGuess) continue;
+      asked++;
+      const table = readCsvData(text, undefined, first.titleGuess.headingRow);
+      expect(table.delimiter, text).toBe(first.delimiter);
+      const named = [table.dmuColumnName, ...table.categories].filter((name) => name !== '' && name !== null);
+      expect(named.map((name) => nameText(name!)), text).toEqual(first.titleGuess.headings);
+    }
+    expect(asked).toBeGreaterThan(500);
+  });
+
+  test('a title row and a headings row do not decide the decimal mark of a semicolon file', () => {
+    // above the headings a comma decimal, and in them a number with a point
+    const text = 'Costs;;\n2,5;;\nDMU;2.5;O\nA;1.234;987\n';
+    expect(guessOf(text)!.headingRow).toBe(3);
+    const table = readCsvData(text, undefined, 3);
+    expect(table.categories).toEqual(['2.5', 'O']);
+    expect(table.decimalQuestion).toBe('1.234');
+    expect(readCsvData(text, '.', 3).rows.map((row) => row.values)).toEqual([[1.234, 987]]);
+  });
+});
+
+test('no data file of the reference cases looks like it has a title', async () => {
+  for (const name of referenceCases()) expect((await readCase(name)).titleGuess, name).toBeUndefined();
 });

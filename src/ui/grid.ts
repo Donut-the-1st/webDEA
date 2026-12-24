@@ -62,6 +62,8 @@ export interface Grid {
   rows: GridRow[];
   /** By column: the file's letter of a column loaded with values but no header, to find it by. */
   fileLetters?: (string | undefined)[];
+  /** By column: its place in the loaded file (1 for column A), see letterOf. Columns added since can be left out at the end. */
+  places?: number[];
   /** By column, as claimNames keeps them. Without them, columns are told apart by their headers alone. */
   names?: (ColumnName | undefined)[];
 }
@@ -117,6 +119,19 @@ export function unheadedLetters(grid: Grid): string[] {
   return (grid.fileLetters ?? []).flatMap((letter, c) =>
     letter && pyStrip(grid.categories[c] ?? '') === '' && grid.rows.some((_, r) => cell(grid, r, c).trim() !== '') ? [letter] : [],
   );
+}
+
+/** The place of a column: the one it has in the loaded file, and for a column added since, the ones after the last in use. */
+function placeOf(grid: Grid, column: number): number {
+  const { places } = grid;
+  // a table that was not loaded: the DMU names are in column A
+  if (!places) return column + 2;
+  return places[column] ?? places.reduce((last, place) => Math.max(last, place), 1) + column - places.length + 1;
+}
+
+/** The letter of a column, as every message and label gives it. It does not change when others are added or removed from a loaded table. */
+export function letterOf(grid: Grid, column: number): string {
+  return columnLetter(placeOf(grid, column));
 }
 
 /** The number of a row as messages and labels give it: the headings are row 1, as in pyDEA's window. */
@@ -328,8 +343,7 @@ export function markedProblem(grid: Grid, column: number, use: ColumnUse | null)
 export function chosenColumnProblem(grid: Grid, roles: readonly (ColumnUse | null)[]): string | null {
   const problems = headerNames(grid).flatMap((heading, c) => {
     if (!roles[c] || heading === grid.names?.[c]?.name) return [];
-    // the DMU names are in column A
-    const column = `Column ${columnLetter(c + 2)} is chosen, but`;
+    const column = `Column ${letterOf(grid, c)} is chosen, but`;
     return [heading === '' ? `${column} it has no heading.` : `${column} its heading <${shownText(heading)}> can't be used.`];
   });
   return problems.length ? problems.join(' ') : null;
@@ -374,6 +388,7 @@ export function gridFromTable(table: DataTable): Grid {
     dmuHeader: table.dmuColumnName === null ? '' : nameText(table.dmuColumnName),
     categories,
     fileLetters: categories.map((c, i) => (c === '' ? columnLetter(table.columns[i]!) : undefined)),
+    places: [...table.columns],
     rows: table.rows.map((row) => {
       const r: GridRow = { name: nameText(row.dmu), values: row.values.map(text) };
       if (typeof row.dmu === 'number') r.original = row.dmu;
@@ -499,8 +514,10 @@ export function removeRows(grid: Grid, rows: ReadonlySet<number>): void {
 export function removeColumns(grid: Grid, columns: ReadonlySet<number>): string[] {
   const removed = [...columns].filter((c) => c < grid.categories.length && columnProblem(grid, c) === null).map((c) => grid.categories[c]!.trim());
   const kept = <T>(list: T[]) => list.filter((_, c) => !columns.has(c));
+  const places = grid.categories.map((_, c) => placeOf(grid, c));
   grid.categories = kept(grid.categories);
   if (grid.fileLetters) grid.fileLetters = kept(grid.fileLetters);
+  if (grid.places) grid.places = kept(places);
   // Array.from: a filter would drop the holes of a sparse array, and move what comes after them
   if (grid.names) grid.names = kept(Array.from(grid.names));
   for (const row of grid.rows) {

@@ -8,7 +8,7 @@
 import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { createBounds } from '../core/restrictions.ts';
-import { columnLetter } from '../io/read-data.ts';
+import { letterOf } from './grid.ts';
 import type { Grid } from './grid.ts';
 
 /** The parameters pyDEA's GUI starts with. */
@@ -339,8 +339,7 @@ export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly
     if (lines) lines[kind] = lines[kind].filter((_, i) => stays[i] ?? true);
   }
   const messages = [...leftOut].map(([name, list]) => {
-    // the DMU names are in column A
-    const now = `column ${columnLetter((grid.names ?? []).findIndex((n) => n?.held && n.name === name) + 2)} is now called ${name}`;
+    const now = `column ${letterOf(grid, (grid.names ?? []).findIndex((n) => n?.held && n.name === name))} is now called ${name}`;
     return list.length === 1
       ? `The weight restriction ${list[0]} was left out, because ${now}. Write it again if it is meant for this column.`
       : `The weight restrictions ${list.join(', ')} were left out, because ${now}. Write them again if they are meant for this column.`;

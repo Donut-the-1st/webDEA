@@ -22,6 +22,8 @@ import {
   isUnnamed,
   markedProblem,
   nameProblems,
+  addColumns,
+  letterOf,
   removeColumns,
   setCell,
   setName,
@@ -229,6 +231,45 @@ describe('columns with values but no heading', () => {
     removeColumns(g, new Set([1]));
     expect(g.fileLetters).toEqual([undefined, 'D']);
     expect(gridToSave(g).rows).toEqual([['A', '2', true]]);
+  });
+
+  test('a column is named by its letter in the file, also after others are added and removed', () => {
+    // the table starts in column B, and column E is empty
+    const g = gridFromTable(readCsvData(',DMU,I,,,O\n,A,2,5,,1\n,B,4,1,,3\n'));
+    const letters = () => g.categories.map((_, c) => letterOf(g, c));
+    expect(letters()).toEqual(['C', 'D', 'F']);
+    addColumns(g, 2);
+    expect(letters()).toEqual(['C', 'D', 'F', 'G', 'H']);
+    removeColumns(g, new Set([0, 3]));
+    expect(letters()).toEqual(['D', 'F', 'H']);
+    addColumns(g, 1);
+    expect(letters()).toEqual(['D', 'F', 'H', 'I']);
+    // a value typed beside the last column adds one too
+    setCell(g, 0, 4, '1');
+    expect(letters()).toEqual(['D', 'F', 'H', 'I', 'J']);
+    // a table that is typed has the letters it would have in a file
+    const typed = emptyGrid(2, 2);
+    addColumns(typed, 1);
+    expect([0, 1, 2].map((c) => letterOf(typed, c))).toEqual(['B', 'C', 'D']);
+  });
+
+  test('the messages about a chosen column have its letter in the file', () => {
+    const g = gridFromTable(readCsvData(',DMU,I,,O\n,A,2,5,1\n,B,4,1,3\n'));
+    claimNames(g, []);
+    g.categories[1] = 'New';
+    const roles = [null, 'input', 'output'] as const;
+    claimNames(g, roles);
+    g.categories[1] = '';
+    claimNames(g, roles);
+    expect(chosenColumnProblem(g, roles)).toBe('Column D is chosen, but it has no heading.');
+    g.categories[1] = '7';
+    expect(chosenColumnProblem(g, roles)).toBe("Column D is chosen, but its heading <7> can't be used.");
+    g.categories[1] = 'Staff';
+    const renames = claimNames(g, roles);
+    const texts = { ABS_WEIGHT_RESTRICTIONS: 'Staff <= 1', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+    expect(leaveOutRestrictions({ params: makeParameters({}), texts, lines: null }, namesTaken(g, roles, renames), g).messages).toEqual([
+      'The weight restriction <Staff <= 1> was left out, because column D is now called Staff. Write it again if it is meant for this column.',
+    ]);
   });
 
   test('saved, they read back the same', async () => {

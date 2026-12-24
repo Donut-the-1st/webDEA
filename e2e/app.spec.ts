@@ -1072,6 +1072,29 @@ test('a column with values but no heading is named, and can be used once a headi
   expect(sheets.find((s) => s.sheet === 'Targets')!.data.flat()).toContain('New');
 });
 
+test('messages and labels name a column by its letter in the file', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile(',DMU,I,,O\n,A,2,5,1\n,B,4,1,3\n'));
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  const header = page.locator('input[data-kind="header"][data-column="1"]');
+  await expect(page.locator('input[data-kind="header"][data-column="2"]')).toHaveAccessibleName('Name of category in column 3 (column E)');
+  await header.fill('New');
+  await page.getByRole('combobox', { name: 'Use New as' }).selectOption('Input');
+  await header.fill('');
+  await expect(page.getByRole('combobox', { name: 'Use column D as' })).toHaveValue('input');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toHaveText('Error: Column D is chosen, but it has no heading.');
+  // an added column has the next letter, and the others keep theirs when one is removed
+  await page.locator('#modify-table summary').click();
+  await page.locator('#add-columns').click();
+  await expect(page.locator('input[data-kind="header"][data-column="3"]')).toHaveAccessibleName('Name of category in column 4 (column F)');
+  await page.getByRole('checkbox', { name: 'Select I for removal' }).check();
+  await page.locator('#remove-columns').click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toHaveText('Error: Column D is chosen, but it has no heading.');
+  await expect(page.locator('input[data-kind="header"][data-column="2"]')).toHaveAccessibleName('Name of category in column 3 (column F)');
+});
+
 test('the warning about columns without a heading follows the table', async ({ page }) => {
   await open(page);
   const lines = page.locator('#messages .heading-warning > div');
@@ -1085,7 +1108,7 @@ test('the warning about columns without a heading follows the table', async ({ p
 
   // removing a column takes its line, and the last line takes the warning
   await page.locator('#modify-table summary').click();
-  await page.getByRole('checkbox', { name: 'Select column 2 for removal' }).check();
+  await page.getByRole('checkbox', { name: 'Select column C for removal' }).check();
   await page.getByRole('button', { name: 'Remove selected columns' }).click();
   await expect(lines).toHaveText(['D'].map(headingLine));
   await page.locator('input[data-kind="header"][data-column="1"]').fill('J');

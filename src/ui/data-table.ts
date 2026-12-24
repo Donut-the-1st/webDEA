@@ -8,7 +8,7 @@
  * selection: the controller owns the grid and is told about every edit.
  */
 import { el } from './dom.ts';
-import { cell, cellKind, columnProblem, headerProblem, isUnnamed, markedProblem, pageCount, tableRow } from './grid.ts';
+import { cell, cellKind, columnProblem, headerProblem, isUnnamed, letterOf, markedProblem, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
 import type { ColumnUse } from './settings.ts';
 
@@ -114,13 +114,13 @@ export class DataTable {
   }
 
   private categoryLabel(c: number): string {
-    return this.grid.categories[c]?.trim() || `column ${c + 1}`;
+    return this.grid.categories[c]?.trim() || `column ${letterOf(this.grid, c)}`;
   }
 
   private headerCell(c: number): HTMLTableCellElement {
     // a column loaded without a header is told apart by the letter the warning gives it
     const letter = this.grid.fileLetters?.[c];
-    const label = `Name of category in column ${c + 1}${letter ? ` (column ${letter} of the file)` : ''}`;
+    const label = `Name of category in column ${c + 1} (column ${letterOf(this.grid, c)}${letter ? ' of the file' : ''})`;
     const input = this.textInput(undefined, this.grid.categories[c] ?? '', label, { 'data-kind': 'header', 'data-column': c });
     if (letter) input.placeholder = `Column ${letter}`;
     const th = el('th', { scope: 'col', 'data-column': c }, input);

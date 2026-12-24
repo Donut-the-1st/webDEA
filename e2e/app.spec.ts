@@ -383,6 +383,57 @@ test('removing the categorical column clears the choice, also when another colum
   await expect(page.locator('#categorical')).toHaveText('none');
 });
 
+for (const [width, height] of [[1280, 720], [320, 640]] as const) {
+  test(`a run error shows beside Run, inside the window, at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await chooseTwoInputs(page);
+    const run = page.getByRole('button', { name: 'Run', exact: true });
+    const error = page.locator('#run-error');
+    await expect(error).toHaveText('');
+    await page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]').fill('8,5');
+    const before = (await run.boundingBox())!;
+    await run.click();
+    const message = 'Error: DMU <A> has <8,5> for category <I2>, which is not a number. Correct it, or stop using I2.';
+    await expect(error).toHaveText(message);
+    await expect(error).toHaveRole('alert');
+    // shown and announced once: not in the message area too
+    await expect(page.getByRole('alert').filter({ hasText: 'which is not a number' })).toHaveCount(1);
+    await expect(error).toBeInViewport({ ratio: 1 });
+    // Run has not moved from under the pointer, and the error is just above it
+    expect(await run.boundingBox()).toEqual(before);
+    const box = (await error.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(before.y);
+    expect(before.y - box.y - box.height).toBeLessThan(20);
+    // the end of the page can still be scrolled clear of the taller bar
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const footer = (await page.locator('footer').boundingBox())!;
+    expect(footer.y + footer.height).toBeLessThanOrEqual((await page.locator('.run-bar').boundingBox())!.y);
+  });
+}
+
+test('the run error goes when a run starts or the data is replaced', async ({ page }) => {
+  await chooseTwoInputs(page);
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  const error = page.locator('#run-error');
+  const i2 = page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]');
+  await i2.fill('-1');
+  await run.click();
+  await expect(error).toContainText('Values must not be negative.');
+  await i2.fill('10');
+  await runAndWait(page);
+  await expect(error).toHaveText('');
+  // an error of the run itself, from the worker, shows there too, and only there
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  for (const name of ['I1', 'I2']) await page.getByRole('combobox', { name: `Use ${name} as` }).selectOption('Not used');
+  await run.click();
+  await expect(error).toHaveText('Error: Both input and output categories must be specified');
+  await expect(page.locator('#messages')).toHaveText('');
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.locator('#data-file').setInputFiles(csvFile(TWO_INPUTS));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await expect(error).toHaveText('');
+});
+
 test('one column can be the categorical variable', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,C1,C2\nA,1,3,1,2\nB,4,1,2,1\n'));

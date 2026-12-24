@@ -118,12 +118,30 @@ client.ready.then(
 
 // ---------------------------------------------------------------- errors
 
+function errorText(error: unknown, what: string): string {
+  if (error instanceof UserError) return error.message;
+  return `${what}: ${error instanceof Error ? error.message : String(error)}`;
+}
+
 function reportError(error: unknown, what: string): void {
   // cancelling a run stops the worker, and with it the files that waited for the run
   if (error instanceof DOMException && error.name === 'AbortError') return void showMessage('warning', `${what}, because the run was cancelled. Try again.`);
-  if (error instanceof UserError) showMessage('error', error.message);
-  else showMessage('error', `${what}: ${error instanceof Error ? error.message : String(error)}`);
+  showMessage('error', errorText(error, what));
 }
+
+/** Shows why a run stopped beside the Run button, where it is in view; '' takes it away. */
+function showRunError(text: string): void {
+  const box = $('run-error');
+  box.textContent = text && `Error: ${text}`;
+  // a long message scrolls, also with the keyboard
+  if (text) box.tabIndex = 0;
+  else box.removeAttribute('tabindex');
+}
+
+// the page leaves room below it for the run bar, which an error makes taller
+new ResizeObserver(([bar]) => {
+  document.documentElement.style.setProperty('--run-bar-height', `${bar!.borderBoxSize[0]!.blockSize}px`);
+}).observe(document.querySelector('.run-bar')!);
 
 // ---------------------------------------------------------------- data table
 
@@ -247,6 +265,7 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   // it is about the columns of the data being replaced
   headingWarning?.remove();
   headingWarning = null;
+  showRunError('');
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
   claimNames(grid, state.roles);
@@ -802,9 +821,10 @@ cancelButton.addEventListener('click', () => {
 async function run(): Promise<void> {
   if (state.running) return;
   clearMessages();
+  showRunError('');
   // pyDEA's order, and before the restrictions are checked, so that a run that stops here loses none
   const problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
-  if (problem) return void showMessage('error', problem);
+  if (problem) return showRunError(problem);
   const weightsOk = validateWeights();
   if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
   const input = gridToInput(state.grid);
@@ -840,7 +860,7 @@ async function run(): Promise<void> {
     if (error instanceof DOMException && error.name === 'AbortError') status.textContent = 'Cancelled.';
     else {
       status.textContent = 'The run stopped with an error.';
-      reportError(error, 'The run failed');
+      showRunError(errorText(error, 'The run failed'));
     }
   } finally {
     state.running = false;

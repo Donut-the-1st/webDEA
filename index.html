@@ -184,6 +184,8 @@
     </main>
 
     <section class="run-bar" aria-label="Run">
+      <!-- first, so that it grows the bar upwards and Run stays where it is -->
+      <div id="run-error" class="run-error" role="alert"></div>
       <button type="button" id="run" class="primary">Run</button>
       <button type="button" id="cancel" disabled>Cancel</button>
       <progress id="progress" max="1" value="0" aria-label="Progress"></progress>

@@ -9,8 +9,8 @@
  */
 import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
-import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategories } from '../core/params.ts';
-import { chosenCategories, describeRestrictionProblems } from '../core/restrictions.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, parameterList, pyStrip } from '../core/params.ts';
+import { chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, renameCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
@@ -25,6 +25,7 @@ import {
   claimColumn,
   claimNames,
   columnNames,
+  namesBefore,
   namesTaken,
   describeRepeatedHeadings,
   dataRowIndices,
@@ -45,7 +46,10 @@ import {
 import type { Grid } from './grid.ts';
 import {
   checkRestrictions,
+  followEdit,
   leaveOutRestrictions,
+  renameInText,
+  storeTypedLines,
   defaultParameters,
   dropUnusable,
   fitToData,
@@ -95,6 +99,8 @@ const state = {
   params: defaultParameters(),
   paramsFile: null as string | null,
   weightTexts: { ABS_WEIGHT_RESTRICTIONS: '', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' } as Record<RestrictionKind, string>,
+  /** The texts when they were last the same as the parameters (pyDEA's written_text): only a text that the user changed since is stored. */
+  storedTexts: { ABS_WEIGHT_RESTRICTIONS: '', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' } as Record<RestrictionKind, string>,
   weightLines: null as Record<RestrictionKind, CheckedLine[]> | null,
   solution: null as Solution | null,
   running: false,
@@ -195,15 +201,13 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     state.roles[column] = role;
     // a column being chosen takes its name, if a change of cells left it without
     // one; a column being unticked still has its name here
-    if (role && !state.grid.names![column]?.held) {
-      renameEverywhere(claimNames(state.grid, state.roles, undefined, column), column);
-    }
+    const renamed = role !== null && !state.grid.names![column]?.held && takeNames(undefined, column);
     // the list can be used only for a column that can then have a name
     const { name } = state.grid.names![column]!;
     state.params = setRole(state.params, name, role === 'categorical' ? null : role);
     if (role === 'categorical') state.params = { ...state.params, CATEGORICAL_CATEGORY: name };
     else if (state.params.CATEGORICAL_CATEGORY === name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
-    columnsChanged();
+    columnsChanged(undefined, renamed);
   },
 });
 
@@ -222,35 +226,46 @@ modifyTable.addEventListener('toggle', () => {
 /**
  * Renames categories, all at once, in the parameters and the weights editor.
  * Restrictions that a column would get only by its new name are left out, and
- * the user is told. `ticked` is a column being chosen (namesTaken).
+ * the user is told. Everything else in the editor stays as it was typed.
+ * `ticked` is a column being chosen (namesTaken).
  */
 function renameEverywhere(renames: readonly [string, string][], ticked?: number): void {
   if (!renames.length) return;
+  storeWeights();
+  const names = namesBefore(state.grid, renames);
   const taken = namesTaken(state.grid, state.roles, renames, ticked);
-  const left = leaveOutRestrictions({ params: state.params, texts: state.weightTexts, lines: state.weightLines }, taken, state.grid);
+  const left = leaveOutRestrictions({ params: state.params, texts: state.weightTexts, lines: state.weightLines }, taken, state.grid, names);
   state.params = left.params;
   state.weightTexts = left.texts;
   state.weightLines = left.lines;
   if (left.messages.length) showMessage('warning', el('div', {}, ...left.messages.map((line) => el('div', {}, line))));
-  const categories = categoryNames(state.grid);
-  state.params = renameCategories(state.params, renames, categories);
-  for (const { name: kind } of RESTRICTION_KINDS) {
-    state.weightTexts[kind] = state.weightTexts[kind]
-      .split('\n')
-      .map((line) => (pyStrip(line) ? renameCategories(makeParameters({ [kind]: line }), renames, categories)[kind] : line))
-      .join('\n');
-  }
-  renderWeights();
+  state.params = renameCategories(state.params, renames, names);
+  for (const { name: kind } of RESTRICTION_KINDS) state.weightTexts[kind] = renameInText(state.weightTexts[kind], kind, renames, names);
+  state.storedTexts = { ...state.weightTexts };
+}
+
+/**
+ * Columns take and give up names (claimNames), and the parameters and
+ * restrictions follow. Returns whether a column that could use its name has
+ * another one, chosen or not: the lines must then be checked again.
+ */
+function takeNames(edited?: readonly number[], ticked?: number): boolean {
+  const before = state.grid.names?.map((own) => (own?.held ? own.name : undefined));
+  renameEverywhere(claimNames(state.grid, state.roles, edited, ticked), ticked);
+  return state.grid.names!.some((own, c) => before?.[c] !== undefined && own !== undefined && own.name !== before[c]);
 }
 
 /**
  * After the table or a choice changed: columns take and give up names, and the
  * parameters and restrictions follow. `edited` is given when only cells
- * changed (claimNames).
+ * changed (claimNames). `renamed` says that columns were renamed just before.
+ * Without a new name only the marked lines are checked again, as another can be
+ * half typed.
  */
-function columnsChanged(edited?: readonly number[]): void {
-  renameEverywhere(claimNames(state.grid, state.roles, edited));
+function columnsChanged(edited?: readonly number[], renamed = false): void {
+  renamed = takeNames(edited) || renamed;
   state.params = dropUnusable(state.params, categoryNames(state.grid));
+  if (renamed || hasMarks()) checkWeights(!renamed);
   table.refreshColumns(state.roles);
   renderAfterCategories();
 }
@@ -308,6 +323,7 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   state.params = cleared;
   // the restrictions belong to the old data (pyDEA's remove_all_weights)
   for (const { name } of RESTRICTION_KINDS) state.weightTexts[name] = '';
+  state.storedTexts = { ...state.weightTexts };
   state.weightLines = null;
   table.page = 1;
   table.selectedRows.clear();
@@ -864,15 +880,9 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   const unused = missing ? [...missing.map(notInData), ...unusedMarks(loaded, params, missing)] : [];
   // with the data kept, the weights editor stays as it is, with lines not validated yet, as in pyDEA
   if (missing) {
-    // the weights editor keeps only restrictions it can read (pyDEA's
-    // WeightFrame), also on columns that can be used but are not chosen
-    for (const { name } of RESTRICTION_KINDS) {
-      const { lines } = checkRestrictions(restrictionsText(params[name]), name, columnNames(state.grid), categories);
-      for (const line of lines) if (line.error) unused.push(`The weight restriction <${pyStrip(line.text)}> was left out: ${line.error}`);
-      const kept = lines.filter((line) => !line.error).map((line) => line.text);
-      params[name] = kept.join('; ');
-      state.weightTexts[name] = kept.join('\n');
-    }
+    // it shows every restriction of the file, also one that can't be used
+    for (const { name } of RESTRICTION_KINDS) state.weightTexts[name] = restrictionsText(params[name]);
+    state.storedTexts = { ...state.weightTexts };
     state.weightLines = null;
   }
   const normalized = normalizeLoaded(params, categories);
@@ -883,8 +893,9 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   $('params-file-name').textContent = `Parameters loaded from file: ${paramsFile.name}`;
   renderTable();
   columnsChanged();
-  renderWeights();
   if (missing) {
+    checkWeights();
+    unused.push(...describeUnusableRestrictions(state.params, new Set(columnNames(state.grid))));
     unused.push(...describeRepeatedHeadings(state.grid, [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]));
     const bad = badChosenCells(state.grid, state.roles);
     if (bad) unused.push(bad);
@@ -892,6 +903,9 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   }
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }
+
+/** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
+let savedWarning: HTMLElement | null = null;
 
 $('params-save').addEventListener('click', () => {
   validateWeights();
@@ -904,17 +918,37 @@ $('params-save').addEventListener('click', () => {
       `The parameters file can't be loaded again in full: ${lost.map((name) => `<${name}>`).join(', ')} contains a # or a line break, which the file format can't hold. Rename the category or the data file, then save again.`,
     );
   }
+  savedWarning?.remove();
+  const unusable = describeUnusableRestrictions(params, new Set(columnNames(state.grid)));
+  savedWarning = unusable.length ? showMessage('warning', el('div', {}, ...unusable.map((line) => el('div', {}, line)))) : null;
 });
 
 // ---------------------------------------------------------------- weights editor
+
+/** A box's lines that can't be used, with the reasons. */
+function weightErrors(kind: RestrictionKind): HTMLElement[] {
+  return (state.weightLines?.[kind] ?? []).flatMap((line, i) => (line.error ? [el('li', {}, `Line ${i + 1}: ${line.error}`)] : []));
+}
+
+/** Whether a line is marked. */
+function hasMarks(): boolean {
+  return state.weightLines !== null && Object.values(state.weightLines).some((lines) => lines.some((l) => l.error));
+}
+
+/** The warning beside Run, as long as a line is marked. */
+function renderWeightsNotice(): void {
+  const text = hasMarks() ? "Some of the weight restrictions can't be used. Run stops until they are corrected or deleted. For details, see the Weights editor tab." : '';
+  const notice = $('weights-warning');
+  // it is announced when it is written, so not again while it stays the same
+  if (notice.textContent !== text) notice.textContent = text;
+}
 
 function renderWeights(): void {
   const container = $('weights');
   container.replaceChildren(
     ...RESTRICTION_KINDS.map(({ name, label, example }) => {
       const id = `weights-${name}`;
-      const lines = state.weightLines?.[name] ?? [];
-      const errors = lines.flatMap((line, i) => (line.error ? [el('li', {}, `Line ${i + 1}: ${line.error}`)] : []));
+      const errors = weightErrors(name);
       const textarea = el('textarea', {
         id,
         rows: 5,
@@ -938,33 +972,54 @@ function renderWeights(): void {
   const tab = $('tab-weights');
   const anySet = RESTRICTION_KINDS.some(({ name }) => state.params[name] !== '');
   tab.textContent = anySet ? 'Weights editor*' : 'Weights editor';
-  const hasErrors = state.weightLines && Object.values(state.weightLines).some((lines) => lines.some((l) => l.error));
-  $('weights-warning').textContent = hasErrors ? "Some of the weight restrictions can't be used. Run stops until they are corrected or deleted. For details, see the Weights editor tab." : '';
+  renderWeightsNotice();
 }
 
 $('weights').addEventListener('input', (event) => {
   const textarea = event.target as HTMLTextAreaElement;
-  state.weightTexts[textarea.dataset.kind as RestrictionKind] = textarea.value;
+  const kind = textarea.dataset.kind as RestrictionKind;
+  state.weightTexts[kind] = textarea.value;
+  if (!state.weightLines) return;
+  // the marks go with their lines; the box itself stays as it is, with the focus
+  state.weightLines[kind] = followEdit(state.weightLines[kind], textarea.value);
+  const errors = weightErrors(kind);
+  $(`weights-${kind}-errors`).replaceChildren(...errors);
+  textarea.setAttribute('aria-invalid', String(errors.length > 0));
+  renderWeightsNotice();
 });
 
-/** pyDEA's on_validate_weights: the parameters get every line, and those that can't be used are marked. Returns whether all can be used. */
+/** Copies the lines that the user changed into the parameters, also those that can't be used. */
+function storeWeights(): void {
+  state.params = storeTypedLines(state.params, state.weightTexts, state.storedTexts);
+  state.storedTexts = { ...state.weightTexts };
+}
+
+/** pyDEA's on_validate_weights: stores the typed lines and marks those that can't be used. Returns whether all can be used. */
 function validateWeights(): boolean {
+  storeWeights();
+  return checkWeights();
+}
+
+/**
+ * Marks the lines that can't be used, and returns whether all can (pyDEA's
+ * check_lines). With `markedOnly`, only the lines that carry a mark are checked.
+ */
+function checkWeights(markedOnly = false): boolean {
   const names = columnNames(state.grid);
   // until there are an input and an output, a run asks for them first, so no
   // line is marked because its column is not chosen
   const chosen = [...(chosenCategories(state.params) ?? names)];
   const lines = {} as Record<RestrictionKind, CheckedLine[]>;
   for (const { name } of RESTRICTION_KINDS) {
-    const checked = checkRestrictions(state.weightTexts[name], name, names, chosen);
-    lines[name] = checked.lines;
-    state.params = { ...state.params, [name]: checked.value };
+    lines[name] = checkRestrictions(state.weightTexts[name], name, names, chosen).lines;
+    if (markedOnly) lines[name] = lines[name].map((line, i) => (state.weightLines?.[name][i]?.error ? line : { text: line.text }));
   }
   state.weightLines = lines;
   const active = document.activeElement as HTMLTextAreaElement | null;
   const focusedKind = active?.dataset.kind;
   renderWeights();
   if (focusedKind) document.querySelector<HTMLTextAreaElement>(`textarea[data-kind="${focusedKind}"]`)?.focus();
-  return !Object.values(lines).some((l) => l.some((line) => line.error));
+  return !hasMarks();
 }
 
 $('validate-weights').addEventListener('click', () => {

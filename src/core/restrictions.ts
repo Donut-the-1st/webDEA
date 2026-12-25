@@ -1,13 +1,14 @@
 /**
  * The rules for weight restrictions: how the text of one is read into its
- * parts, and whether these can be used with the chosen inputs and outputs. A
- * port of pyDEA's weight_restrictions.py. The models use only the bounds that
- * the parts give.
+ * parts, whether these can be used with the chosen inputs and outputs, and how
+ * its categories are renamed. A port of pyDEA's weight_restrictions.py, and of
+ * the renaming in its parameters.py. The models use only the bounds that the
+ * parts give.
  *
  * Accepted forms: `Cat <= v`, `Cat >= v`, `v <= Cat`, `v >= Cat`, and the
  * same with `A/B` (price ratio) in place of `Cat`.
  */
-import { DeaError, isPyFloat, parameterItems, parameterList, pyFloat, pyStrip } from './params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, isPyFloat, parameterItems, parameterList, pyFloat, pyStrip } from './params.ts';
 import type { Parameters } from './params.ts';
 import { formatG } from './pyformat.ts';
 
@@ -67,17 +68,27 @@ function splitCategories(side: string, kind: RestrictionKind, names: ReadonlySet
 
 /**
  * The index of the side that has the category or price ratio (pyDEA's
- * _find_category_side); the other side is its bound. This is the side that
+ * find_category_side); the other side is its bound. This is the side that
  * names columns of the data. If both do, it is the one whose other side is a
- * number, because a column can be called like the bound. If none does, it is
- * the side that is not a number. The left side is used if that does not decide
- * it. `upper`, the side that is less than the other, is used if both sides name
- * columns and both or none are numbers.
+ * number, because a column can be called like the bound. For the same reason, a
+ * number that names a column is the bound if the other side is neither a number
+ * nor a column. If no side names columns, it is the side that is not a number.
+ * The left side is used if that does not decide it. `upper`, the side that is
+ * less than the other, is used if both sides name columns and both or none are
+ * numbers.
  */
 function categorySide(sides: readonly string[], upper: number, kind: RestrictionKind, names: ReadonlySet<string>): number {
   const naming = [upper, 1 - upper].filter((i) => splitCategories(sides[i]!, kind, names).every((c) => names.has(c)));
-  const side = naming.find((i) => isPyFloat(sides[1 - i]!)) ?? naming[0];
-  return side ?? (isPyFloat(sides[0]!) && !isPyFloat(sides[1]!) ? 1 : 0);
+  const side = naming.find((i) => isPyFloat(sides[1 - i]!));
+  if (side !== undefined) return side;
+  if (naming.length === 1 && isPyFloat(sides[naming[0]!]!)) return 1 - naming[0]!;
+  return naming[0] ?? (isPyFloat(sides[0]!) && !isPyFloat(sides[1]!) ? 1 : 0);
+}
+
+/** The texts on both sides of the sign of a restriction, and which of them is less than the other; null without a sign. */
+function splitSides(text: string): { sides: string[]; upper: number } | null {
+  const sign = ['<=', '>='].find((s) => text.includes(s));
+  return sign === undefined ? null : { sides: text.split(sign), upper: sign === '<=' ? 0 : 1 };
 }
 
 /**
@@ -87,10 +98,10 @@ function categorySide(sides: readonly string[], upper: number, kind: Restriction
  * restrictionProblem.
  */
 export function readRestriction(text: string, kind: RestrictionKind, names: ReadonlySet<string>): Restriction {
-  const sign = ['<=', '>='].find((s) => text.includes(s));
-  if (!sign) throw new DeaError('Unexpected constraint type, supported types >= and <=');
-  const upper = sign === '<=' ? 0 : 1;
-  const sides = text.split(sign).map(pyStrip);
+  const split = splitSides(text);
+  if (!split) throw new DeaError('Unexpected constraint type, supported types >= and <=');
+  const { upper } = split;
+  const sides = split.sides.map(pyStrip);
   const cannotParse = () => new DeaError(`Cannot parse constraint: ${text}`);
   if (sides.length !== 2) throw cannotParse();
   const side = categorySide(sides, upper, kind, names);
@@ -138,6 +149,28 @@ export function chosenCategories(params: Parameters): Set<string> | null {
   return inputs.length && outputs.length ? new Set([...inputs, ...outputs]) : null;
 }
 
+/** The restrictions that can't be used, by kind and in the order written, each with the reason (pyDEA's find_problems). */
+function unusableRestrictions(params: Parameters, names: ReadonlySet<string>, chosen: ReadonlySet<string>): { kind: RestrictionKind; text: string; problem: string }[] {
+  return (Object.keys(KIND_NAMES) as RestrictionKind[]).flatMap((kind) =>
+    parameterItems(params[kind]).flatMap((text) => {
+      const problem = checkRestriction(text, kind, names, chosen);
+      return problem === null ? [] : [{ kind, text, problem }];
+    }),
+  );
+}
+
+/**
+ * A message for each restriction that can't be used, for when parameters are
+ * loaded or saved (pyDEA's describe_problems). Until there are an input and an
+ * output, none is named because its column is not chosen.
+ */
+export function describeUnusableRestrictions(params: Parameters, names: ReadonlySet<string>): string[] {
+  return unusableRestrictions(params, names, chosenCategories(params) ?? names).map(
+    // not all reasons end with a full stop
+    ({ text, problem }) => `The weight restriction <${text}> can't be used: ${problem.replace(/\.$/, '')}. Run stops until it is corrected or deleted.`,
+  );
+}
+
 /**
  * The message that stops a run (pyDEA's describe_restriction_problems): what
  * to do, then a line for each restriction that can't be used. null if all can
@@ -146,12 +179,7 @@ export function chosenCategories(params: Parameters): Set<string> | null {
 export function describeRestrictionProblems(params: Parameters, names: ReadonlySet<string>): string | null {
   const chosen = chosenCategories(params);
   if (!chosen) return null;
-  const lines = (Object.keys(KIND_NAMES) as RestrictionKind[]).flatMap((kind) =>
-    parameterItems(params[kind]).flatMap((text) => {
-      const problem = checkRestriction(text, kind, names, chosen);
-      return problem === null ? [] : [`${KIND_NAMES[kind]} <${text}>: ${problem}`];
-    }),
-  );
+  const lines = unusableRestrictions(params, names, chosen).map(({ kind, text, problem }) => `${KIND_NAMES[kind]} <${text}>: ${problem}`);
   if (!lines.length) return null;
   const summary =
     lines.length === 1
@@ -194,4 +222,90 @@ export function createBounds(texts: readonly string[], names: ReadonlySet<string
 /** Whether a bound is given (not pyDEA's None). A bound of 0 is one. */
 export function isSet(bound: number | null): bound is number {
   return bound !== null;
+}
+
+/**
+ * The category or price ratio of a restriction (pyDEA's
+ * find_category_name_in_restrictions), on the side that readRestriction takes,
+ * with its position; null if the text can't be split into two sides.
+ */
+function restrictedPart(text: string, kind: RestrictionKind, names: ReadonlySet<string>): { name: string; start: number } | null {
+  const split = splitSides(text);
+  if (split?.sides.length !== 2) return null;
+  const { sides, upper } = split;
+  const side = categorySide(sides.map(pyStrip), upper, kind, names);
+  const name = pyStrip(sides[side]!);
+  // the sign has two characters
+  return name === '' ? null : { name, start: (side === 1 ? sides[0]!.length + 2 : 0) + sides[side]!.indexOf(name) };
+}
+
+/** The two categories of a price ratio, or null if there are not two. */
+function ratioCategories(ratio: string): [string, string] | null {
+  const parts = ratio.split('/').map(pyStrip);
+  return parts.length === 2 ? (parts as [string, string]) : null;
+}
+
+/**
+ * The categories that a restriction names: both of a price ratio, and none if
+ * it can't be split into its parts. `names` are the names of all columns of
+ * the data.
+ */
+export function restrictionCategories(kind: RestrictionKind, text: string, names: ReadonlySet<string>): string[] {
+  const found = restrictedPart(text, kind, names);
+  if (!found) return [];
+  return kind === 'PRICE_RATIO_RESTRICTIONS' ? (ratioCategories(found.name) ?? []) : [found.name];
+}
+
+/**
+ * A restriction with its categories renamed (pyDEA's renamed_value). The rest
+ * of its text stays, except for spaces around the `/` of a renamed price
+ * ratio. One that can't be split into its parts is returned as it is. `names`
+ * are the names of all columns before the change.
+ */
+export function renameRestriction(text: string, kind: RestrictionKind, newNames: ReadonlyMap<string, string>, names: ReadonlySet<string>): string {
+  const found = restrictedPart(text, kind, names);
+  if (!found) return text;
+  // only the two categories: a third one can be called like the ratio
+  const categories = kind === 'PRICE_RATIO_RESTRICTIONS' ? ratioCategories(found.name) : [found.name];
+  if (!categories?.some((c) => newNames.has(c))) return text;
+  return text.slice(0, found.start) + categories.map((c) => newNames.get(c) ?? c).join('/') + text.slice(found.start + found.name.length);
+}
+
+/** Renames, given as [old name, new name], by old name. */
+export function newNamesOf(renames: readonly (readonly [string, string])[]): Map<string, string> {
+  const newNames = new Map<string, string>();
+  for (const [old, name] of renames) if (old !== name && !newNames.has(old)) newNames.set(old, name);
+  return newNames;
+}
+
+/** Renames one category, see renameCategories. */
+export function renameCategory(params: Parameters, oldName: string, newName: string): Parameters {
+  return renameCategories(params, [[oldName, newName]]);
+}
+
+/**
+ * pyDEA's Parameters.change_category_names: renames categories, given as
+ * [old name, new name], all at once, so that they can also swap names, in every
+ * parameter that names categories, also inside weight restrictions and in
+ * either part of a price ratio. A parameter that changes is written back joined
+ * by '; ', in its order. `names` are the names of all columns before the
+ * change, besides the old ones in `renames`: they tell a category called by a
+ * number from the bound of its restriction.
+ */
+export function renameCategories(params: Parameters, renames: readonly (readonly [string, string])[], names: readonly string[] = []): Parameters {
+  const result = { ...params };
+  const newNames = newNamesOf(renames);
+  const known = new Set([...names, ...newNames.keys()]);
+  for (const name of CATEGORY_AND_DATA_PARAMETERS) {
+    if (name === 'DATA_FILE' || name === 'OUTPUT_FILE') continue;
+    if (name === 'CATEGORICAL_CATEGORY') {
+      result[name] = newNames.get(params[name]) ?? params[name];
+      continue;
+    }
+    const isRestrictions = name === 'ABS_WEIGHT_RESTRICTIONS' || name === 'VIRTUAL_WEIGHT_RESTRICTIONS' || name === 'PRICE_RATIO_RESTRICTIONS';
+    const items = isRestrictions ? parameterItems(params[name]) : parameterList(params[name]);
+    const renamed = items.map((item) => (isRestrictions ? renameRestriction(item, name, newNames, known) : (newNames.get(item) ?? item)));
+    if (renamed.some((item, i) => item !== items[i])) result[name] = renamed.join('; ');
+  }
+  return result;
 }

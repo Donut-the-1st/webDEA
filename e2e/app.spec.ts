@@ -729,7 +729,7 @@ test('every name of a parameters file that is not used is named', async ({ page 
   await expect(messages).toContainText('Category: <q> cannot be chosen as a categorical variable');
   await expect(messages).toContainText('The parameters mark <w> as non-discretionary, but it is not one of their inputs or outputs.');
   await expect(messages).toContainText('The parameters mark <X> as weakly disposable, but it is not one of their inputs or outputs.');
-  await expect(messages).toContainText('The weight restriction <nn <= 2> was left out:');
+  await expect(messages).toContainText("The weight restriction <nn <= 2> can't be used: There is no column called nn. Run stops until it is corrected or deleted.");
 });
 
 test('a run error can be closed, takes little of a small window and can be scrolled with the keyboard', async ({ page }) => {
@@ -1014,9 +1014,11 @@ const ISSUE_DATA = 'DMU,I1,I2,O1\nA,2,5,1\nB,4,2,3\nC,3,3,2\nD,6,1,4\n';
 const MULTIPLIER = '<DEA_FORM> {multi}\n<RETURN_TO_SCALE> {CRS}\n<ORIENTATION> {input}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n';
 const absoluteBox = (page: Page) => page.getByLabel('Enter absolute weight restrictions:');
 const ratioBox = (page: Page) => page.getByLabel('Enter price ratio weight restrictions:');
+const absoluteErrors = (page: Page) => page.locator('#weights-ABS_WEIGHT_RESTRICTIONS-errors li');
 const heading = (page: Page, column: number) => page.locator(`input[data-kind="header"][data-column="${column}"]`);
 const roleList = (page: Page, name: string) => page.getByRole('combobox', { name: `Use ${name} as`, exact: true });
 const validate = (page: Page) => page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+const cannotBeUsed = (line: string, why: string) => `The weight restriction <${line}> can't be used: ${why} Run stops until it is corrected or deleted.`;
 
 /** Loads data with its inputs and outputs, and opens the weights editor. */
 async function openWithChoices(page: Page, data = ISSUE_DATA, inputs = 'I1;I2', output = 'O1', more = ''): Promise<void> {
@@ -1039,6 +1041,21 @@ async function expectStopped(page: Page, message: string): Promise<void> {
 }
 const ONE_UNUSABLE = "1 weight restriction can't be used. Correct or delete it, then run again.\n";
 
+/** The value of a parameter as it is written in a saved file. */
+const valueIn = (file: string, name = 'ABS_WEIGHT_RESTRICTIONS') => new RegExp(`^<${name}> \\{(.*)\\}\\r?$`, 'm').exec(file)?.[1];
+
+for (const validated of [false, true]) {
+  test(`a typed restriction stays when another heading changes, ${validated ? '' : 'not '}validated (pyDEA issue 42)`, async ({ page }) => {
+    await openWithChoices(page);
+    await absoluteBox(page).fill('I2 <= 0.01');
+    if (validated) await validate(page);
+    await heading(page, 0).fill('Staff');
+    await expect(absoluteBox(page)).toHaveValue('I2 <= 0.01');
+    expect(await scoresOf(page)).toEqual({ A: '0.666667', B: '1.000000', C: '0.888889', D: '0.906667' });
+    await expect(absoluteBox(page)).toHaveValue('I2 <= 0.01');
+  });
+}
+
 test('a restriction keeps its name and is not lost when its column is renamed while it is not chosen (pyDEA issue 37)', async ({ page }) => {
   await openWithChoices(page);
   await absoluteBox(page).fill('I2 <= 0.01');
@@ -1055,6 +1072,143 @@ test('a restriction keeps its name and is not lost when its column is renamed wh
   await absoluteBox(page).fill('X <= 0.01');
   expect((await scoresOf(page)).D).toBe('0.906667');
 });
+
+test('a restriction with its column on the right follows a heading that is a number (pyDEA issue 57)', async ({ page }) => {
+  await openWithChoices(page, 'DMU,1,2,O\nA,5,10,1\nB,8,5,1\nC,6,9,1\n', '1;2', 'O');
+  await absoluteBox(page).fill('0.05 >= 1');
+  const scores = { A: '0.775000', B: '1.000000', C: '0.788889' };
+  expect(await scoresOf(page)).toEqual(scores);
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await heading(page, 0).fill('Staff');
+  await expect(absoluteBox(page)).toHaveValue('0.05 >= Staff');
+  expect(await scoresOf(page)).toEqual(scores);
+});
+
+test('loading parameters shows every restriction, marks those that cannot be used and warns; Run stops on them', async ({ page }) => {
+  await openWithChoices(
+    page,
+    'DMU,I1,I2,O1,O1\nA,2,x,1,1\nB,4,2,3,1\n',
+    'I1;I2;I9',
+    'O1',
+    '<ABS_WEIGHT_RESTRICTIONS> {Beds <= 1; I1 <= 5}\n<VIRTUAL_WEIGHT_RESTRICTIONS> {I2 >= 0.1; nonsense; O1 <= 7}\n<PRICE_RATIO_RESTRICTIONS> {I1/I2 >= 0.1; I1 <= 5}\n',
+  );
+  // one warning, in this order
+  await expect(page.locator('#messages .message > div > div')).toHaveText([
+    'The parameters name <I9>, which is not in the data.',
+    cannotBeUsed('Beds <= 1', 'There is no column called Beds.'),
+    cannotBeUsed('nonsense', 'Unexpected constraint type, supported types >= and <=.'),
+    cannotBeUsed('I1 <= 5', 'This is not a price ratio. Move it to the absolute or virtual restrictions.'),
+    'Columns D and E are both called O1. Column D is used.',
+    'DMU <A> has <x> for category <I2>, which is not a number. Correct it, or stop using I2.',
+  ]);
+  const boxes: [string, string, string][] = [
+    ['ABS_WEIGHT_RESTRICTIONS', 'Beds <= 1\nI1 <= 5', 'Line 1: There is no column called Beds.'],
+    ['VIRTUAL_WEIGHT_RESTRICTIONS', 'I2 >= 0.1\nnonsense\nO1 <= 7', 'Line 2: Unexpected constraint type, supported types >= and <='],
+    ['PRICE_RATIO_RESTRICTIONS', 'I1/I2 >= 0.1\nI1 <= 5', 'Line 2: This is not a price ratio. Move it to the absolute or virtual restrictions.'],
+  ];
+  const expectShown = async () => {
+    for (const [kind, text, error] of boxes) {
+      await expect(page.locator(`#weights-${kind}`)).toHaveValue(text);
+      await expect(page.locator(`#weights-${kind}`)).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator(`#weights-${kind}-errors li`)).toHaveText([error]);
+    }
+    await expect(page.locator('#weights-warning')).toHaveText(NOTICE);
+  };
+  await expectShown();
+  await page.locator('input[data-kind="cell"][data-row="0"][data-column="1"]').fill('5');
+  for (let i = 0; i < 2; i++) {
+    await expectStopped(
+      page,
+      "3 weight restrictions can't be used. Correct or delete them, then run again.\n" +
+        'Absolute <Beds <= 1>: There is no column called Beds.\n' +
+        'Virtual <nonsense>: Unexpected constraint type, supported types >= and <=\n' +
+        'Price ratio <I1 <= 5>: This is not a price ratio. Move it to the absolute or virtual restrictions.',
+    );
+    await expectShown();
+  }
+});
+
+test('validated lines that cannot be used stay after an unrelated rename, and Run stops on them', async ({ page }) => {
+  await openWithChoices(page);
+  await absoluteBox(page).fill('Staf <= 0.05\nI1 <= 5');
+  await validate(page);
+  await heading(page, 1).fill('X');
+  for (let i = 0; i < 2; i++) {
+    await expect(absoluteBox(page)).toHaveValue('Staf <= 0.05\nI1 <= 5');
+    await expect(absoluteErrors(page)).toHaveText(['Line 1: There is no column called Staf.']);
+    await expectStopped(page, `${ONE_UNUSABLE}Absolute <Staf <= 0.05>: There is no column called Staf.`);
+  }
+  expect(valueIn(await saveFromParametersTab(page))).toBe('Staf <= 0.05; I1 <= 5');
+});
+
+/** Saves from the Parameters tab, where the button is. */
+async function saveFromParametersTab(page: Page): Promise<string> {
+  await page.locator('#tab-params').click();
+  const saved = await saveParameters(page);
+  await page.locator('#tab-weights').click();
+  return saved;
+}
+
+const WITH_2020 = 'DMU,I1,I2,2020,O1\nA,2,5,1,1\nB,4,2,1,3\nC,3,3,1,2\nD,6,1,1,4\n';
+/** No DMU can have a weight of 2020 or more, so a run without valid scores used the restriction. */
+async function expectNoScores(page: Page): Promise<void> {
+  const scores = await scoresOf(page);
+  expect(Object.keys(scores)).toEqual(['A', 'B', 'C', 'D']);
+  for (const score of Object.values(scores)) expect(score).not.toMatch(/^\d/);
+}
+
+for (const validated of [false, true]) {
+  test(`a line whose bound is the name of a column follows its own column, ${validated ? '' : 'not '}validated`, async ({ page }) => {
+    await openWithChoices(page, WITH_2020, 'I1;I2;2020');
+    await absoluteBox(page).fill('I1 >= 2020');
+    if (validated) {
+      await validate(page);
+      await expect(absoluteErrors(page)).toHaveCount(0);
+    }
+    await heading(page, 1).fill('X');
+    await expect(absoluteBox(page)).toHaveValue('I1 >= 2020');
+    await heading(page, 0).fill('Staff');
+    await expect(absoluteBox(page)).toHaveValue('Staff >= 2020');
+    await heading(page, 2).fill('Year');
+    await expect(absoluteBox(page)).toHaveValue('Staff >= 2020');
+    await expectNoScores(page);
+  });
+}
+
+test('a loaded line whose bound is the name of a column shows, is not marked, and is used', async ({ page }) => {
+  await openWithChoices(page, WITH_2020, 'I1;I2;2020', 'O1', '<ABS_WEIGHT_RESTRICTIONS> {I1 >= 2020}\n');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+  await expect(absoluteBox(page)).toHaveValue('I1 >= 2020');
+  await expect(absoluteErrors(page)).toHaveCount(0);
+  await expectNoScores(page);
+});
+
+for (const line of ['Staf >= 2', '2 <= Staf']) {
+  test(`a bound does not follow a column of that name if the other side is unknown: ${line}`, async ({ page }) => {
+    await openWithChoices(page, 'DMU,I1,2,I3,O1\nA,2,5,1,1\nB,4,2,1,3\n', 'I1;2');
+    await absoluteBox(page).fill(line);
+    await validate(page);
+    await heading(page, 1).fill('X');
+    await expect(absoluteBox(page)).toHaveValue(line);
+    await expectStopped(page, `${ONE_UNUSABLE}Absolute <${line}>: There is no column called Staf.`);
+  });
+}
+
+for (const number of ['0.1', '0.2']) {
+  test(`a restriction on a name that a chosen column takes is left out, also with a column headed ${number}`, async ({ page }) => {
+    await openWithChoices(page, `DMU,Old,I2,${number},O1\nA,2,5,3,1\nB,4,2,4,3\nC,3,3,2,2\nD,6,1,5,4\n`, 'I2');
+    // no column is called I1
+    await absoluteBox(page).fill('I1 <= 0.1');
+    await validate(page);
+    await expect(absoluteErrors(page)).toHaveText(['Line 1: There is no column called I1.']);
+    await heading(page, 1).fill('I1');
+    await expect(page.locator('#messages .message')).toHaveText([/The weight restriction <I1 <= 0\.1> was left out, because column C is now called I1\./]);
+    await expect(absoluteBox(page)).toHaveValue('');
+    await expect(page.locator('#weights-warning')).toBeEmpty();
+    expect(await scoresOf(page)).toEqual({ A: '0.050000', B: '0.375000', C: '0.166667', D: '1.000000' });
+    await expect(page.locator('#tab-weights')).toHaveText('Weights editor');
+  });
+}
 
 test('a restriction on a column that is not chosen is left out when a chosen column takes its old name', async ({ page }) => {
   await openWithChoices(page, 'DMU,I1,I2,0.1,O1\nA,2,5,3,1\nB,4,2,4,3\nC,3,3,2,2\nD,6,1,5,4\n');
@@ -1084,6 +1238,78 @@ for (const order of [[1, 2], [2, 1]]) {
     expect(await scoresOf(page)).toEqual({ A: '0.285417', B: '0.750000', C: '0.642857', D: '1.000000' });
     await expect(absoluteBox(page)).toHaveValue('X <= 0.1\nY <= 0.2');
     await expect(ratioBox(page)).toHaveValue('Y/X >= 3');
+  });
+}
+
+test('a loaded restriction on an unknown name is not taken by a column whose heading passes through that name', async ({ page }) => {
+  await openWithChoices(page, THREE_INPUTS, 'I1', 'O1', '<ABS_WEIGHT_RESTRICTIONS> {Sta <= 0.01}\n');
+  await heading(page, 2).fill('');
+  await heading(page, 2).pressSequentially('Staff');
+  await roleList(page, 'Staff').selectOption('Input');
+  await expect(absoluteBox(page)).toHaveValue('Sta <= 0.01');
+  await expectStopped(page, `${ONE_UNUSABLE}Absolute <Sta <= 0.01>: There is no column called Sta.`);
+  await absoluteBox(page).fill('Staff <= 0.01');
+  expect(await scoresOf(page)).toEqual({ A: '0.282813', B: '0.772500', C: '0.650000', D: '1.000000' });
+});
+
+test('a rename changes only the names in the typed lines', async ({ page }) => {
+  await openWithChoices(page);
+  await absoluteBox(page).fill('  I2<=5\n\n0.1  >=  I1 ;I1 <= many;; I2 >= 0.1\nnot a I1 restriction\n\nI1 <= 9.50');
+  await ratioBox(page).fill('\n I1/I2 >= 2\n5 >= I2/I1');
+  await heading(page, 0).fill('S');
+  await heading(page, 0).fill('Staff');
+  await expect(absoluteBox(page)).toHaveValue('  I2<=5\n\n0.1  >=  Staff ;Staff <= many;; I2 >= 0.1\nnot a I1 restriction\n\nStaff <= 9.50');
+  await expect(ratioBox(page)).toHaveValue('\n Staff/I2 >= 2\n5 >= I2/Staff');
+  await expect(absoluteErrors(page)).toHaveText([/^Line 3: .*not <many>$/, /^Line 4: Unexpected constraint type/]);
+  expect(valueIn(await saveFromParametersTab(page))).toBe('I2<=5; 0.1  >=  Staff; Staff <= many; I2 >= 0.1; not a I1 restriction; Staff <= 9.50');
+});
+
+test('a line deleted in the editor is gone', async ({ page }) => {
+  await openWithChoices(page, ISSUE_DATA, 'I1;I2', 'O1', '<ABS_WEIGHT_RESTRICTIONS> {I1 <= 5; I2 <= 7; Staf <= 1}\n');
+  await absoluteBox(page).fill('I2 <= 7');
+  await expect(absoluteErrors(page)).toHaveCount(0);
+  await heading(page, 0).fill('Staff');
+  await expect(absoluteBox(page)).toHaveValue('I2 <= 7');
+  expect(valueIn(await saveFromParametersTab(page))).toBe('I2 <= 7');
+  await absoluteBox(page).fill('');
+  await heading(page, 0).fill('I1');
+  await expect(absoluteBox(page)).toHaveValue('');
+  expect(valueIn(await saveFromParametersTab(page))).toBe('');
+  await runAndWait(page);
+});
+
+test('marks stay with their lines when lines are added, deleted and renamed', async ({ page }) => {
+  await openWithChoices(page);
+  const box = absoluteBox(page);
+  await box.fill('Staf <= 1\nI1 <= 5');
+  await validate(page);
+  await expect(absoluteErrors(page)).toHaveText(['Line 1: There is no column called Staf.']);
+  await box.press('Control+Home');
+  await box.pressSequentially('I2 <= 5\n');
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('I2 <= 5\nStaf <= 1\nI1 <= 5');
+  await expect(absoluteErrors(page)).toHaveText(['Line 2: There is no column called Staf.']);
+  await heading(page, 0).fill('A long name');
+  await expect(box).toHaveValue('I2 <= 5\nStaf <= 1\nA long name <= 5');
+  await expect(absoluteErrors(page)).toHaveText(['Line 2: There is no column called Staf.']);
+  await box.fill('I2 <= 5\nA long name <= 5');
+  await expect(absoluteErrors(page)).toHaveCount(0);
+  await expect(box).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.locator('#weights-warning')).toBeEmpty();
+});
+
+for (const value of ['Beds <= 1; I1 <= 5', 'nonsense;;I1<=5 ;I1<=5;  Beds  >= 1;', 'a{b}; <x> {y}; I1 <= 5}', 'I1 <= 5\x0cI2 <= 5; bad', 'I1/I2 >= 1; 0.1 <= I1 <= 5; >= ; 5 >=', 'I1 <= 5\u2028; Staf <= 1']) {
+  test(`loading and saving parameters keeps the restrictions as they are: ${JSON.stringify(value)}`, async ({ page }) => {
+    const kinds = ['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'];
+    let file = `<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {I1;I2}\n<OUTPUT_CATEGORIES> {O1}\n${MULTIPLIER}${kinds.map((kind) => `<${kind}> {${value}}\n`).join('')}`;
+    await open(page);
+    for (let i = 0; i < 2; i++) {
+      await page.locator('#params-file').setInputFiles([{ name: `p${i}.txt`, mimeType: 'text/plain', buffer: Buffer.from(file) }, csvFile(ISSUE_DATA)]);
+      await expect(page.locator('#status')).toHaveText(`Loaded parameters from p${i}.txt.`);
+      file = await saveParameters(page);
+      const lines = file.split(/\r?\n/);
+      for (const kind of kinds) expect(lines).toContain(`<${kind}> {${value}}`);
+    }
   });
 }
 

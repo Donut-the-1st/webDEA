@@ -5,11 +5,11 @@
  * source of truth: the page shows them and every control changes them, as
  * in pyDEA. No DOM, so it is tested in Node.
  */
-import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterItems, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterItems, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
-import { checkRestriction } from '../core/restrictions.ts';
+import { checkRestriction, newNamesOf, renameRestriction, restrictionCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
-import { categoryNames, letterOf } from './grid.ts';
+import { columnNames, letterOf } from './grid.ts';
 import type { Grid } from './grid.ts';
 
 /** The parameters pyDEA's GUI starts with. */
@@ -268,6 +268,8 @@ export interface CheckedLine {
   text: string;
   /** Why the line can't be used as a restriction of this kind. */
   error?: string;
+  /** The text that has this error, if the line was edited since it was checked. */
+  checked?: string;
 }
 
 /**
@@ -287,6 +289,73 @@ export function checkRestrictions(text: string, kind: RestrictionKind, names: re
   return { lines, value: lines.flatMap((line) => parameterItems(line.text)).join('; ') };
 }
 
+/**
+ * Changes the restrictions in a line, and nothing else in it (pyDEA's
+ * _changed_line). `change` returns the new text of a restriction, or null to
+ * remove it. Returns null if all restrictions of the line were removed.
+ */
+function changedLine(line: string, change: (restriction: string) => string | null): string | null {
+  const parts = line.split(';').flatMap((part) => {
+    const text = pyStrip(part);
+    if (!text) return [part];
+    const changed = change(text);
+    // a function, as $ has a meaning in a replacement text
+    return changed === null ? [] : [part.replace(text, () => changed)];
+  });
+  const left = parts.join(';');
+  return parameterItems(line).length && !parameterItems(left).length ? null : left;
+}
+
+/** The text of a restrictions box with categories renamed, given as [old name, new name]. `names` are the names of all columns before that (namesBefore). */
+export function renameInText(text: string, kind: RestrictionKind, renames: readonly (readonly [string, string])[], names: readonly string[]): string {
+  const newNames = newNamesOf(renames);
+  const known = new Set([...names, ...newNames.keys()]);
+  return text
+    .split('\n')
+    .map((line) => changedLine(line, (restriction) => renameRestriction(restriction, kind, newNames, known)))
+    .join('\n');
+}
+
+/**
+ * The parameters with the text of each restrictions box that the user changed
+ * (pyDEA's store_typed_lines). `stored` are the texts when they were last the
+ * same as the parameters. The parameter of any other box stays exactly as it is.
+ */
+export function storeTypedLines(params: Parameters, texts: Record<RestrictionKind, string>, stored: Record<RestrictionKind, string>): Parameters {
+  const p = { ...params };
+  for (const { name } of RESTRICTION_KINDS) {
+    if (texts[name] !== stored[name]) p[name] = texts[name].split('\n').flatMap(parameterItems).join('; ');
+  }
+  return p;
+}
+
+/**
+ * The lines last checked after the user edited their text: a line keeps its
+ * reason, also while it is being corrected, until it is checked again or
+ * emptied or deleted.
+ */
+export function followEdit(lines: readonly CheckedLine[], text: string): CheckedLine[] {
+  const now = text.split('\n');
+  const shorter = Math.min(lines.length, now.length);
+  // the lines before and after the edit are the same
+  let before = 0;
+  while (before < shorter && lines[before]!.text === now[before]) before++;
+  let after = 0;
+  while (after < shorter - before && lines[lines.length - 1 - after]!.text === now[now.length - 1 - after]) after++;
+  const edited = lines.slice(before, lines.length - after);
+  // if lines were split or joined, one that is again as it was checked shows where it went
+  const places = edited.map((old) => now.indexOf(old.checked ?? old.text, before)).map((place) => (place < now.length - after ? place : -1));
+  const followed = edited.map((old, i): [number, CheckedLine] => [places[i]! >= 0 ? places[i]! : before + i, old]);
+  // a line that was found comes last, so that it wins the place from one that is only counted
+  const byPlace = new Map([...followed.filter((_, i) => places[i]! < 0), ...followed.filter((_, i) => places[i]! >= 0)]);
+  return now.map((text, i) => {
+    if (i < before) return lines[i]!;
+    if (i >= now.length - after) return lines[lines.length - now.length + i]!;
+    const old = byPlace.get(i);
+    return old?.error !== undefined && pyStrip(text) ? { text, error: old.error, checked: old.checked ?? old.text } : { text };
+  });
+}
+
 /** The restrictions: in the parameters, and in the weights editor as text and as the lines last checked. */
 export interface Restrictions {
   params: Parameters;
@@ -299,32 +368,41 @@ export interface Restrictions {
  * (namesTaken), before the renames: they were not written for these columns,
  * and would come to apply to them. A price ratio with such a category is left
  * out as a whole. Returns what is left, and a message for each column whose
- * new name had any; `grid` has the new names.
+ * new name had any; `grid` has the new names, and `names` are those of all
+ * columns before the renames (namesBefore).
  */
-export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly string[], grid: Grid): Restrictions & { messages: string[] } {
+export function leaveOutRestrictions(
+  restrictions: Restrictions,
+  taken: readonly string[],
+  grid: Grid,
+  names: readonly string[] = columnNames(grid),
+): Restrictions & { messages: string[] } {
   const params = { ...restrictions.params };
   const texts = { ...restrictions.texts };
   const lines = restrictions.lines && { ...restrictions.lines };
   const leftOut = new Map<string, string[]>();
-  const categories = categoryNames(grid);
+  const known = new Set(names);
+  const knownOrTaken = new Set([...names, ...taken]);
   for (const { name: kind } of taken.length ? RESTRICTION_KINDS : []) {
-    const nameTaken = (restriction: string) => restrictionCategories(kind, restriction, categories).find((c) => taken.includes(c));
-    const items = parameterList(params[kind]);
+    const nameTaken = (restriction: string) => {
+      let categories = restrictionCategories(kind, restriction, known);
+      // it can name one of the taken names by a number
+      if (!categories.some((c) => known.has(c))) categories = restrictionCategories(kind, restriction, knownOrTaken);
+      return categories.find((c) => taken.includes(c));
+    };
+    const items = parameterItems(params[kind]);
     const kept = items.filter((item) => nameTaken(item) === undefined);
     if (kept.length < items.length) params[kind] = kept.join('; ');
     // the parameters have the lines of the editor as they were when last checked, so its lines are the ones to report
     const all = texts[kind].split('\n');
-    const left = all.map((line) => {
-      // a line can have several restrictions
-      const items = parameterItems(line);
-      const stay = items.filter((item) => {
+    const left = all.map((line) =>
+      changedLine(line, (item) => {
         const name = nameTaken(item);
-        if (name !== undefined) leftOut.set(name, [...(leftOut.get(name) ?? []), `<${item}>`]);
-        return name === undefined;
-      });
-      if (stay.length === items.length) return line;
-      return stay.length ? stay.join('; ') : null;
-    });
+        if (name === undefined) return item;
+        leftOut.set(name, [...(leftOut.get(name) ?? []), `<${item}>`]);
+        return null;
+      }),
+    );
     texts[kind] = left.filter((line) => line !== null).join('\n');
     // a line that got shorter is no longer the one that was checked
     if (lines) {
@@ -344,7 +422,7 @@ export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly
   return { params, texts, lines, messages };
 }
 
-/** The text of a restrictions box for a parameter value: one restriction per line. */
+/** The text of a restrictions box for a parameter value: every restriction in it, one per line. */
 export function restrictionsText(value: string): string {
-  return parameterList(value).join('\n');
+  return parameterItems(value).join('\n');
 }

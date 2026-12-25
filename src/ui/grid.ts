@@ -375,6 +375,12 @@ export function columnNames(grid: Grid): string[] {
   return [...new Set([...categoryNames(grid), ...headerNames(grid)])].filter(Boolean);
 }
 
+/** The names a weight restriction could mean (columnNames) before columns were renamed, as [old name, new name]. */
+export function namesBefore(grid: Grid, renames: readonly (readonly [string, string])[]): string[] {
+  const taken = new Set(renames.map(([, name]) => name));
+  return [...new Set([...columnNames(grid).filter((name) => !taken.has(name)), ...renames.map(([old]) => old)])];
+}
+
 /** What stops a run in a chosen column, to mark it: its header, or its cells. */
 export function markedProblem(grid: Grid, column: number, use: ColumnUse | null): 'heading' | 'cells' | null {
   if (!use) return null;

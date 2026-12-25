@@ -480,7 +480,8 @@ describe('chosen columns', () => {
     expect(columnProblem(g, 1)).toBeNull();
     expect(columnProblem(g, 2)).toBe('Another category has this name');
     g.categories[1] = 'J';
-    expect(claimNames(g, [])).toEqual([['H', 'J']]);
+    // neither is chosen, so no restriction follows the new name
+    expect(claimNames(g, [])).toEqual([]);
     expect(names(g)).toEqual(['A', 'J', 'H']);
   });
 
@@ -745,14 +746,8 @@ describe('chosen columns', () => {
       const g = three();
       const { params, told } = typeAndTell(g, roles, loaded, typed);
       expect(names(g)).toEqual(['I1', 'I3', 'I2', 'O1']);
-      if (typed[0]![1] === 'N') {
-        // its restriction went with it to N, so none is for a column called I3
-        expect(told).toEqual([]);
-        expect(params.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 7; I2 <= 0.01; I3 <= 5');
-      } else {
-        expect(told).toEqual([[message('I3 <= 0.01', 'C', 'I3')]]);
-        expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 5' });
-      }
+      expect(told).toEqual([[message('I3 <= 0.01', 'C', 'I3')]]);
+      expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 5' });
     });
 
     test('a circle with two columns that are not chosen', () => {
@@ -761,11 +756,9 @@ describe('chosen columns', () => {
         const loaded = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', VIRTUAL_WEIGHT_RESTRICTIONS: '0.1 <= I1; 0.2 <= I2; 0.3 <= I3' });
         const { params, told } = typeAndTell(g, ['input', null, null, 'output'], loaded, order.map((c) => [c, ['I2', 'I3', 'I1'][c]!]));
         expect(names(g)).toEqual(['I2', 'I3', 'I1', 'O1']);
-        // if the first is typed last, the second column is called I3, with its restriction, before the first takes I2
-        const followed = order[2] === 0;
-        expect(told).toEqual(followed ? [] : [[message('0.2 <= I2', 'B', 'I2')]]);
+        expect(told).toEqual([[message('0.2 <= I2', 'B', 'I2')]]);
         // the restriction on I3 now names another column that is not chosen. That is accepted: it is not used until the user chooses a column of that name
-        expect(params.VIRTUAL_WEIGHT_RESTRICTIONS).toBe(followed ? '0.1 <= I2; 0.2 <= I3; 0.3 <= I3' : '0.1 <= I2; 0.3 <= I3');
+        expect(params.VIRTUAL_WEIGHT_RESTRICTIONS).toBe('0.1 <= I2; 0.3 <= I3');
       }
     });
 

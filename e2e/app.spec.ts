@@ -1009,6 +1009,84 @@ test('weight restrictions go with their data, and stay when only the options are
   await expect(page.locator('#weights-warning')).toBeEmpty();
 });
 
+/** The data of the pyDEA issues on lost restrictions, in the multiplier form with CRS and input orientation. */
+const ISSUE_DATA = 'DMU,I1,I2,O1\nA,2,5,1\nB,4,2,3\nC,3,3,2\nD,6,1,4\n';
+const MULTIPLIER = '<DEA_FORM> {multi}\n<RETURN_TO_SCALE> {CRS}\n<ORIENTATION> {input}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n';
+const absoluteBox = (page: Page) => page.getByLabel('Enter absolute weight restrictions:');
+const ratioBox = (page: Page) => page.getByLabel('Enter price ratio weight restrictions:');
+const heading = (page: Page, column: number) => page.locator(`input[data-kind="header"][data-column="${column}"]`);
+const roleList = (page: Page, name: string) => page.getByRole('combobox', { name: `Use ${name} as`, exact: true });
+const validate = (page: Page) => page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+
+/** Loads data with its inputs and outputs, and opens the weights editor. */
+async function openWithChoices(page: Page, data = ISSUE_DATA, inputs = 'I1;I2', output = 'O1', more = ''): Promise<void> {
+  await loadBoth(page, `<INPUT_CATEGORIES> {${inputs}}\n<OUTPUT_CATEGORIES> {${output}}\n${MULTIPLIER}${more}`, data);
+  await page.locator('#tab-weights').click();
+}
+
+/** Runs, and returns the scores as shown, by DMU. */
+async function scoresOf(page: Page): Promise<Record<string, string>> {
+  await runAndWait(page);
+  const rows = await page.locator('#solution-view tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].map((c) => c.textContent ?? '')));
+  return Object.fromEntries(rows.filter(([name]) => /^[A-D]$/.test(name ?? '')).map(([name, score]) => [name!, score!]));
+}
+
+/** Presses Run, which must stop with this message and solve nothing. */
+async function expectStopped(page: Page, message: string): Promise<void> {
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toHaveText(`Error: ${message}`);
+  await expect(page.locator('#status')).toHaveText('The run stopped with an error.');
+}
+const ONE_UNUSABLE = "1 weight restriction can't be used. Correct or delete it, then run again.\n";
+
+test('a restriction keeps its name and is not lost when its column is renamed while it is not chosen (pyDEA issue 37)', async ({ page }) => {
+  await openWithChoices(page);
+  await absoluteBox(page).fill('I2 <= 0.01');
+  expect((await scoresOf(page)).D).toBe('0.906667');
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await roleList(page, 'I2').selectOption('Not used');
+  await expectStopped(page, `${ONE_UNUSABLE}Absolute <I2 <= 0.01>: I2 is not chosen as an input or output.`);
+  await expect(absoluteBox(page)).toHaveValue('I2 <= 0.01');
+  // no restriction follows a column that is not chosen
+  await heading(page, 1).fill('X');
+  await expect(absoluteBox(page)).toHaveValue('I2 <= 0.01');
+  await roleList(page, 'X').selectOption('Input');
+  await expectStopped(page, `${ONE_UNUSABLE}Absolute <I2 <= 0.01>: There is no column called I2.`);
+  await absoluteBox(page).fill('X <= 0.01');
+  expect((await scoresOf(page)).D).toBe('0.906667');
+});
+
+test('a restriction on a column that is not chosen is left out when a chosen column takes its old name', async ({ page }) => {
+  await openWithChoices(page, 'DMU,I1,I2,0.1,O1\nA,2,5,3,1\nB,4,2,4,3\nC,3,3,2,2\nD,6,1,5,4\n');
+  await absoluteBox(page).fill('I1 <= 0.1');
+  await validate(page);
+  await roleList(page, 'I1').selectOption('Not used');
+  await heading(page, 0).fill('Old');
+  await heading(page, 1).fill('I1');
+  await expect(page.locator('#messages .message')).toHaveText([/The weight restriction <I1 <= 0\.1> was left out, because column C is now called I1\./]);
+  await expect(absoluteBox(page)).toHaveValue('');
+  expect(await scoresOf(page)).toEqual({ A: '0.050000', B: '0.375000', C: '0.166667', D: '1.000000' });
+});
+
+// I1 alone gives A 0.281250, B 0.750000, C 0.642857 and D 1.000000
+const THREE_INPUTS = 'DMU,I1,X,Y,O1\nA,8,1,3,1\nB,9,2,1,3\nC,7,2,2,2\nD,9,1,4,4\n';
+
+for (const order of [[1, 2], [2, 1]]) {
+  test(`restrictions on two columns that are not chosen stay as typed when the headings are swapped, column ${order[0]} first`, async ({ page }) => {
+    await openWithChoices(page, THREE_INPUTS, 'I1');
+    await absoluteBox(page).fill('X <= 0.1\nY <= 0.2');
+    await ratioBox(page).fill('Y/X >= 3');
+    for (const column of order) await heading(page, column).fill(column === 1 ? 'Y' : 'X');
+    for (const name of ['X', 'Y']) await roleList(page, name).selectOption('Input');
+    await expect(absoluteBox(page)).toHaveValue('X <= 0.1\nY <= 0.2');
+    await expect(ratioBox(page)).toHaveValue('Y/X >= 3');
+    // pyDEA's scores for the data with these headings and restrictions
+    expect(await scoresOf(page)).toEqual({ A: '0.285417', B: '0.750000', C: '0.642857', D: '1.000000' });
+    await expect(absoluteBox(page)).toHaveValue('X <= 0.1\nY <= 0.2');
+    await expect(ratioBox(page)).toHaveValue('Y/X >= 3');
+  });
+}
+
 test('saving parameters warns about a name the file can\'t hold', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,# Doctors,O1\nA,2,1\nB,4,3\n'));

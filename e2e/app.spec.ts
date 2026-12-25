@@ -1252,6 +1252,63 @@ test('a loaded restriction on an unknown name is not taken by a column whose hea
   expect(await scoresOf(page)).toEqual({ A: '0.282813', B: '0.772500', C: '0.650000', D: '1.000000' });
 });
 
+for (const use of ['Input', 'Output']) {
+  test(`a mark goes when the column of its line is chosen as an ${use.toLowerCase()}`, async ({ page }) => {
+    await openWithChoices(page, ISSUE_DATA, 'I1');
+    await absoluteBox(page).fill('I2 <= 5');
+    await validate(page);
+    await expect(absoluteErrors(page)).toHaveText(['Line 1: I2 is not chosen as an input or output.']);
+    await expect(page.locator('#weights-warning')).not.toBeEmpty();
+    // still not an input or output
+    await roleList(page, 'I2').selectOption('Categorical');
+    await expect(absoluteErrors(page)).toHaveCount(1);
+    await roleList(page, 'I2').selectOption(use);
+    await expect(absoluteErrors(page)).toHaveCount(0);
+    await expect(page.locator('#weights-warning')).toBeEmpty();
+    await expect(absoluteBox(page)).toHaveValue('I2 <= 5');
+  });
+}
+
+test('only marked lines are checked again when a choice changes', async ({ page }) => {
+  await openWithChoices(page, ISSUE_DATA, 'I1');
+  await absoluteBox(page).fill('Staf <= 1\nI2 <= 5\nI1 <= 5');
+  await validate(page);
+  await absoluteBox(page).fill('Staf <= 1\nI2 <= 5\nI1 <= 5\nnonsense');
+  await roleList(page, 'I2').selectOption('Input');
+  await expect(absoluteErrors(page)).toHaveText(['Line 1: There is no column called Staf.']);
+  // I1 <= 5 can no longer be used, but has no mark
+  await roleList(page, 'I1').selectOption('Not used');
+  await expect(absoluteErrors(page)).toHaveText(['Line 1: There is no column called Staf.']);
+  await expect(absoluteBox(page)).toHaveValue('Staf <= 1\nI2 <= 5\nI1 <= 5\nnonsense');
+  // without an input, no line is marked because its column is not chosen
+  await absoluteBox(page).fill('I1 <= 5');
+  await validate(page);
+  await expect(absoluteErrors(page)).toHaveCount(1);
+  await roleList(page, 'I2').selectOption('Not used');
+  await expect(absoluteErrors(page)).toHaveCount(0);
+});
+
+test('a heading that is emptied and typed again marks no line that was not checked', async ({ page }) => {
+  await openWithChoices(page, ISSUE_DATA, 'I1');
+  await absoluteBox(page).fill('I1 <= 5');
+  await validate(page);
+  await absoluteBox(page).fill('I1 <= 5\nStaf');
+  await heading(page, 1).fill('');
+  await heading(page, 1).fill('Staff');
+  await expect(absoluteErrors(page)).toHaveCount(0);
+});
+
+test('the reason of a mark follows a removed column', async ({ page }) => {
+  await openWithChoices(page, ISSUE_DATA, 'I1');
+  await absoluteBox(page).fill('I2 <= 5');
+  await validate(page);
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await page.locator('#modify-table summary').click();
+  await page.locator('input[data-kind="select-column"][data-column="1"]').check();
+  await page.locator('#remove-columns').click();
+  await expect(absoluteErrors(page)).toHaveText(['Line 1: There is no column called I2.']);
+});
+
 test('a rename changes only the names in the typed lines', async ({ page }) => {
   await openWithChoices(page);
   await absoluteBox(page).fill('  I2<=5\n\n0.1  >=  I1 ;I1 <= many;; I2 >= 0.1\nnot a I1 restriction\n\nI1 <= 9.50');

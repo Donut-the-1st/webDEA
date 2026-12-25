@@ -246,11 +246,11 @@ function renameEverywhere(renames: readonly [string, string][], ticked?: number)
 
 /**
  * Columns take and give up names (claimNames), and the parameters and
- * restrictions follow. Returns whether a column has another name, chosen or
- * not: the lines must then be checked again.
+ * restrictions follow. Returns whether a column that could use its name has
+ * another one, chosen or not: the lines must then be checked again.
  */
 function takeNames(edited?: readonly number[], ticked?: number): boolean {
-  const before = state.grid.names?.map((own) => own?.name);
+  const before = state.grid.names?.map((own) => (own?.held ? own.name : undefined));
   renameEverywhere(claimNames(state.grid, state.roles, edited, ticked), ticked);
   return state.grid.names!.some((own, c) => before?.[c] !== undefined && own !== undefined && own.name !== before[c]);
 }
@@ -259,11 +259,13 @@ function takeNames(edited?: readonly number[], ticked?: number): boolean {
  * After the table or a choice changed: columns take and give up names, and the
  * parameters and restrictions follow. `edited` is given when only cells
  * changed (claimNames). `renamed` says that columns were renamed just before.
+ * Without a new name only the marked lines are checked again, as another can be
+ * half typed.
  */
 function columnsChanged(edited?: readonly number[], renamed = false): void {
   renamed = takeNames(edited) || renamed;
   state.params = dropUnusable(state.params, categoryNames(state.grid));
-  if (renamed) checkWeights();
+  if (renamed || hasMarks()) checkWeights(!renamed);
   table.refreshColumns(state.roles);
   renderAfterCategories();
 }
@@ -928,10 +930,14 @@ function weightErrors(kind: RestrictionKind): HTMLElement[] {
   return (state.weightLines?.[kind] ?? []).flatMap((line, i) => (line.error ? [el('li', {}, `Line ${i + 1}: ${line.error}`)] : []));
 }
 
+/** Whether a line is marked. */
+function hasMarks(): boolean {
+  return state.weightLines !== null && Object.values(state.weightLines).some((lines) => lines.some((l) => l.error));
+}
+
 /** The warning beside Run, as long as a line is marked. */
 function renderWeightsNotice(): void {
-  const hasErrors = state.weightLines && Object.values(state.weightLines).some((lines) => lines.some((l) => l.error));
-  const text = hasErrors ? "Some of the weight restrictions can't be used. Run stops until they are corrected or deleted. For details, see the Weights editor tab." : '';
+  const text = hasMarks() ? "Some of the weight restrictions can't be used. Run stops until they are corrected or deleted. For details, see the Weights editor tab." : '';
   const notice = $('weights-warning');
   // it is announced when it is written, so not again while it stays the same
   if (notice.textContent !== text) notice.textContent = text;
@@ -994,20 +1000,26 @@ function validateWeights(): boolean {
   return checkWeights();
 }
 
-/** Marks the lines that can't be used, and returns whether all can (pyDEA's check_lines). */
-function checkWeights(): boolean {
+/**
+ * Marks the lines that can't be used, and returns whether all can (pyDEA's
+ * check_lines). With `markedOnly`, only the lines that carry a mark are checked.
+ */
+function checkWeights(markedOnly = false): boolean {
   const names = columnNames(state.grid);
   // until there are an input and an output, a run asks for them first, so no
   // line is marked because its column is not chosen
   const chosen = [...(chosenCategories(state.params) ?? names)];
   const lines = {} as Record<RestrictionKind, CheckedLine[]>;
-  for (const { name } of RESTRICTION_KINDS) lines[name] = checkRestrictions(state.weightTexts[name], name, names, chosen).lines;
+  for (const { name } of RESTRICTION_KINDS) {
+    lines[name] = checkRestrictions(state.weightTexts[name], name, names, chosen).lines;
+    if (markedOnly) lines[name] = lines[name].map((line, i) => (state.weightLines?.[name][i]?.error ? line : { text: line.text }));
+  }
   state.weightLines = lines;
   const active = document.activeElement as HTMLTextAreaElement | null;
   const focusedKind = active?.dataset.kind;
   renderWeights();
   if (focusedKind) document.querySelector<HTMLTextAreaElement>(`textarea[data-kind="${focusedKind}"]`)?.focus();
-  return !Object.values(lines).some((l) => l.some((line) => line.error));
+  return !hasMarks();
 }
 
 $('validate-weights').addEventListener('click', () => {

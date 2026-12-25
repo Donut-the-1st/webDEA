@@ -329,10 +329,13 @@ export function storeTypedLines(params: Parameters, texts: Record<RestrictionKin
   return p;
 }
 
+/** Whether nothing of a line is left at its start or its end: it was written anew, not corrected. */
+const writtenAnew = (before: string, now: string): boolean => before[0] !== now[0] && before.at(-1) !== now.at(-1);
+
 /**
  * The lines last checked after the user edited their text: a line keeps its
- * reason, also while it is being corrected, until it is checked again or
- * emptied or deleted.
+ * reason, also while it is being corrected, until it is checked again,
+ * emptied, deleted or written anew.
  */
 export function followEdit(lines: readonly CheckedLine[], text: string): CheckedLine[] {
   const now = text.split('\n');
@@ -352,7 +355,7 @@ export function followEdit(lines: readonly CheckedLine[], text: string): Checked
     if (i < before) return lines[i]!;
     if (i >= now.length - after) return lines[lines.length - now.length + i]!;
     const old = byPlace.get(i);
-    return old?.error !== undefined && pyStrip(text) ? { text, error: old.error, checked: old.checked ?? old.text } : { text };
+    return old?.error !== undefined && pyStrip(text) && !writtenAnew(old.text, text) ? { text, error: old.error, checked: old.checked ?? old.text } : { text };
   });
 }
 

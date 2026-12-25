@@ -912,6 +912,7 @@ describe('chosen columns', () => {
       ['a line above', 'I2 <= 1\nbad\nI1 <= 5\nworse', [undefined, 'E1', undefined, 'E3']],
       ['a line between', 'bad\n\nI1 <= 5\nworse', ['E1', undefined, undefined, 'E3']],
       ['a line corrected: its reason stays until it is checked', 'ba\nI1 <= 5\nworse', ['E1', undefined, 'E3']],
+      ['a line written anew', 'I2 >= 1\nI1 <= 5\nworse', [undefined, undefined, 'E3']],
       ['a line emptied', '\nI1 <= 5\nworse', [undefined, undefined, 'E3']],
       ['the first deleted', 'I1 <= 5\nworse', [undefined, 'E3']],
       ['the last deleted', 'bad\nI1 <= 5', ['E1', undefined]],

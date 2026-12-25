@@ -495,3 +495,30 @@ describe('two phase with weight restrictions', () => {
     expect(thrownBy({ MODEL_TYPE: 'SBM', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 0.3' })).toBe('SBM cannot be combined with two phase (SBM already maximises the slacks), weight restrictions');
   });
 });
+
+describe('a categorical variable that is also an input or output', () => {
+  const message = (name: string) => `Category <${name}> can't be the categorical variable, because it is also an input or output.`;
+
+  test.each([
+    ['input', 'I1'],
+    ['output', 'O1'],
+    ['input, with spaces around the name', ' I1 '],
+  ])('stops the run: %s', (_, name) => {
+    expect(messageOf({ DEA_FORM: 'env', CATEGORICAL_CATEGORY: name })).toBe(message(name.trim()));
+  });
+
+  test('comes before bad values, weight restrictions, missing values and options', () => {
+    const parameters = { CATEGORICAL_CATEGORY: 'I1', ABS_WEIGHT_RESTRICTIONS: 'Staf <= 1', MISSING_VALUES: 'no such value', DEA_FORM: 'no such form' };
+    expect(messageOf(parameters, [[-2, 3], [1, 0], [3, 5]])).toBe(message('I1'));
+  });
+
+  test('comes after repeated DMU names', () => {
+    const repeated = { ...data, dmus: ['A', 'B', 'A'] };
+    const parameters = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', CATEGORICAL_CATEGORY: 'I1' });
+    expect(() => runDea(highs, repeated, parameters)).toThrow('Some DMUs have the same name');
+  });
+
+  test('a name that is only part of an input is another name', () => {
+    expect(messageOf({ DEA_FORM: 'env', CATEGORICAL_CATEGORY: 'I' })).toBe('Category <I> does not exist');
+  });
+});

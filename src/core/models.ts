@@ -436,13 +436,13 @@ export function isNegligibleValue(ctx: DeaContext, dmu: number, category: string
 
 /**
  * pyDEA's add_virtual_restriction_warnings: a DMU with no optimal solution
- * under virtual weight restrictions is told which lower bound it cannot meet
- * because its value of the category is 0 (or negligible). The restriction of
- * a missing value is relaxed.
+ * under virtual weight restrictions is told which lower bound above 0 it
+ * cannot meet because its value of the category is 0 (or negligible). The
+ * restriction of a missing value is relaxed.
  */
 function addVirtualRestrictionWarnings(ctx: DeaContext, spec: ModelSpec, dmu: number, s: DmuSolution, members: readonly number[]): void {
   for (const bound of spec.virtualBounds) {
-    if (bound.key.kind !== 'category' || !isSet(bound.lower)) continue;
+    if (bound.key.kind !== 'category' || !isSet(bound.lower) || bound.lower <= 0) continue;
     const c = bound.key.category;
     if (!ctx.isMissing(dmu, c) && isNegligibleValue(ctx, dmu, c, members)) {
       addWarning(s, `Virtual weight restriction ${c} >= ${formatFloat(bound.lower)} cannot be met: the value of ${c} is 0 or close to 0 for this DMU`);

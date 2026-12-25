@@ -269,8 +269,8 @@ export function checkMultiplierWeights(
 
   // weight restrictions
   const bounded = (check: string, value: number, b: { lower: number | null; upper: number | null }) => {
-    if (b.lower !== null && b.lower !== 0) report(`${check} >= ${b.lower}`, b.lower - value, Math.abs(value));
-    if (b.upper !== null && b.upper !== 0) report(`${check} <= ${b.upper}`, value - b.upper, Math.abs(value));
+    if (b.lower !== null) report(`${check} >= ${b.lower}`, b.lower - value, Math.abs(value));
+    if (b.upper !== null) report(`${check} <= ${b.upper}`, value - b.upper, Math.abs(value));
   };
   for (const b of model.absBounds) if (!relaxed(b.category)) bounded(`absolute ${b.category}`, weight(b.category), b);
   for (const b of model.virtualBounds) if (!relaxed(b.category)) bounded(`virtual ${b.category}`, weight(b.category) * x(dmu, b.category), b);
@@ -279,8 +279,8 @@ export function checkMultiplierWeights(
     const nom = weight(b.numerator);
     const den = weight(b.denominator);
     const size = Math.abs(nom) + Math.abs(den);
-    if (b.lower !== null && b.lower !== 0) report(`ratio ${b.numerator}/${b.denominator} >= ${b.lower}`, b.lower * den - nom, size * Math.max(1, b.lower));
-    if (b.upper !== null && b.upper !== 0) report(`ratio ${b.numerator}/${b.denominator} <= ${b.upper}`, nom - b.upper * den, size * Math.max(1, b.upper));
+    if (b.lower !== null) report(`ratio ${b.numerator}/${b.denominator} >= ${b.lower}`, b.lower * den - nom, size * Math.max(1, b.lower));
+    if (b.upper !== null) report(`ratio ${b.numerator}/${b.denominator} <= ${b.upper}`, nom - b.upper * den, size * Math.max(1, b.upper));
   }
 
   // objective and score

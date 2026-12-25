@@ -1,0 +1,25 @@
+﻿
+"input orientation, CRS"
+DMU,Efficiency
+P,1.000000
+Q,0.500000
+S,0.500000
+T,0.666667
+"input orientation, CRS second phase"
+DMU,Efficiency
+P,Unbounded
+Q,Unbounded
+S,Unbounded
+T,Unbounded
+"output orientation, CRS"
+DMU,Efficiency
+P,1.000000
+Q,0.500000
+S,0.500000
+T,0.666667
+"output orientation, CRS second phase"
+DMU,Efficiency
+P,Unbounded
+Q,Unbounded
+S,Unbounded
+T,Unbounded

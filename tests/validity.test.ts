@@ -92,3 +92,23 @@ describe.each(multiplierCases)('%s', (name) => {
     expect(checked).toBeGreaterThan(0);
   });
 });
+
+test('weights that break a restriction with a bound of 0 are reported', () => {
+  // A: 0.5 x1 + 0 x2 = 1 and u y = 1, so only the restrictions on x1 are broken
+  const data: DeaData = { dmus: ['A'], categories: ['x1', 'x2', 'y'], values: [[2, 1, 1]] };
+  const upper = { lower: null, upper: 0 };
+  const model: MultiplierCheckModel = {
+    orientation: 'input',
+    returnsToScale: 'CRS',
+    inputs: ['x1', 'x2'],
+    outputs: ['y'],
+    nonDiscretionary: new Set(),
+    weaklyDisposable: new Set(),
+    absBounds: [{ category: 'x1', ...upper }],
+    virtualBounds: [{ category: 'x1', ...upper }],
+    priceRatioBounds: [{ numerator: 'x1', denominator: 'x2', ...upper }],
+    tolerance: 0,
+  };
+  const result = { efficiency: 1, inputDuals: { x1: 0.5, x2: 0 }, outputDuals: { y: 1 }, lambdas: { A: 1 } };
+  expect(checkMultiplierWeights(data, model, 0, [0], result).map((i) => i.check)).toEqual(['absolute x1 <= 0', 'virtual x1 <= 0', 'ratio x1/x2 <= 0']);
+});

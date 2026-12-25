@@ -3,7 +3,7 @@
  * checked by running its CLI (b3d7870) on the same data and parameters;
  * where webDEA's message is clearer, docs/differences.md lists it.
  */
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
 import type { DeaData } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
@@ -225,4 +225,101 @@ test.each([
     [['A', status, undefined], ['B', status, undefined]],
     [['A', 'negativeScore', undefined], ['B', 'optimal', expect.closeTo(1, 9)]],
   ]);
+});
+
+/** The data of pyDEA's tests of bounds of 0 (tests/test_weight_restrictions.py), null being a missing value. */
+type Rows = Record<string, { I1: number | null; I2: number | null; O1: number | null }>;
+const ZERO_BOUNDS: Rows = {
+  A: { I1: 2, I2: 5, O1: 1 },
+  B: { I1: 4, I2: 2, O1: 3 },
+  C: { I1: 3, I2: 3, O1: 2 },
+  D: { I1: 6, I2: 1, O1: 4 },
+};
+/** O1 / I2 of each DMU, divided by D's, the largest. */
+const WITHOUT_I1 = { A: 0.05, B: 0.375, C: 1 / 6, D: 1 };
+const FORMS = ['env', 'multi'];
+const UPPER_BOUNDS_OF_0 = [
+  ['ABS_WEIGHT_RESTRICTIONS', 'I1 <= 0'],
+  ['VIRTUAL_WEIGHT_RESTRICTIONS', '0 >= I1'],
+  ['PRICE_RATIO_RESTRICTIONS', 'I1/I2 <= 0'],
+] as const;
+
+/** The DMUs of the first model for CRS, input orientation and tolerance 0, with missing values coded by dummy values. */
+function solveRows(rows: Rows, parameters: Record<string, string>) {
+  const categories = ['I1', 'I2', 'O1'] as const;
+  return runDea(
+    highs,
+    { dmus: Object.keys(rows), categories: [...categories], values: Object.values(rows).map((row) => categories.map((c) => row[c])) },
+    makeParameters({
+      INPUT_CATEGORIES: 'I1;I2',
+      OUTPUT_CATEGORIES: 'O1',
+      RETURN_TO_SCALE: 'CRS',
+      ORIENTATION: 'input',
+      MULTIPLIER_MODEL_TOLERANCE: '0',
+      MISSING_VALUES: 'dummy values',
+      ...parameters,
+    }),
+  ).models[0]!.dmus;
+}
+
+/** Each DMU's score, or null if it has no valid one. */
+const scoresOfRows = (rows: Rows, parameters: Record<string, string>): Record<string, number | null> =>
+  Object.fromEntries(solveRows(rows, parameters).map((d) => [d.name, d.status === 'optimal' ? d.efficiency! : null]));
+
+const near = (scores: Record<string, number | null>) =>
+  Object.fromEntries(Object.entries(scores).map(([name, score]) => [name, score === null ? null : expect.closeTo(score, 9)]));
+
+/** ZERO_BOUNDS with other values for one DMU. The DMU `first` comes first, because the LP is created for the first DMU. */
+function changed(dmu: string, first: string, values: Partial<Rows[string]>): Rows {
+  const names = Object.keys(ZERO_BOUNDS).sort((a, b) => Number(b === first) - Number(a === first));
+  return Object.fromEntries(names.map((name) => [name, { ...ZERO_BOUNDS[name]!, ...(name === dmu ? values : {}) }]));
+}
+
+describe.each(FORMS)('weight restrictions with a bound of 0 (%s form)', (DEA_FORM) => {
+  test.each(UPPER_BOUNDS_OF_0)('an upper bound of 0 leaves the input out: %s %s', (name, restriction) => {
+    expect(scoresOfRows(ZERO_BOUNDS, { DEA_FORM, [name]: restriction })).toEqual(near(WITHOUT_I1));
+  });
+
+  test.each([
+    ['ABS_WEIGHT_RESTRICTIONS', 'I1 >= 0'],
+    ['VIRTUAL_WEIGHT_RESTRICTIONS', 'I1 >= 0'],
+    ['PRICE_RATIO_RESTRICTIONS', 'I1/I2 >= 0'],
+  ])('a lower bound of 0 changes nothing: %s %s', (name, restriction) => {
+    expect(scoresOfRows(ZERO_BOUNDS, { DEA_FORM, [name]: restriction })).toEqual(near(scoresOfRows(ZERO_BOUNDS, { DEA_FORM })));
+  });
+
+  test.each(['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS'])('upper bounds of 0 on every input leave no valid score: %s', (name) => {
+    expect(scoresOfRows(ZERO_BOUNDS, { DEA_FORM, [name]: 'I1 <= 0; I2 <= 0' })).toEqual({ A: null, B: null, C: null, D: null });
+  });
+
+  describe.each(['A', 'D'])('with a missing value, %s being the first DMU', (first) => {
+    test.each(UPPER_BOUNDS_OF_0)('of the other input: %s %s', (name, restriction) => {
+      // D has no I2, so it is no peer of the others, and B has the largest
+      // O1 / I2, 1.5. D itself has only I1. Its weight is 0, except with the
+      // price ratio, which is relaxed for D: its O1 / I1 is 4 / 6, B's 3 / 4
+      const scoreOfD = name === 'PRICE_RATIO_RESTRICTIONS' ? 8 / 9 : 0;
+      expect(scoresOfRows(changed('D', first, { I2: null }), { DEA_FORM, [name]: restriction })).toEqual(
+        near({ A: 2 / 15, B: 1, C: 4 / 9, D: scoreOfD }),
+      );
+    });
+
+    test.each(UPPER_BOUNDS_OF_0)('of the restricted input, which relaxes the bound: %s %s', (name, restriction) => {
+      // D has no I1, so it is no peer of the others. D has the largest
+      // O1 / I2 itself, so its score is 1
+      expect(scoresOfRows(changed('D', first, { I1: null }), { DEA_FORM, [name]: restriction })).toEqual(near({ A: 2 / 15, B: 1, C: 4 / 9, D: 1 }));
+    });
+  });
+
+  test('an upper bound of 0 when the first DMU has the value 0', () => {
+    // the virtual weight of A's I1 is 0 at any weight, so the bound does not
+    // hold A back. For the other DMUs the weight of I1 is 0
+    expect(scoresOfRows(changed('A', 'A', { I1: 0 }), { DEA_FORM, VIRTUAL_WEIGHT_RESTRICTIONS: 'I1 <= 0' })).toEqual(near({ ...WITHOUT_I1, A: 1 }));
+  });
+
+  test('a virtual lower bound of 0 is met by a value of 0, so no warning names it', () => {
+    // I1 >= 5 cannot be met, because the virtual inputs add up to 1
+    const b = solveRows(changed('B', 'A', { O1: 0 }), { DEA_FORM, VIRTUAL_WEIGHT_RESTRICTIONS: 'O1 >= 0; I1 >= 5' }).find((d) => d.name === 'B')!;
+    expect(b.status).not.toBe('optimal');
+    expect(b.warnings ?? []).toEqual([]);
+  });
 });

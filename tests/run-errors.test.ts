@@ -1,7 +1,10 @@
 /**
- * Errors pyDEA reports that no reference case covers. pyDEA's messages were
- * checked by running its CLI (b3d7870) on the same data and parameters;
- * where webDEA's message is clearer, docs/differences.md lists it.
+ * Errors pyDEA reports, and weight restrictions, that no reference case
+ * covers. pyDEA's messages were checked by running its CLI (b3d7870) on the
+ * same data and parameters; where webDEA's message is clearer,
+ * docs/differences.md lists it. The tests of price ratios without a valid
+ * score, bounds of 0 and repeated bounds follow pyDEA's own tests of 5c515d1,
+ * d1bf3ae and 603d8fb.
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
@@ -366,4 +369,30 @@ describe('repeated bounds on the same category or price ratio', () => {
       expect(dmus.find((d) => d.name === 'C')!.efficiency).toBeCloseTo(0.68, 9);
     },
   );
+});
+
+test.each(['<= 0.25', '>= 4'])('price ratios whose names join to the same text are told apart: %s', (bound) => {
+  // "a" and "b_and_c", and "a_and_b" and "c", both join to "a_and_b_and_c"
+  const similar = ['a', 'b_and_c', 'a_and_b', 'c'];
+  const scores = (DEA_FORM: string, inputs: string[], ratios: [number, number][]) =>
+    runDea(
+      highs,
+      { dmus: ['A', 'B', 'C', 'D'], categories: [...inputs, 'O1'], values: [[1, 6, 8, 8, 1], [3, 1, 9, 9, 1], [8, 8, 1, 6, 1], [9, 9, 3, 1, 1]] },
+      makeParameters({
+        INPUT_CATEGORIES: inputs.join(';'),
+        OUTPUT_CATEGORIES: 'O1',
+        RETURN_TO_SCALE: 'CRS',
+        ORIENTATION: 'input',
+        DEA_FORM,
+        MULTIPLIER_MODEL_TOLERANCE: '0',
+        PRICE_RATIO_RESTRICTIONS: ratios.map(([i, j]) => `${inputs[i]}/${inputs[j]} ${bound}`).join('; '),
+      }),
+    ).models[0]!.dmus.map((d) => d.efficiency!);
+  const near = (values: number[]) => values.map((value) => expect.closeTo(value, 9));
+  const expected = scores('env', ['p', 'q', 'r', 's'], [[0, 1], [2, 3]]);
+  for (const form of FORMS) {
+    expect(scores(form, similar, [[0, 1], [2, 3]]), form).toEqual(near(expected));
+    // each ratio changes a score
+    for (const one of [[0, 1], [2, 3]] as [number, number][]) expect(scores(form, similar, [one]), form).not.toEqual(near(expected));
+  }
 });

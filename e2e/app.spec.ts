@@ -1298,6 +1298,25 @@ test('marks stay with their lines when lines are added, deleted and renamed', as
   await expect(page.locator('#weights-warning')).toBeEmpty();
 });
 
+test('typed lines are renamed and saved in order, and saving names and marks those that cannot be used', async ({ page }) => {
+  await openWithChoices(page);
+  await absoluteBox(page).fill('I2 <= 5\nnot a restriction\nI1 >= 0.1');
+  await heading(page, 0).fill('Staff');
+  for (let i = 0; i < 2; i++) {
+    expect(valueIn(await saveFromParametersTab(page))).toBe('I2 <= 5; not a restriction; Staff >= 0.1');
+    await expect(absoluteBox(page)).toHaveValue('I2 <= 5\nnot a restriction\nStaff >= 0.1');
+    // one warning, also after saving again
+    await expect(page.locator('#messages .message > div > div')).toHaveText([cannotBeUsed('not a restriction', 'Unexpected constraint type, supported types >= and <=.')]);
+  }
+  await absoluteBox(page).fill('I2 <= 5\nStaf >= 0.1');
+  expect(valueIn(await saveFromParametersTab(page))).toBe('I2 <= 5; Staf >= 0.1');
+  await expect(page.locator('#messages .message > div > div')).toHaveText([cannotBeUsed('Staf >= 0.1', 'There is no column called Staf.')]);
+  await expect(absoluteErrors(page)).toHaveText(['Line 2: There is no column called Staf.']);
+  await absoluteBox(page).fill('I2 <= 5');
+  await saveFromParametersTab(page);
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+});
+
 for (const value of ['Beds <= 1; I1 <= 5', 'nonsense;;I1<=5 ;I1<=5;  Beds  >= 1;', 'a{b}; <x> {y}; I1 <= 5}', 'I1 <= 5\x0cI2 <= 5; bad', 'I1/I2 >= 1; 0.1 <= I1 <= 5; >= ; 5 >=', 'I1 <= 5\u2028; Staf <= 1']) {
   test(`loading and saving parameters keeps the restrictions as they are: ${JSON.stringify(value)}`, async ({ page }) => {
     const kinds = ['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'];

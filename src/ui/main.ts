@@ -902,6 +902,9 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }
 
+/** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
+let savedWarning: HTMLElement | null = null;
+
 $('params-save').addEventListener('click', () => {
   validateWeights();
   const params = { ...state.params, DATA_FILE: state.dataFile?.name ?? state.params.DATA_FILE };
@@ -913,6 +916,9 @@ $('params-save').addEventListener('click', () => {
       `The parameters file can't be loaded again in full: ${lost.map((name) => `<${name}>`).join(', ')} contains a # or a line break, which the file format can't hold. Rename the category or the data file, then save again.`,
     );
   }
+  savedWarning?.remove();
+  const unusable = describeUnusableRestrictions(params, new Set(columnNames(state.grid)));
+  savedWarning = unusable.length ? showMessage('warning', el('div', {}, ...unusable.map((line) => el('div', {}, line)))) : null;
 });
 
 // ---------------------------------------------------------------- weights editor

@@ -19,10 +19,17 @@ export interface Bound {
 const keyString = (key: BoundKey) =>
   key.kind === 'category' ? `c\u0000${key.category}` : `r\u0000${key.numerator}\u0000${key.denominator}`;
 
+/** Lower or upper bounds by category or price ratio. */
 class BoundMap {
   readonly map = new Map<string, { key: BoundKey; value: number }>();
-  set(key: BoundKey, value: number) {
-    this.map.set(keyString(key), { key, value });
+  private readonly stricter: (a: number, b: number) => number;
+  /** `stricter` is Math.max for lower bounds and Math.min for upper bounds. */
+  constructor(stricter: (a: number, b: number) => number) {
+    this.stricter = stricter;
+  }
+  /** pyDEA's dea_utils.add_bound: of two bounds with the same key, the stricter is kept. */
+  add(key: BoundKey, value: number) {
+    this.map.set(keyString(key), { key, value: this.stricter(this.get(key) ?? value, value) });
   }
   get(key: BoundKey): number | null {
     return this.map.get(keyString(key))?.value ?? null;
@@ -56,7 +63,7 @@ function parsePriceRatio(element: string, value: string, constraint: string, cat
   if (!categories.has(numerator) || !categories.has(denominator)) {
     throw new DeaError(`Incorrect constraint, category does not exist: ${constraint}`);
   }
-  bounds.set({ kind: 'ratio', numerator, denominator }, finiteBound(value, constraint));
+  bounds.add({ kind: 'ratio', numerator, denominator }, finiteBound(value, constraint));
 }
 
 function parseConstraint(constraint: string, split: '<=' | '>=', lower: BoundMap, upper: BoundMap, categories: ReadonlySet<string>): boolean {
@@ -71,8 +78,8 @@ function parseConstraint(constraint: string, split: '<=' | '>=', lower: BoundMap
   const b = elements[1 - first]!;
   if (a.includes('/')) parsePriceRatio(a, b, constraint, categories, upper);
   else if (b.includes('/')) parsePriceRatio(b, a, constraint, categories, lower);
-  else if (categories.has(a)) upper.set({ kind: 'category', category: a }, finiteBound(b, constraint));
-  else if (categories.has(b)) lower.set({ kind: 'category', category: b }, finiteBound(a, constraint));
+  else if (categories.has(a)) upper.add({ kind: 'category', category: a }, finiteBound(b, constraint));
+  else if (categories.has(b)) lower.add({ kind: 'category', category: b }, finiteBound(a, constraint));
   else throw new DeaError(`Incorrect constraint, category does not exist: ${constraint}`);
   return true;
 }
@@ -81,11 +88,12 @@ function parseConstraint(constraint: string, split: '<=' | '>=', lower: BoundMap
  * pyDEA's create_bounds: parses the constraints and returns one bound per
  * category or category pair, lower bounds' keys first, in the order they
  * were first given (pyDEA's dict order; pyDEA iterates the constraints in
- * set order).
+ * set order). Of several lower or several upper bounds on the same key, the
+ * strictest is used: the largest lower and the smallest upper bound.
  */
 export function createBounds(constraints: readonly string[], categories: ReadonlySet<string>): Bound[] {
-  const lower = new BoundMap();
-  const upper = new BoundMap();
+  const lower = new BoundMap(Math.max);
+  const upper = new BoundMap(Math.min);
   for (const constraint of constraints) {
     const le = parseConstraint(constraint, '<=', lower, upper, categories);
     const ge = parseConstraint(constraint, '>=', lower, upper, categories);

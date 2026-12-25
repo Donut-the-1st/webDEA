@@ -54,9 +54,9 @@ Empty cells are treated as missing values. By default a DMU with a missing value
 | Measure | Radial, or slacks-based (SBM) |
 | Inputs and outputs | Non-discretionary and weakly disposable categories |
 | Categorical variable | Only compares a DMU with others at the same level or a lower (less favourable) one |
-| Weight restrictions | Absolute, virtual and price ratio, in the **Weights editor** tab, for example `Staff <= 0.02` or `Staff/Beds <= 5` |
+| Weight restrictions | Absolute, virtual and price ratio, in the **Weights editor** tab, for example `Staff <= 0.02` or `Staff/Beds <= 5`. **Run** stops on a restriction it can't use. |
 | Missing values | Leave out any DMU with a missing value, or keep it by using dummy values, which scores the DMU without the missing value ([Kuosmanen 2009](https://doi.org/10.1057/jors.2008.132)). Dummy values can't be used for weakly disposable categories or the categorical variable. |
-| Two phase | Maximises the slacks in a second step (envelopment form only) |
+| Two phase | Maximises the slacks in a second step (envelopment form only). Can't be used with absolute or virtual weight restrictions. |
 | Super efficiency | Leaves each DMU out of its own comparison, so that the efficient DMUs can be ranked (scores can be above 1) |
 | Peel the onion | Sorts the DMUs into tiers, by removing the efficient ones and solving again with what is left |
 

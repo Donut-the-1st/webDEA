@@ -915,7 +915,7 @@ $('params-save').addEventListener('click', () => {
   if (lost.length) {
     showMessage(
       'warning',
-      `The parameters file can't be loaded again in full: ${lost.map((name) => `<${name}>`).join(', ')} contains a # or a line break, which the file format can't hold. Rename the category or the data file, then save again.`,
+      `The parameters file can't be loaded again in full: ${lost.map((name) => `<${name}>`).join(', ')} contains a line break, or a # after a }, which the file format can't hold. Rename the category or the data file, then save again.`,
     );
   }
   savedWarning?.remove();

@@ -313,6 +313,27 @@ test.each(['env', 'multi'])('super efficiency with a virtual restriction on an i
   expect(outcome.models[0]!.dmus.every((d) => d.status !== 'notSolved')).toBe(true);
 });
 
+test.each(['env', 'multi'])('inputs whose names differ only in a space are told apart (%s form)', (form) => {
+  // the LP gives both inputs' variables the same name
+  const rows = (d: number | null): Rows => ({
+    A: { 'Staff cost': 2, Staff_cost: 5, O1: 1 },
+    B: { 'Staff cost': 4, Staff_cost: 2, O1: 3 },
+    C: { 'Staff cost': 3, Staff_cost: 3, O1: 2 },
+    D: { 'Staff cost': d, Staff_cost: 1, O1: 4 },
+  });
+  const scores = (d: number | null, restriction: string) =>
+    run(rows(d), ['Staff cost', 'Staff_cost'], ['O1'], {
+      DEA_FORM: form, RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', ABS_WEIGHT_RESTRICTIONS: restriction,
+    }).models[0]!.dmus.map((dmu) => dmu.efficiency);
+  const near = (...values: number[]) => values.map((value) => expect.closeTo(value, 9));
+  // D has no value for the first input, so the others are compared without D:
+  // B has the largest O1 / Staff cost, 3 / 4
+  expect(scores(null, '')).toEqual(near(2 / 3, 1, 8 / 9, 1));
+  // one input left out: O1 over the other input, divided by the largest
+  expect(scores(6, 'Staff cost <= 0')).toEqual(near(0.05, 0.375, 1 / 6, 1));
+  expect(scores(6, 'Staff_cost <= 0')).toEqual(near(2 / 3, 1, 8 / 9, 8 / 9));
+});
+
 test('the reference set has cases for both options, every form and the errors', () => {
   const cases = referenceCases().filter((c) => c.includes('_missing_'));
   for (const prefix of ['env_missing_leave_out', 'multi_missing_leave_out', 'sbm_missing_leave_out', 'env_missing_dummy', 'multi_missing_dummy', 'sbm_missing_dummy', 'error_missing']) {

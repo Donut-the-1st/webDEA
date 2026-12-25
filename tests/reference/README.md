@@ -1,12 +1,13 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `3a25655`
+pyDEA's results for webDEA's tests. Generated from pyDEA `2277882`
 (`b3d7870` with names written as typed, text files read and written as UTF-8,
 missing or repeated DMU names reported with their rows, a run stopped by
 a chosen category that can't be used, a price ratio that leaves no valid
 score reported as such, a bound of 0 used, the stricter of repeated
-bounds used, and a run stopped by a weight restriction that can't be
-used, not yet in `master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
+bounds used, a run stopped by a weight restriction that can't be
+used, and two phase refused with absolute or virtual weight restrictions,
+not yet in `master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
 PuLP 4.3.1, highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends
 on Windows; the csv and json files here have them changed to `\n`, as webDEA
 writes. The csv files start with the UTF-8 byte order mark.
@@ -39,8 +40,9 @@ writes. The csv files start with the UTF-8 byte order mark.
   `scripts/make_fixtures.py` in the older format.
 
 Case names start with the form or measure (`env`, `multi`, `sbm`) or with
-`error`, then the options, then the data set. The `*_missing_*` cases have
-data with empty cells (`data/missing*`) and cover both values of
+`error`, then the options, then the data set. One case without `error` in
+its name stops with a message too: `env_virtual_negative_two_phase_free`.
+The `*_missing_*` cases have data with empty cells (`data/missing*`) and cover both values of
 MISSING_VALUES. `docs/parity.md` lists which cases cover each behaviour.
 
 To regenerate one case, with pyDEA's environment, from this repository:

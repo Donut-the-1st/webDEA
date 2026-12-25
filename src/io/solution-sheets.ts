@@ -16,7 +16,7 @@
 import { lpStatusText } from '../core/run.ts';
 import type { DmuOutcome, ModelOutcome, RunOutcome } from '../core/run.ts';
 import { ZERO_TOLERANCE } from '../core/data.ts';
-import { isEfficientScore } from '../core/models.ts';
+import { isEfficientScore, UNBOUNDED_SECOND_PHASE_NOTE } from '../core/models.ts';
 import { formatFloat } from '../core/pyformat.ts';
 import { isOn, parameterList, PARAMETER_NAMES, pyStrip } from '../core/params.ts';
 import type { Parameters } from '../core/params.ts';
@@ -262,14 +262,14 @@ function targets(ctx: Context, sheet: Sheet, model: ModelOutcome, startRow: numb
     sheet.write(start, 0, SUPER_EFFICIENCY_TARGETS_NOTE);
   }
   const sbm = model.measure === 'SBM';
-  if (sbm) {
-    model.dmus.forEach((dmu, d) => {
-      for (const warning of dmu.warnings ?? []) {
-        start++;
-        sheet.write(start, 0, `${String(ctx.names[d])}: ${warning}`);
-      }
-    });
-  }
+  // pyDEA writes only SBM's warnings and this note; it logs the others
+  model.dmus.forEach((dmu, d) => {
+    for (const warning of dmu.warnings ?? []) {
+      if (!sbm && warning !== UNBOUNDED_SECOND_PHASE_NOTE) continue;
+      start++;
+      sheet.write(start, 0, `${String(ctx.names[d])}: ${warning}`);
+    }
+  });
   ['DMU', 'Category', 'Original', 'Target', 'Radial', 'Non-radial'].forEach((h, c) => sheet.write(start + 1, c, h));
   if (ctx.categorical !== null) sheet.write(start + 1, 6, `Categorical: ${ctx.categorical}`);
   const { inputs, outputs } = model.spec;

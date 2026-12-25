@@ -459,6 +459,13 @@ export function sbmTinyValueMessage(category: string, dmu: string, value: number
 /** maximize_slacks.py: relative tolerance used to fix the phase-1 objective variable in phase 2. */
 export const PHASE_ONE_OBJECTIVE_TOLERANCE = 1e-7;
 
+/** pyDEA's maximize_slacks.UNBOUNDED_SECOND_PHASE_NOTE, written on the Targets sheet for each DMU it applies to. */
+export const UNBOUNDED_SECOND_PHASE_NOTE =
+  'The second phase has no solution, because a slack can grow without ' +
+  'limit. A price ratio restriction can cause this, for example if a bound ' +
+  'of 0 gives a category a weight of 0. The scores of the first phase are ' +
+  'not affected.';
+
 // --- multiplier -------------------------------------------------------------
 
 /** Maximum deviation from 1 of the score of a DMU whose own lambda is positive. */
@@ -865,6 +872,9 @@ export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number
             const values = new Map<number, number>();
             for (const [d, v] of lambdas) if (v.value !== undefined && Math.abs(v.value) > ZERO_TOLERANCE) values.set(d, v.value);
             s.lambdas = values;
+          } else if (spec.priceRatioBounds.length && (status === 'unbounded' || status === 'infeasibleOrUnbounded')) {
+            // the solution of phase 1 is feasible in phase 2. A DMU with outputs but no inputs can be the cause too
+            addWarning(s, UNBOUNDED_SECOND_PHASE_NOTE);
           }
         } finally {
           problem.dispose();

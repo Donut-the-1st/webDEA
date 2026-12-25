@@ -1,6 +1,6 @@
 ﻿
-Run date and time:,Fri Dec 25 16:14:10 2026
-Calculation time:,0.372124 seconds
+Run date and time:,Fri Dec 25 16:18:17 2026
+Calculation time:,0.345856 seconds
 Parameter name,Value
 DATA_FILE,categorical_test_from_book.xlsx
 INPUT_CATEGORIES,Area; Books; Staff

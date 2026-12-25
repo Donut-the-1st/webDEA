@@ -30,6 +30,12 @@ describe('parameters file', () => {
     expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: 'a}#b', OUTPUT_CATEGORIES: 'a#b}', DATA_FILE: 'a{b}{#c}.csv' }))).toEqual(['INPUT_CATEGORIES']);
   });
 
+  test('a value that starts with a space is found', () => {
+    const params = makeParameters({ DATA_FILE: ' data.csv', INPUT_CATEGORIES: 'I1 ', OUTPUT_CATEGORIES: ' O1' });
+    expect(unsavableParameters(params).sort()).toEqual(['DATA_FILE', 'OUTPUT_CATEGORIES']);
+    expect(parseParameters(formatParameters(params)).DATA_FILE).toBe('');
+  });
+
   test('values with # read back as saved', () => {
     const params = makeParameters({
       DATA_FILE: 'data #1.csv',

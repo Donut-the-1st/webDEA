@@ -72,7 +72,8 @@ export function formatParameters(params: Parameters): string {
 /**
  * The parameters whose value a parameters file can't hold: read back, it is
  * cut or empty. The format, pyDEA's, has no way to write a line break in a
- * value, or a `#` after a `}` in it (a comment), see docs/differences.md.
+ * value, a space at its start, or a `#` after a `}` in it (a comment), see
+ * docs/differences.md.
  */
 export function unsavableParameters(params: Parameters): ParameterName[] {
   const back = parseParameters(formatParameters(params));

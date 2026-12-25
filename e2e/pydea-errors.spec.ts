@@ -1,5 +1,6 @@
 /**
- * The error cases of the reference set (tests/reference/cases/error_*.txt)
+ * The error cases of the reference set (tests/reference/cases/error_*.txt and
+ * env_virtual_negative_two_phase_free, see isErrorCase in tests/reference.ts)
  * loaded in the page from their parameters file and data file, then run.
  *
  * pyDEA's CLI stops each of them with an error (tests/reference-models.test.ts

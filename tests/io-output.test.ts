@@ -31,7 +31,7 @@ import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets } from '../src/io/index.ts';
 import type { InputData, OutputSheet } from '../src/io/index.ts';
-import { categoryOrder, loadReference, referenceCases } from './reference.ts';
+import { categoryOrder, isErrorCase, loadReference, referenceCases } from './reference.ts';
 import { decodeCsv } from '../e2e/compare-output.ts';
 import { caseInput, pydeaCsvFiles, pydeaXlsx, writtenParameters } from './io-reference.ts';
 import type { XlsxCell } from './io-reference.ts';
@@ -41,7 +41,7 @@ beforeAll(async () => {
   highs = await createHighs();
 });
 
-const solvedCases = referenceCases().filter((c) => !c.startsWith('error_'));
+const solvedCases = referenceCases().filter((c) => !isErrorCase(c));
 const RUN_DATE = new Date(2026, 11, 19, 6, 0, 16);
 const EPSILON = Number.EPSILON;
 const SCORE_TOLERANCE = 1e-9;

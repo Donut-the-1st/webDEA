@@ -448,3 +448,50 @@ test.each(['<= 0.25', '>= 4'])('price ratios whose names join to the same text a
     for (const one of [[0, 1], [2, 3]] as [number, number][]) expect(scores(form, similar, [one]), form).not.toEqual(near(expected));
   }
 });
+
+describe('two phase with weight restrictions', () => {
+  const TWO_PHASE =
+    "Two phase can't be used with absolute or virtual weight restrictions, because its peers and targets would be wrong. Turn off two phase, or remove the restrictions.";
+  const twoInputs: DeaData = {
+    dmus: ['A', 'B', 'C', 'D'],
+    categories: ['I1', 'I2', 'O1'],
+    values: [[1, 4, 1], [4, 1, 1], [4, 4, 1], [2, 8, 1]],
+  };
+  const run = (parameters: Record<string, string>) =>
+    runDea(highs, twoInputs, makeParameters({ INPUT_CATEGORIES: 'I1;I2', OUTPUT_CATEGORIES: 'O1', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', MAXIMIZE_SLACKS: 'yes', ...parameters }));
+  const thrownBy = (parameters: Record<string, string>): unknown => {
+    try {
+      run(parameters);
+    } catch (error) {
+      expect(error).toBeInstanceOf(DeaError);
+      return (error as Error).message;
+    }
+    return 'no error';
+  };
+
+  test.each([
+    ['ABS_WEIGHT_RESTRICTIONS', 'I1 <= 0.3'],
+    ['VIRTUAL_WEIGHT_RESTRICTIONS', 'I1 >= 0.2'],
+  ])('is refused: %s', (name, restriction) => {
+    expect(thrownBy({ [name]: restriction })).toBe(TWO_PHASE);
+  });
+
+  test('keeps the first phase scores with a price ratio', () => {
+    const scores = (MAXIMIZE_SLACKS: string) => run({ MAXIMIZE_SLACKS, PRICE_RATIO_RESTRICTIONS: 'I1/I2 <= 2' }).models[0]!.dmus.map((d) => d.efficiency!);
+    const one = scores('');
+    expect(one).toHaveLength(4);
+    expect(scores('yes')).toEqual(one.map((score) => expect.closeTo(score, 6)));
+  });
+
+  test('comes after the check of the restriction lines', () => {
+    expect(thrownBy({ ABS_WEIGHT_RESTRICTIONS: 'Staf <= 0.05' })).toBe(oneProblem('Absolute', 'Staf <= 0.05', 'There is no column called Staf.'));
+  });
+
+  test('comes after the multiplier form message', () => {
+    expect(thrownBy({ DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 0.3' })).toBe("Two phase model doesn't work with multiplier model");
+  });
+
+  test('comes after the SBM message', () => {
+    expect(thrownBy({ MODEL_TYPE: 'SBM', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 0.3' })).toBe('SBM cannot be combined with two phase (SBM already maximises the slacks), weight restrictions');
+  });
+});

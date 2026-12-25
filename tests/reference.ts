@@ -72,6 +72,9 @@ export function referenceCases(): string[] {
     .sort();
 }
 
+/** A case pyDEA stops with a message and no results. One has no `error_` name. */
+export const isErrorCase = (name: string): boolean => name.startsWith('error_') || name === 'env_virtual_negative_two_phase_free';
+
 export function loadReference(name: string): Reference {
   return JSON.parse(fs.readFileSync(path.join(REFERENCE_ROOT, 'pydea', name, 'reference.json'), 'utf8'));
 }

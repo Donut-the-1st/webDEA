@@ -306,11 +306,16 @@ function renderFileName(): void {
   $('data-file-name').textContent = name || state.dataModified ? `File: ${name}${state.dataModified ? '*' : ''}` : 'File: none (type data into the table, or load a file)';
 }
 
+/** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
+let savedWarning: HTMLElement | null = null;
+
 /** Replaces the data (pyDEA's clear_all, then show_data): the category parameters start empty. */
 function setGrid(grid: Grid, file: LoadedFile | null): void {
-  // it is about the columns of the data being replaced
+  // they are about the columns of the data being replaced
   headingWarning?.remove();
   headingWarning = null;
+  savedWarning?.remove();
+  savedWarning = null;
   showRunError('');
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
@@ -903,9 +908,6 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   }
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }
-
-/** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
-let savedWarning: HTMLElement | null = null;
 
 $('params-save').addEventListener('click', () => {
   validateWeights();

@@ -25,7 +25,44 @@ describe('parameters file', () => {
 
   test('values the file can\'t hold are found', () => {
     expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: 'I1;I2', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 0.5; I2 >= 1', DATA_FILE: 'a } b.csv' }))).toEqual([]);
-    expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: '# Doctors;Nurses', OUTPUT_CATEGORIES: 'Out\nput', DATA_FILE: 'data#1.csv' })).sort()).toEqual(['DATA_FILE', 'INPUT_CATEGORIES', 'OUTPUT_CATEGORIES']);
+    expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: '# Doctors;Nurses', OUTPUT_CATEGORIES: 'Out\nput', DATA_FILE: 'data#1.csv' })).sort()).toEqual(['OUTPUT_CATEGORIES']);
+    // a # after a } in the value starts a comment
+    expect(unsavableParameters(makeParameters({ INPUT_CATEGORIES: 'a}#b', OUTPUT_CATEGORIES: 'a#b}', DATA_FILE: 'a{b}{#c}.csv' }))).toEqual(['INPUT_CATEGORIES']);
+  });
+
+  test('values with # read back as saved', () => {
+    const params = makeParameters({
+      DATA_FILE: 'data #1.csv',
+      OUTPUT_FILE: '#result.xlsx',
+      INPUT_CATEGORIES: '# Doctors;Nurses',
+      OUTPUT_CATEGORIES: 'Patients #',
+      CATEGORICAL_CATEGORY: 'a#b',
+      ABS_WEIGHT_RESTRICTIONS: 'I1 <= 5; I2 <= 7 # note',
+      VIRTUAL_WEIGHT_RESTRICTIONS: '# Doctors >= 0.1',
+      PRICE_RATIO_RESTRICTIONS: '# Doctors/Nurses >= 2',
+    });
+    expect(parseParameters(formatParameters(params))).toEqual(params);
+    expect(unsavableParameters(params)).toEqual([]);
+  });
+
+  // the values pyDEA 4eba62b reads
+  test.each([
+    ['{# Doctors;Nurses}', '# Doctors;Nurses'],
+    ['{a#b} # note {c}', 'a#b'],
+    ['{v}#<MODEL_TYPE> {w}', 'v'],
+    ['{v} # }', 'v'],
+    ['{v} # {', 'v'],
+    ['{} # {yes}', ''],
+    ['{x # y}', 'x # y'],
+    // a brace that is never closed does not protect a #
+    ['{x # note', ''],
+    // pairs of braces after the first protect a # too
+    ['{v} x {#c}', 'v} x {#c'],
+    ['{}{#}', '}{#'],
+    ['{v} x # {#c}', 'v'],
+  ])('a comment starts outside the braces: %s', (text, value) => {
+    const params = parseParameters(`<DEA_FORM> {env}\n<OUTPUT_FILE> ${text}\n`);
+    expect(params).toEqual(makeParameters({ DEA_FORM: 'env', OUTPUT_FILE: value }));
   });
 
   test('comments, unknown and repeated names, spaces', () => {
@@ -47,8 +84,8 @@ describe('parameters file', () => {
     expect(params.ORIENTATION).toBe('output');
     // a value must be empty or start with a non-space character
     expect(params.RETURN_TO_SCALE).toBe('');
-    // '#' starts a comment even inside a value, which then has no closing brace
-    expect(params.INPUT_CATEGORIES).toBe('');
+    // '#' starts no comment inside a value
+    expect(params.INPUT_CATEGORIES).toBe('a#b');
     expect(params.OUTPUT_CATEGORIES).toBe('c; d ');
   });
 

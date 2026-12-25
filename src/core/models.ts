@@ -527,17 +527,18 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
   const addRestrictions = (bounds: Bound[], prefix: 'Absolute' | 'Virtual') => {
     const rows: { row: Constraint; variable: Variable; category: string; bound: number; virtual: boolean }[] = [];
     const virtual = prefix === 'Virtual';
-    for (const bound of bounds) {
+    // rows are named by number, as in pyDEA: names made from categories can be equal
+    for (const [count, bound] of bounds.entries()) {
       if (bound.key.kind !== 'category') throw new DeaError(pyRepr(`(${bound.key.numerator}, ${bound.key.denominator})`));
       const c = bound.key.category;
       const v = weightOf(c);
       const factor = virtual ? value(first, c) : 1;
       if (isSet(bound.lower)) {
-        const row = p.addConstraint(`${prefix}_lower_bound_constraint_on_category_${c}`, [[v, factor]], 'GE', bound.lower);
+        const row = p.addConstraint(`${prefix}_lower_bound_constraint_${count}`, [[v, factor]], 'GE', bound.lower);
         rows.push({ row, variable: v, category: c, bound: bound.lower, virtual });
       }
       if (isSet(bound.upper)) {
-        const row = p.addConstraint(`${prefix}_upper_bound_constraint_on_category_${c}`, [[v, factor]], 'LE', bound.upper);
+        const row = p.addConstraint(`${prefix}_upper_bound_constraint_${count}`, [[v, factor]], 'LE', bound.upper);
         rows.push({ row, variable: v, category: c, bound: bound.upper, virtual });
       }
     }
@@ -549,17 +550,17 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
   // without missing values an absolute or price ratio restriction is the same for every DMU
   const dmuRestrictions = hasMissing ? [...absRows, ...virtualRows] : virtualRows;
   const ratioRows: { row: Constraint; numerator: string; denominator: string; bound: number }[] = [];
-  for (const bound of spec.priceRatioBounds) {
+  for (const [count, bound] of spec.priceRatioBounds.entries()) {
     if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
     const { numerator, denominator } = bound.key;
     const nom = weightOf(numerator);
     const den = weightOf(denominator);
     if (isSet(bound.lower)) {
-      const row = p.addConstraint(`Price_ratio_lower_bound_constraint_on_categories_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.lower]], 'GE', 0);
+      const row = p.addConstraint(`Price_ratio_lower_bound_constraint_${count}`, [[nom, 1], [den, -bound.lower]], 'GE', 0);
       ratioRows.push({ row, numerator, denominator, bound: bound.lower });
     }
     if (isSet(bound.upper)) {
-      const row = p.addConstraint(`Price_ratio_upper_bound_constraint_on_category_${numerator}_and_${denominator}`, [[nom, 1], [den, -bound.upper]], 'LE', 0);
+      const row = p.addConstraint(`Price_ratio_upper_bound_constraint_${count}`, [[nom, 1], [den, -bound.upper]], 'LE', 0);
       ratioRows.push({ row, numerator, denominator, bound: bound.upper });
     }
   }

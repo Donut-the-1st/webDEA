@@ -3,13 +3,14 @@
  * (src/ui/grid.ts) and the options as parameter changes (src/ui/settings.ts).
  */
 import { describe, expect, test } from 'vitest';
-import { makeParameters, renameCategories, runDea } from '../src/core/index.ts';
+import { chosenCategories, makeParameters, renameCategories, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import {
   badChosenCells,
   categoryNames,
   cellKind,
   chosenColumnProblem,
+  columnNames,
   claimColumn,
   claimNames,
   namesTaken,
@@ -396,19 +397,31 @@ describe('options', () => {
 
   test('weight restrictions are checked line by line', () => {
     const usable = ['I1', 'I2', 'O1'];
-    const abs = checkRestrictions('I1 <= 0.6\n\n  0.01 <= O1  \nI1/I2 <= 5\nNope >= 1\nI1 = 2', 'ABS_WEIGHT_RESTRICTIONS', usable);
-    expect(abs.value).toBe('I1 <= 0.6; 0.01 <= O1');
+    const abs = checkRestrictions('I1 <= 0.6\n\n  0.01 <= O1  \nI1/I2 <= 5\nNope >= 1\nI1 = 2', 'ABS_WEIGHT_RESTRICTIONS', usable, usable);
+    expect(abs.value).toBe('I1 <= 0.6; 0.01 <= O1; I1/I2 <= 5; Nope >= 1; I1 = 2');
     expect(abs.lines.map((l) => l.error)).toEqual([
       undefined,
       undefined,
       undefined,
-      'Constraint I1/I2 <= 5 is a price ratio constraint. Use absolute weight restriction type constraint instead.',
-      'Incorrect constraint, category does not exist: Nope >= 1',
+      'This is a price ratio. Move it to the price ratio restrictions.',
+      'There is no column called Nope.',
       'Unexpected constraint type, supported types >= and <=',
     ]);
-    const ratio = checkRestrictions('I1/I2 <= 5\nI1 <= 1', 'PRICE_RATIO_RESTRICTIONS', usable);
-    expect(ratio.value).toBe('I1/I2 <= 5');
-    expect(ratio.lines[1]!.error).toBe('Constraint I1 <= 1 is not a price ratio constraint');
+    const ratio = checkRestrictions('I1/I2 <= 5\nI1 <= 1', 'PRICE_RATIO_RESTRICTIONS', usable, usable);
+    expect(ratio.value).toBe('I1/I2 <= 5; I1 <= 1');
+    expect(ratio.lines[1]!.error).toBe('This is not a price ratio. Move it to the absolute or virtual restrictions.');
+  });
+
+  test('a line is marked if its column is not chosen', () => {
+    const { lines, value } = checkRestrictions('I1 <= 1\nI2 <= 1', 'ABS_WEIGHT_RESTRICTIONS', ['I1', 'I2', 'O1'], ['I1', 'O1']);
+    expect(lines).toEqual([{ text: 'I1 <= 1' }, { text: 'I2 <= 1', error: 'I2 is not chosen as an input or output.' }]);
+    expect(value).toBe('I1 <= 1; I2 <= 1');
+  });
+
+  test('a line can have several restrictions, as the parameters separate them by semicolons', () => {
+    const { lines, value } = checkRestrictions('I1 <= 1; A <= 2;; B <= 3 ;\n ; \nO1 <= 1;I1 >= 0', 'ABS_WEIGHT_RESTRICTIONS', ['I1', 'O1'], ['I1', 'O1']);
+    expect(lines.map((l) => l.error)).toEqual(['There is no column called A. There is no column called B.', undefined, undefined]);
+    expect(value).toBe('I1 <= 1; A <= 2; B <= 3; O1 <= 1; I1 >= 0');
   });
 });
 
@@ -820,12 +833,57 @@ describe('chosen columns', () => {
     });
   });
 
+  test('of a line with several restrictions, only those on the taken name are left out', () => {
+    const g = load('DMU,I1,I2,I3,O1\nA,2,5,1,9\n');
+    claimNames(g, []);
+    const texts = { ABS_WEIGHT_RESTRICTIONS: 'I1 <= 1; I3 <= 2\nI3 <= 3; I3 >= 1\nI2 <= 4;O1 <= 5', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+    const lines = { ABS_WEIGHT_RESTRICTIONS: texts.ABS_WEIGHT_RESTRICTIONS.split('\n').map((text) => ({ text })), VIRTUAL_WEIGHT_RESTRICTIONS: [], PRICE_RATIO_RESTRICTIONS: [] };
+    const params = makeParameters({ ABS_WEIGHT_RESTRICTIONS: 'I1 <= 1; I3 <= 2; I3 <= 3; I3 >= 1; I2 <= 4; O1 <= 5' });
+    const left = leaveOutRestrictions({ params, texts, lines }, ['I3'], g);
+    expect(left.texts.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 1\nI2 <= 4;O1 <= 5');
+    expect(left.lines!.ABS_WEIGHT_RESTRICTIONS).toHaveLength(2);
+    expect(left.params.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 1; I2 <= 4; O1 <= 5');
+    expect(left.messages).toEqual([
+      'The weight restrictions <I3 <= 2>, <I3 <= 3>, <I3 >= 1> were left out, because column D is now called I3. Write them again if they are meant for this column.',
+    ]);
+  });
+
+  test('a line loses its mark when a restriction is left out of it, and other lines keep theirs', () => {
+    const g = load('DMU,I1,I2,I3,O1\nA,2,5,1,9\n');
+    claimNames(g, []);
+    const texts = { ABS_WEIGHT_RESTRICTIONS: 'I1 <= 1; I3 <= 2\nI3 <= 3\nbad', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
+    const lines = {
+      ABS_WEIGHT_RESTRICTIONS: texts.ABS_WEIGHT_RESTRICTIONS.split('\n').map((text) => ({ text, error: 'E' })),
+      VIRTUAL_WEIGHT_RESTRICTIONS: [],
+      PRICE_RATIO_RESTRICTIONS: [],
+    };
+    const left = leaveOutRestrictions({ params: makeParameters({}), texts, lines }, ['I3'], g);
+    expect(left.texts.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 1\nbad');
+    expect(left.lines!.ABS_WEIGHT_RESTRICTIONS).toEqual([{ text: 'I1 <= 1' }, { text: 'bad', error: 'E' }]);
+  });
+
+  test('columnNames has the headings of columns that cannot be used, and the names that chosen columns keep', () => {
+    const g = load('DMU,I1,X,O1\nA,2,abc,9\n');
+    const roles: Use[] = ['input', null, 'output'];
+    claimNames(g, roles);
+    expect(categoryNames(g)).toEqual(['I1', 'O1']);
+    expect(columnNames(g)).toEqual(['I1', 'O1', 'X']);
+    g.categories[0] = '';
+    claimNames(g, roles);
+    expect(columnNames(g)).toEqual(['I1', 'O1', 'X']);
+  });
+
   describe('a restriction that cannot be split into its categories stays as it is, and everything else is renamed', () => {
     const roles: Use[] = ['input', 'input', 'input', 'output'];
     const chosen = { INPUT_CATEGORIES: 'I1; I2; I3', OUTPUT_CATEGORIES: 'O1' };
-    /** The lines that would be used by a run, with the columns they apply to. */
+    /** The lines that can be used, with the columns they apply to. */
     const applied = (g: Grid, params: ReturnType<typeof makeParameters>) =>
-      (['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'] as const).map((kind) => checkRestrictions(params[kind].split('; ').join('\n'), kind, categoryNames(g)).value);
+      (['ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS', 'PRICE_RATIO_RESTRICTIONS'] as const).map((kind) =>
+        checkRestrictions(params[kind].split('; ').join('\n'), kind, columnNames(g), [...(chosenCategories(params) ?? [])])
+          .lines.filter((line) => !line.error)
+          .map((line) => line.text)
+          .join('; '),
+      );
 
     test.each([['a swap', [[1, 'I3'], [2, 'I2']], 'I3 <= 0.01', 'Cost/unit; I3; I2'], ['a rename', [[1, 'N2']], 'N2 <= 0.01', 'Cost/unit; N2; I3']] as const)(
       'a price ratio whose category got a slash, then %s',

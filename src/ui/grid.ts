@@ -365,6 +365,15 @@ export function categoryNames(grid: Grid): string[] {
   return (grid.names ?? []).flatMap((n) => (n?.held ? [n.name] : []));
 }
 
+/**
+ * The names a weight restriction can mean: those that columns hold, then the
+ * other headings, also of columns that can't be used (pyDEA's
+ * current_categories and all_headings).
+ */
+export function columnNames(grid: Grid): string[] {
+  return [...new Set([...categoryNames(grid), ...headerNames(grid)])].filter(Boolean);
+}
+
 /** What stops a run in a chosen column, to mark it: its header, or its cells. */
 export function markedProblem(grid: Grid, column: number, use: ColumnUse | null): 'heading' | 'cells' | null {
   if (!use) return null;

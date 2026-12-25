@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA 603d8fb778e735bc14d832df48d0c5ae7021c527",
+ "source": "pyDEA 3a25655fcfaf4413f4554c15c91021a4f29d8794",
  "pythonHashSeed": "0",
  "case": "error_constraint_syntax",
  "parameters": {
@@ -32,7 +32,7 @@
   ]
  },
  "errors": [
-  "Unexpected constraint type, supported types >= and <="
+  "1 weight restriction can't be used. Correct or delete it, then run again.\nAbsolute <Doctors = 1>: Unexpected constraint type, supported types >= and <="
  ],
  "warnings": [],
  "crash": null

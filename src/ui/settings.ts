@@ -5,9 +5,10 @@
  * source of truth: the page shows them and every control changes them, as
  * in pyDEA. No DOM, so it is tested in Node.
  */
-import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterItems, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
-import { createBounds } from '../core/restrictions.ts';
+import { checkRestriction } from '../core/restrictions.ts';
+import type { RestrictionKind } from '../core/restrictions.ts';
 import { categoryNames, letterOf } from './grid.ts';
 import type { Grid } from './grid.ts';
 
@@ -257,8 +258,6 @@ export function unusedMarks(loaded: Parameters, fitted: Parameters, missing: rea
   });
 }
 
-export type RestrictionKind = 'ABS_WEIGHT_RESTRICTIONS' | 'VIRTUAL_WEIGHT_RESTRICTIONS' | 'PRICE_RATIO_RESTRICTIONS';
-
 export const RESTRICTION_KINDS: readonly { name: RestrictionKind; label: string; example: string }[] = [
   { name: 'ABS_WEIGHT_RESTRICTIONS', label: 'absolute', example: 'Input1 <= 0.02' },
   { name: 'VIRTUAL_WEIGHT_RESTRICTIONS', label: 'virtual', example: 'Input1 >= 0.34' },
@@ -267,41 +266,25 @@ export const RESTRICTION_KINDS: readonly { name: RestrictionKind; label: string;
 
 export interface CheckedLine {
   text: string;
-  /** The reason the line is not a valid restriction of this kind. */
+  /** Why the line can't be used as a restriction of this kind. */
   error?: string;
 }
 
 /**
- * pyDEA's TextForWeights.validate_weights: each non-empty line is parsed on
- * its own against the usable categories, and must be a price ratio in the
- * price ratio box and not one in the others. The parameter gets the valid
- * lines, joined by '; '.
+ * pyDEA's TextForWeights.validate_weights: says of each line why it can't be
+ * used (checkRestriction). A line can have several restrictions, separated by
+ * semicolons as in the parameters. `names` are the names of all columns,
+ * `chosen` those of the inputs and outputs. The parameter gets every
+ * restriction, in order, joined by '; '.
  */
-export function checkRestrictions(text: string, kind: RestrictionKind, usable: readonly string[]): { lines: CheckedLine[]; value: string } {
-  const categories = new Set(usable);
-  const lines: CheckedLine[] = text.split(/\r\n|\r|\n/).map((line) => {
-    const constraint = pyStrip(line);
-    if (!constraint) return { text: line };
-    let isRatio: boolean;
-    try {
-      const bounds = createBounds([constraint], categories);
-      isRatio = bounds.some((b) => b.key.kind === 'ratio');
-    } catch (error) {
-      if (error instanceof DeaError) return { text: line, error: error.message };
-      throw error;
-    }
-    if (kind === 'PRICE_RATIO_RESTRICTIONS' && !isRatio) return { text: line, error: `Constraint ${constraint} is not a price ratio constraint` };
-    if (kind !== 'PRICE_RATIO_RESTRICTIONS' && isRatio) {
-      const type = kind === 'ABS_WEIGHT_RESTRICTIONS' ? 'absolute' : 'virtual';
-      return { text: line, error: `Constraint ${constraint} is a price ratio constraint. Use ${type} weight restriction type constraint instead.` };
-    }
-    return { text: line };
+export function checkRestrictions(text: string, kind: RestrictionKind, names: readonly string[], chosen: readonly string[]): { lines: CheckedLine[]; value: string } {
+  const all = new Set(names);
+  const used = new Set(chosen);
+  const lines = text.split(/\r\n|\r|\n/).map((line): CheckedLine => {
+    const problems = parameterItems(line).flatMap((item) => checkRestriction(item, kind, all, used) ?? []);
+    return problems.length ? { text: line, error: problems.join(' ') } : { text: line };
   });
-  const value = lines
-    .filter((l) => !l.error && pyStrip(l.text))
-    .map((l) => pyStrip(l.text))
-    .join('; ');
-  return { lines, value };
+  return { lines, value: lines.flatMap((line) => parameterItems(line.text)).join('; ') };
 }
 
 /** The restrictions: in the parameters, and in the weights editor as text and as the lines last checked. */
@@ -329,15 +312,28 @@ export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly
     const items = parameterList(params[kind]);
     const kept = items.filter((item) => nameTaken(item) === undefined);
     if (kept.length < items.length) params[kind] = kept.join('; ');
-    // the parameters have the lines of the editor that were valid when last checked, so its lines are the ones to report
+    // the parameters have the lines of the editor as they were when last checked, so its lines are the ones to report
     const all = texts[kind].split('\n');
-    const stays = all.map((line) => {
-      const name = nameTaken(line);
-      if (name !== undefined) leftOut.set(name, [...(leftOut.get(name) ?? []), `<${pyStrip(line)}>`]);
-      return name === undefined;
+    const left = all.map((line) => {
+      // a line can have several restrictions
+      const items = parameterItems(line);
+      const stay = items.filter((item) => {
+        const name = nameTaken(item);
+        if (name !== undefined) leftOut.set(name, [...(leftOut.get(name) ?? []), `<${item}>`]);
+        return name === undefined;
+      });
+      if (stay.length === items.length) return line;
+      return stay.length ? stay.join('; ') : null;
     });
-    texts[kind] = all.filter((_, i) => stays[i]).join('\n');
-    if (lines) lines[kind] = lines[kind].filter((_, i) => stays[i] ?? true);
+    texts[kind] = left.filter((line) => line !== null).join('\n');
+    // a line that got shorter is no longer the one that was checked
+    if (lines) {
+      lines[kind] = lines[kind].flatMap((line, i) => {
+        const text = left[i];
+        if (text === null) return [];
+        return text === undefined || text === all[i] ? [line] : [{ text }];
+      });
+    }
   }
   const messages = [...leftOut].map(([name, list]) => {
     const now = `column ${letterOf(grid, (grid.names ?? []).findIndex((n) => n?.held && n.name === name))} is now called ${name}`;

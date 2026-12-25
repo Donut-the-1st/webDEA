@@ -1,7 +1,10 @@
 /**
- * Errors pyDEA reports that no reference case covers. pyDEA's messages were
- * checked by running its CLI (b3d7870) on the same data and parameters;
- * where webDEA's message is clearer, docs/differences.md lists it.
+ * Errors pyDEA reports, and weight restrictions, that no reference case
+ * covers. pyDEA's messages were checked by running its CLI (b3d7870) on the
+ * same data and parameters; where webDEA's message is clearer,
+ * docs/differences.md lists it. The tests of price ratios without a valid
+ * score, bounds of 0 and repeated bounds follow pyDEA's own tests of 5c515d1,
+ * d1bf3ae and 603d8fb.
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';

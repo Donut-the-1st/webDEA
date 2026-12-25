@@ -46,18 +46,21 @@ export function makeParameters(values: Partial<Record<string, string>>): Paramet
 }
 
 /**
- * pyDEA's Parameters.get_set_of_parameters: the value split on ';', each
- * part stripped, empty parts dropped. pyDEA returns a set, so duplicates go;
- * webDEA keeps the first occurrence of each, in the user's order (pyDEA's
- * set order follows Python's string hashing, see docs/differences.md).
+ * pyDEA's Parameters.get_list_of_parameters: the value split on ';', each
+ * part stripped, empty parts dropped, in the order written, with repeated ones.
+ */
+export function parameterItems(value: string): string[] {
+  return value.split(';').map(pyStrip).filter(Boolean);
+}
+
+/**
+ * pyDEA's Parameters.get_set_of_parameters: the same, but pyDEA returns a
+ * set, so duplicates go; webDEA keeps the first occurrence of each, in the
+ * user's order (pyDEA's set order follows Python's string hashing, see
+ * docs/differences.md).
  */
 export function parameterList(value: string): string[] {
-  const seen = new Set<string>();
-  for (const part of value.split(';')) {
-    const item = pyStrip(part);
-    if (item) seen.add(item);
-  }
-  return [...seen];
+  return [...new Set(parameterItems(value))];
 }
 
 /** An option such as MAXIMIZE_SLACKS is on when its value is any non-empty string (pyDEA tests the string's truth). */
@@ -212,7 +215,7 @@ export function categoryNameProblem(name: string, index: number, categories: rea
  * find_category_name_in_restrictions): the side of `<=` or `>=` that is not
  * a number. If both are, as with a column headed by a number, it is the side
  * that is in `categories`; if both are, the one a run restricts, on the left of
- * `<=` or the right of `>=` (parseConstraint in restrictions.ts). Returns its
+ * `<=` or the right of `>=` (readRestriction in restrictions.ts). Returns its
  * text and position, or null if there is no category.
  */
 function restrictionCategory(constraint: string, categories: ReadonlySet<string>): { name: string; start: number } | null {

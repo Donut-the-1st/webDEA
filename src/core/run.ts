@@ -16,7 +16,8 @@ import { createContext, isEfficient, runModel } from './models.ts';
 import type { DeaContext, DmuStatus, ModelOrientation, ModelRun, ModelSolution, ModelSpec, RunControl } from './models.ts';
 import { DeaError, isOn, parameterList, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
 import type { Parameters, ReturnsToScale } from './params.ts';
-import { createBounds } from './restrictions.ts';
+import { createBounds, describeRestrictionProblems } from './restrictions.ts';
+import type { RestrictionKind } from './restrictions.ts';
 import { formatFloat } from './pyformat.ts';
 import { describeBadCells } from './bad-cells.ts';
 
@@ -282,13 +283,12 @@ function createSpec(
     throw new DeaError('Unexpected value of parameter <ORIENTATION>');
   }
   const tolerance = form === 'multi' ? multiplierTolerance(params.MULTIPLIER_MODEL_TOLERANCE) : 0;
-  const bounds = (value: string) => {
-    const constraints = parameterList(value);
-    return constraints.length ? createBounds(constraints, categorySet) : [];
-  };
-  const absBounds = bounds(params.ABS_WEIGHT_RESTRICTIONS);
-  const virtualBounds = bounds(params.VIRTUAL_WEIGHT_RESTRICTIONS);
-  const priceRatioBounds = bounds(params.PRICE_RATIO_RESTRICTIONS);
+  const unusable = describeRestrictionProblems(params, categorySet);
+  if (unusable) throw new DeaError(unusable);
+  const bounds = (kind: RestrictionKind) => createBounds(parameterList(params[kind]), categorySet, kind);
+  const absBounds = bounds('ABS_WEIGHT_RESTRICTIONS');
+  const virtualBounds = bounds('VIRTUAL_WEIGHT_RESTRICTIONS');
+  const priceRatioBounds = bounds('PRICE_RATIO_RESTRICTIONS');
   const twoPhase = isOn(params.MAXIMIZE_SLACKS);
   if (twoPhase && form === 'multi') throw new DeaError("Two phase model doesn't work with multiplier model");
   checkCategorical();

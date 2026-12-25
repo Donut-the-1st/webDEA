@@ -89,13 +89,16 @@ test('a virtual weight restriction on a value too close to 0 cannot be met', () 
   ]);
 });
 
+/** The message of a run stopped by one weight restriction. */
+const oneProblem = (kind: string, restriction: string, reason: string) =>
+  `1 weight restriction can't be used. Correct or delete it, then run again.\n${kind} <${restriction}>: ${reason}`;
+
 test.each([
   ['O1 >= abc', 'Weight restriction <O1 >= abc> needs a number as its bound, not <abc>'],
   ['O1 >= 1e20', 'The bound of weight restriction <O1 >= 1e20> is too large for the solver: it must be less than 1e+20'],
   ['-1e25 <= O1', 'The bound of weight restriction <-1e25 <= O1> is too large for the solver: it must be less than 1e+20'],
 ])('a weight restriction needs a number below 1e20 as its bound: %s', (constraint, message) => {
-  // pyDEA b3d7870's messages
-  expect(messageOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: constraint })).toBe(message);
+  expect(messageOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: constraint })).toBe(oneProblem('Absolute', constraint, message));
 });
 
 test('the multiplier tolerance must not be negative', () => {
@@ -104,13 +107,12 @@ test('the multiplier tolerance must not be negative', () => {
 });
 
 test.each([
-  ['ABS_WEIGHT_RESTRICTIONS', 'O1 >= inf'],
-  ['ABS_WEIGHT_RESTRICTIONS', 'O1 <= nan'],
-  ['VIRTUAL_WEIGHT_RESTRICTIONS', '-inf <= I1'],
-  ['PRICE_RATIO_RESTRICTIONS', 'I1/O1 <= inf'],
-])('a weight restriction needs a finite bound: %s %s', (name, constraint) => {
-  // pyDEA: "Cannot multiply variables with NaN/inf values"
-  expect(messageOf({ DEA_FORM: 'env', [name]: constraint })).toBe(`Weight restriction <${constraint}> needs a finite number as its bound`);
+  ['ABS_WEIGHT_RESTRICTIONS', 'O1 >= inf', 'Absolute'],
+  ['ABS_WEIGHT_RESTRICTIONS', 'O1 <= nan', 'Absolute'],
+  ['VIRTUAL_WEIGHT_RESTRICTIONS', '-inf <= I1', 'Virtual'],
+  ['PRICE_RATIO_RESTRICTIONS', 'I1/O1 <= inf', 'Price ratio'],
+])('a weight restriction needs a finite bound: %s %s', (name, constraint, kind) => {
+  expect(messageOf({ DEA_FORM: 'env', [name]: constraint })).toBe(oneProblem(kind, constraint, `Weight restriction <${constraint}> needs a finite number as its bound`));
 });
 
 test.each(['inf', 'nan', '-inf'])('the multiplier tolerance must be finite: %s', (value) => {

@@ -35,6 +35,9 @@ function csvFile(rows: string): { name: string; mimeType: string; buffer: Buffer
   return { name: 'data.csv', mimeType: 'text/csv', buffer: Buffer.from(rows) };
 }
 
+/** The notice beside Run when the weights editor has lines that can't be used. */
+const NOTICE = "Some of the weight restrictions can't be used. Run stops until they are corrected or deleted. For details, see the Weights editor tab.";
+
 test('HiGHS loads in the worker under the Pages base path', async ({ page }) => {
   await open(page);
   await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\.\d+\.\d+ \(ae2dc9e/);
@@ -898,7 +901,7 @@ test('options follow pyDEA\'s rules', async ({ page }) => {
   await expect(option('flag', 'MAXIMIZE_SLACKS')).toBeEnabled();
 });
 
-test('the weights editor shows bad lines, and the parameters file keeps the good ones', async ({ page }) => {
+test('the weights editor marks bad lines, and the parameters file has every line', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(pydeaData('DEA_example2_data.csv'));
   await expect(page.locator('#status')).toHaveText(/^Loaded DEA_example2_data\.csv/);
@@ -907,15 +910,15 @@ test('the weights editor shows bad lines, and the parameters file keeps the good
   await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
   const errors = page.locator('#weights-ABS_WEIGHT_RESTRICTIONS-errors li');
   await expect(errors).toHaveText([
-    'Line 2: Incorrect constraint, category does not exist: Nope >= 1',
-    'Line 3: Constraint I1/I2 <= 5 is a price ratio constraint. Use absolute weight restriction type constraint instead.',
+    'Line 2: There is no column called Nope.',
+    'Line 3: This is a price ratio. Move it to the price ratio restrictions.',
   ]);
-  await expect(page.locator('#weights-warning')).toContainText('Some of the weight restrictions cannot be parsed');
+  await expect(page.locator('#weights-warning')).toHaveText(NOTICE);
   await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save parameters' }).click();
   const text = strFromU8(await bytesOf(await downloading));
-  expect(text).toContain('<ABS_WEIGHT_RESTRICTIONS> {I1 <= 0.6}\n');
+  expect(text).toContain('<ABS_WEIGHT_RESTRICTIONS> {I1 <= 0.6; Nope >= 1; I1/I2 <= 5}\n');
   expect(text).toContain('<DATA_FILE> {DEA_example2_data.csv}\n');
 });
 

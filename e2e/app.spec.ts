@@ -922,6 +922,69 @@ test('the weights editor marks bad lines, and the parameters file has every line
   expect(text).toContain('<DATA_FILE> {DEA_example2_data.csv}\n');
 });
 
+/** Data with a column I3 that is not chosen, and one that can't be used, as well as the inputs and output of a run. */
+async function chooseOfFive(page: Page): Promise<void> {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,I3,Notes,O1\nA,5,10,3,x,1\nB,8,5,4,y,1\nC,7,9,2,z,1\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  for (const [name, role] of [['I1', 'Input'], ['I2', 'Input'], ['O1', 'Output']] as const) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption(role);
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+}
+
+test('a run stops when weight restrictions cannot be used, names each, and keeps every line', async ({ page }) => {
+  await chooseOfFive(page);
+  const absolute = page.getByLabel('Enter absolute weight restrictions:');
+  const typed = 'Staf <= 0.05\nI1 <= 5\nI3 <= 1\nNotes >= 0';
+  await absolute.fill(typed);
+  const errors = page.locator('#weights-ABS_WEIGHT_RESTRICTIONS-errors li');
+  const marked = ['Line 1: There is no column called Staf.', 'Line 3: I3 is not chosen as an input or output.', 'Line 4: Notes is not chosen as an input or output.'];
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  const error = page.locator('#run-error');
+  await expect(error).toHaveAttribute('role', 'alert');
+  await expect(error.locator('.run-error-text')).toBeVisible();
+  // one line on the screen for each restriction, so not only in the text
+  expect(await error.locator('.run-error-text').innerText()).toBe(
+    [
+      "Error: 3 weight restrictions can't be used. Correct or delete them, then run again.",
+      'Absolute <Staf <= 0.05>: There is no column called Staf.',
+      'Absolute <I3 <= 1>: I3 is not chosen as an input or output.',
+      'Absolute <Notes >= 0>: Notes is not chosen as an input or output.',
+    ].join('\n'),
+  );
+  await expect(page.locator('#status')).toHaveText('The run stopped with an error.');
+  await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
+  await expect(absolute).toHaveValue(typed);
+  await expect(errors).toHaveText(marked);
+  await expect(page.locator('#weights-warning')).toHaveText(NOTICE);
+  // the button marks the same lines
+  await absolute.fill('I1 <= 5');
+  await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+  await expect(errors).toHaveCount(0);
+  await expect(page.locator('#status')).toHaveText('The weight restrictions are valid.');
+  await expect(page.locator('#weights-warning')).toBeEmpty();
+  await absolute.fill(typed);
+  await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+  await expect(errors).toHaveText(marked);
+  await expect(page.locator('#status')).toHaveText("Some weight restrictions can't be used.");
+  // corrected, the run solves and the error goes
+  await absolute.fill('I1 <= 5');
+  await runAndWait(page);
+  await expect(error).toBeEmpty();
+});
+
+test('a run without an input or output asks for them, not for other weight restrictions', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,2,1\nB,4,3\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await page.getByLabel('Enter absolute weight restrictions:').fill('O1 <= 5');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toHaveText('Error: Both input and output categories must be specified');
+  await expect(page.locator('#weights-ABS_WEIGHT_RESTRICTIONS-errors li')).toHaveCount(0);
+  await expect(page.locator('#weights-warning')).toBeEmpty();
+});
+
 test('weight restrictions go with their data, and stay when only the options are loaded', async ({ page }) => {
   await open(page);
   const status = page.locator('#status');

@@ -283,8 +283,6 @@ function createSpec(
     throw new DeaError('Unexpected value of parameter <ORIENTATION>');
   }
   const tolerance = form === 'multi' ? multiplierTolerance(params.MULTIPLIER_MODEL_TOLERANCE) : 0;
-  const unusable = describeRestrictionProblems(params, categorySet);
-  if (unusable) throw new DeaError(unusable);
   const bounds = (kind: RestrictionKind) => createBounds(parameterList(params[kind]), categorySet, kind);
   const absBounds = bounds('ABS_WEIGHT_RESTRICTIONS');
   const virtualBounds = bounds('VIRTUAL_WEIGHT_RESTRICTIONS');
@@ -484,7 +482,7 @@ export function runDea(highs: Highs, data: SourceData, params: Parameters, optio
 
 function runAll(highs: Highs, source: SourceData, params: Parameters, options: RunOptions): RunOutcome {
   // of all the DMUs: pyDEA checks the names, then the values of the used
-  // categories, before it leaves DMUs out
+  // categories, then the weight restrictions, before it leaves DMUs out
   checkUniqueDmuNames(source, 'Some DMUs have the same name');
   const bad = describeBadCells(
     source.categories,
@@ -492,6 +490,8 @@ function runAll(highs: Highs, source: SourceData, params: Parameters, options: R
     [...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), params.CATEGORICAL_CATEGORY],
   );
   if (bad) throw new DeaError(bad);
+  const unusable = describeRestrictionProblems(params, new Set(source.categories));
+  if (unusable) throw new DeaError(unusable);
   const prepared = prepareData(source, params);
   const { data } = prepared;
   validateData(data);

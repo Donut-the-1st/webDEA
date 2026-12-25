@@ -10,7 +10,7 @@
 import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategories } from '../core/params.ts';
-import { chosenCategories } from '../core/restrictions.ts';
+import { chosenCategories, describeRestrictionProblems } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
@@ -148,7 +148,7 @@ function showRunError(text: string): void {
     showRunError('');
     $('run').focus();
   });
-  // a long message scrolls, also with the keyboard
+  // a long message scrolls, also with the keyboard; the style sheet keeps its line breaks
   box.append(el('div', { className: 'run-error-text', tabindex: '0' }, `Error: ${text}`), close);
 }
 
@@ -984,14 +984,18 @@ async function run(): Promise<void> {
   if (state.running) return;
   showRunError('');
   // pyDEA's order
-  const problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
+  let problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
+  if (!problem) {
+    validateWeights();
+    // here as well as in the run itself, which is not given the columns that can't be used
+    problem = describeRestrictionProblems(state.params, new Set(columnNames(state.grid)));
+  }
   if (problem) {
     status.textContent = 'The run stopped with an error.';
     return showRunError(problem);
   }
   // only now, as the messages can still apply when a run is stopped
   clearMessages();
-  validateWeights();
   const input = gridToInput(state.grid);
   const dataFile = state.dataFile?.name ?? '';
   const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };

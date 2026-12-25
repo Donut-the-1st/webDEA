@@ -486,10 +486,20 @@ export function runDea(highs: Highs, data: SourceData, params: Parameters, optio
   }
 }
 
+/** pyDEA's _find_categorical_problem: a categorical variable that is also an input or output, or null if there is none. */
+function describeCategoricalProblem(params: Parameters): string | null {
+  const categorical = pyStrip(params.CATEGORICAL_CATEGORY);
+  if (![...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES)].includes(categorical)) return null;
+  return `Category <${categorical}> can't be the categorical variable, because it is also an input or output.`;
+}
+
 function runAll(highs: Highs, source: SourceData, params: Parameters, options: RunOptions): RunOutcome {
-  // of all the DMUs: pyDEA checks the names, then the values of the used
-  // categories, then the weight restrictions, before it leaves DMUs out
+  // of all the DMUs: pyDEA checks the names, then the categorical variable,
+  // the values of the used categories and the weight restrictions, before it
+  // leaves DMUs out
   checkUniqueDmuNames(source, 'Some DMUs have the same name');
+  const twoRoles = describeCategoricalProblem(params);
+  if (twoRoles) throw new DeaError(twoRoles);
   const bad = describeBadCells(
     source.categories,
     source.dmus.map((name, d) => [name, ...(source.values[d] ?? [])]),

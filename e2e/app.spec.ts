@@ -814,6 +814,22 @@ test('one column can be the categorical variable', async ({ page }) => {
   await expect(page.locator('#categorical')).toHaveText('C1');
 });
 
+for (const [role, params] of [
+  ['input', '<INPUT_CATEGORIES> {I1;I2}\n<OUTPUT_CATEGORIES> {O1}\n'],
+  ['output', '<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {I2;O1}\n'],
+] as const) {
+  test(`a parameters file whose categorical variable is also an ${role}: a warning, no choice, and Run solves without it`, async ({ page }) => {
+    await loadBoth(page, `${params}<CATEGORICAL_CATEGORY> {I2}\n`, 'DMU,I1,I2,O1\nA,2,1,3\nB,4,2,1\n');
+    await expect(page.locator('#messages .message')).toHaveCount(1);
+    await expect(page.locator('#messages')).toContainText('Category: <I2> cannot be chosen as a categorical variable');
+    await expect(page.locator('#categorical')).toHaveText('none');
+    await expect(page.getByRole('combobox', { name: 'Use I2 as' })).toHaveValue(role);
+    expect(await saveParameters(page)).toContain('<CATEGORICAL_CATEGORY> {}');
+    await runAndWait(page);
+    await expect(page.locator('#panel-solution')).not.toContainText('Categorical: I2');
+  });
+}
+
 test('missing values: a column with empty cells can be chosen, and both options run', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,O1,X\nA,2,5,3,\nB,,2,4,\nC,3,2,5,\n'));

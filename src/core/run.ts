@@ -289,6 +289,12 @@ function createSpec(
   const priceRatioBounds = bounds('PRICE_RATIO_RESTRICTIONS');
   const twoPhase = isOn(params.MAXIMIZE_SLACKS);
   if (twoPhase && form === 'multi') throw new DeaError("Two phase model doesn't work with multiplier model");
+  // the second phase does not take these restrictions into account
+  if (twoPhase && [params.ABS_WEIGHT_RESTRICTIONS, params.VIRTUAL_WEIGHT_RESTRICTIONS].some((text) => parameterList(text).length)) {
+    throw new DeaError(
+      "Two phase can't be used with absolute or virtual weight restrictions, because its peers and targets would be wrong. Turn off two phase, or remove the restrictions.",
+    );
+  }
   checkCategorical();
   return {
     ...base,

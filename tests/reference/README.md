@@ -1,13 +1,14 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `9bb0d9d`
+pyDEA's results for webDEA's tests. Generated from pyDEA `6c6e6cf`
 (`b3d7870` with names written as typed, text files read and written as UTF-8,
 missing or repeated DMU names reported with their rows, a run stopped by
 a chosen category that can't be used, a price ratio that leaves no valid
 score reported as such, a bound of 0 used, the stricter of repeated
 bounds used, a run stopped by a weight restriction that can't be
-used, two phase refused with absolute or virtual weight restrictions, and
-a run stopped by a categorical variable that is also an input or output,
+used, two phase refused with absolute or virtual weight restrictions,
+a run stopped by a categorical variable that is also an input or output, and
+every bound on a price ratio with a weakly disposable denominator used,
 not yet in `master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
 PuLP 4.3.1, highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends
 on Windows; the csv and json files here have them changed to `\n`, as webDEA

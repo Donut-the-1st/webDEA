@@ -192,8 +192,9 @@ export function describeRestrictionProblems(params: Parameters, names: ReadonlyS
  * The bounds that restrictions of one kind set (pyDEA's bounds_of): one per
  * category or price ratio, those with a lower bound first, in the order they
  * were first given (pyDEA's dict order; pyDEA iterates the restrictions in set
- * order). Of several lower or several upper bounds on the same one, the
- * strictest is used: the largest lower and the smallest upper bound.
+ * order). Of several lower or several upper bounds on the same one, only one is
+ * returned: the largest lower and the smallest upper bound. This is the
+ * strictest, except on some price ratios, see furtherRatioBounds.
  */
 export function boundsOf(restrictions: readonly Restriction[]): Bound[] {
   const bounds = new Map<string, Bound>();
@@ -214,9 +215,46 @@ export function boundsOf(restrictions: readonly Restriction[]): Bound[] {
   return [...bounds.values()];
 }
 
+/**
+ * The bounds on price ratios that must be used as well as those of boundsOf
+ * (pyDEA's further_ratio_bounds), in the order of the restrictions. The models
+ * use a bound b on A/B as a bound b * wB on the weight wA. Only the weight of a
+ * weakly disposable category can be negative, and if wB is, a larger upper
+ * bound or a smaller lower bound is the stricter one. So if B is weakly
+ * disposable, every different bound is used.
+ */
+export function furtherRatioBounds(restrictions: readonly Restriction[], weaklyDisposable: ReadonlySet<string>): Bound[] {
+  // the bounds used so far, by ratio and direction
+  const used = new Map<string, number[]>();
+  const usedOf = (numerator: string, denominator: string, isLower: boolean) => {
+    const id = JSON.stringify([numerator, denominator, isLower]);
+    if (!used.has(id)) used.set(id, []);
+    return used.get(id)!;
+  };
+  for (const { key, lower, upper } of boundsOf(restrictions)) {
+    if (key.kind !== 'ratio') continue;
+    if (isSet(lower)) usedOf(key.numerator, key.denominator, true).push(lower);
+    if (isSet(upper)) usedOf(key.numerator, key.denominator, false).push(upper);
+  }
+  return restrictions.flatMap(({ categories, isLower, bound }) => {
+    const [numerator, denominator] = categories as [string, string];
+    if (!weaklyDisposable.has(denominator)) return [];
+    const others = usedOf(numerator, denominator, isLower);
+    if (others.includes(bound)) return [];
+    others.push(bound);
+    return [{ key: { kind: 'ratio', numerator, denominator }, lower: isLower ? bound : null, upper: isLower ? null : bound }];
+  });
+}
+
 /** The bounds set by the texts of restrictions of one kind, which must be ones that can be read (checkRestriction). */
 export function createBounds(texts: readonly string[], names: ReadonlySet<string>, kind: RestrictionKind = 'ABS_WEIGHT_RESTRICTIONS'): Bound[] {
   return boundsOf(texts.map((text) => readRestriction(text, kind, names)));
+}
+
+/** All bounds that the models use for the texts of price ratio restrictions: those of boundsOf, then those of furtherRatioBounds. */
+export function createRatioBounds(texts: readonly string[], names: ReadonlySet<string>, weaklyDisposable: ReadonlySet<string>): Bound[] {
+  const restrictions = texts.map((text) => readRestriction(text, 'PRICE_RATIO_RESTRICTIONS', names));
+  return [...boundsOf(restrictions), ...furtherRatioBounds(restrictions, weaklyDisposable)];
 }
 
 /** Whether a bound is given (not pyDEA's None). A bound of 0 is one. */

@@ -63,6 +63,7 @@ export interface ModelSpec {
   weaklyDisposable: ReadonlySet<string>;
   absBounds: Bound[];
   virtualBounds: Bound[];
+  /** A ratio can have several, see furtherRatioBounds. */
   priceRatioBounds: Bound[];
   superEfficiency: boolean;
   twoPhase: boolean;

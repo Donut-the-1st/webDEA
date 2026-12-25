@@ -200,3 +200,29 @@ test('a DMU with no valid score also gets the virtual restriction warning', () =
     ['optimal', 0, []],
   ]);
 });
+
+test.each([
+  ['env', 'unbounded'],
+  ['multi', 'infeasible'],
+])('a price ratio that leaves no valid score (%s form)', (form, status) => {
+  // the input is normalised to v = 1, so u >= 1, and B needs 3 u - v + u0 <= 0.
+  // CRS: u >= 1 and 3 u <= 1 contradict each other, so no DMU has a score.
+  // VRS: u0 = 1 - 3 u, so B's value is 1, and A's is at most 1 - 2 u = -1
+  const result = runDea(
+    highs,
+    { dmus: ['A', 'B'], categories: ['I1', 'O1'], values: [[1, 1], [1, 3]] },
+    makeParameters({
+      INPUT_CATEGORIES: 'I1',
+      OUTPUT_CATEGORIES: 'O1',
+      RETURN_TO_SCALE: 'CRS;VRS',
+      ORIENTATION: 'input',
+      DEA_FORM: form,
+      MULTIPLIER_MODEL_TOLERANCE: '0',
+      PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1',
+    }),
+  );
+  expect(result.models.map((model) => model.dmus.map((d) => [d.name, d.status, d.efficiency]))).toEqual([
+    [['A', status, undefined], ['B', status, undefined]],
+    [['A', 'negativeScore', undefined], ['B', 'optimal', expect.closeTo(1, 9)]],
+  ]);
+});

@@ -1,0 +1,10 @@
+﻿
+"input orientation, CRS"
+DMU,Category,Original,Target,Radial,Non-radial
+A,Unbounded
+B,Unbounded
+"input orientation, VRS"
+DMU,Category,Original,Target,Radial,Non-radial
+A,No valid score: weight restrictions are inconsistent with the data
+B,I1,1.000000,1.000000,0.000000,0.000000
+1.000000,O1,3.000000,3.000000,0.000000,0.000000

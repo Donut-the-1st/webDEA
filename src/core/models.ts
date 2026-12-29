@@ -49,7 +49,7 @@ import type { ReturnsToScale } from './params.ts';
 import { formatFloat, formatG } from './pyformat.ts';
 import { isSet } from './restrictions.ts';
 import type { Bound } from './restrictions.ts';
-import { columnScales, modelValues, scaleOf, scaleSpec, weightInUserUnits } from './scaling.ts';
+import { columnScales, dataSizes, dmuScales, modelValues, scaleOf, scaleSpec, sizesDifferGreatly, weightInUserUnits } from './scaling.ts';
 import type { Scales } from './scaling.ts';
 
 export type Form = 'env' | 'multi' | 'sbm';
@@ -241,13 +241,12 @@ interface BuiltLp {
 
 // --- envelopment ------------------------------------------------------------
 
-function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales): BuiltLp {
+function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales, first: number): BuiltLp {
   const { data } = ctx;
   const input = spec.orientation === 'input';
   const { value, ownValue, minusOwnValue } = modelValues(ctx, scales);
   const isNdInput = (c: string) => input && spec.nonDiscretionary.has(c);
   const isNdOutput = (c: string) => !input && spec.nonDiscretionary.has(c);
-  const first = members[0]!;
   const p = new LpProblem(ctx.highs, `Envelopment_model_${spec.orientation}_oriented`, input ? 'minimize' : 'maximize');
   // bound generators: super efficiency lifts the bound at 1
   const objVar = input
@@ -405,11 +404,13 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
       // more than about a million times apart, slacks in the smallest ones
       // count more (see SMALLEST_SLACK_SHARE)
       const slacks = [...inputSlacks, ...outputSlacks];
-      const largest = slacks.length ? Math.max(...slacks.map(([c]) => scaleOf(scales, c))) : 1;
+      // the slack of a category the DMU has no value for has no meaning, and
+      // the scale of such a category must not change the other shares
+      const maximised = slacks.filter(([c]) => !ctx.isMissing(dmu, c));
+      const largest = maximised.length ? Math.max(...maximised.map(([c]) => scaleOf(scales, c))) : 1;
       const shareOf = (c: string) => Math.max(scaleOf(scales, c) / largest, SMALLEST_SLACK_SHARE);
-      const smallest = slacks.length ? Math.min(...slacks.map(([c]) => shareOf(c))) : 1;
-      // the slack of a category the DMU has no value for has no meaning
-      q.setObjective(slacks.filter(([c]) => !ctx.isMissing(dmu, c)).map(([c, v]) => [v, shareOf(c) / smallest] as const));
+      const smallest = maximised.length ? Math.min(...maximised.map(([c]) => shareOf(c))) : 1;
+      q.setObjective(maximised.map(([c, v]) => [v, shareOf(c) / smallest] as const));
       for (const [c, slack] of slacks) {
         const row = q.constraints[rowOf.get(c)!.id]!;
         q.addToConstraint(row, slack, -1);
@@ -492,11 +493,10 @@ export const UNBOUNDED_SECOND_PHASE_NOTE =
 /** Maximum deviation from 1 of the score of a DMU whose own lambda is positive. */
 export const EFFICIENCY_CONSISTENCY_TOLERANCE = 1e-6;
 
-function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales): BuiltLp {
+function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales, first: number): BuiltLp {
   const { data } = ctx;
   const input = spec.orientation === 'input';
   const { value, ownValue, minusOwnValue } = modelValues(ctx, scales);
-  const first = members[0]!;
   const p = new LpProblem(ctx.highs, `Multiplier_model_${spec.orientation}_oriented`, input ? 'maximize' : 'minimize');
   const eta = p.addVariables('eta', inNameOrder(spec.inputs), 0, null);
   const mu = p.addVariables('mu', inNameOrder(spec.outputs), 0, null);
@@ -844,11 +844,15 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
 
 // --- running a model --------------------------------------------------------
 
-/** Creates the LP of a model for data divided by the given scales (see scaling.ts). */
-function createLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales): BuiltLp {
+/**
+ * Creates the LP of a model for data divided by the given scales (see
+ * scaling.ts). It holds the values of the DMU `first` until update sets those
+ * of the DMU to solve. (An SBM LP starts with 0 instead.)
+ */
+function createLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales, first: number): BuiltLp {
   const scaled = scaleSpec(spec, scales);
-  if (spec.form === 'env') return createEnvelopmentLp(ctx, scaled, members, scales);
-  if (spec.form === 'multi') return createMultiplierLp(ctx, scaled, members, scales);
+  if (spec.form === 'env') return createEnvelopmentLp(ctx, scaled, members, scales, first);
+  if (spec.form === 'multi') return createMultiplierLp(ctx, scaled, members, scales, first);
   return createSbmLp(ctx, scaled, members, scales);
 }
 
@@ -873,14 +877,19 @@ function pyInt(value: number): number {
 
 /**
  * Solves a model for the given DMUs (pyDEA's model.run() with the DMU-code
- * set holding these DMUs): one LP per DMU, in sorted code order, with the
- * HiGHS model kept between DMUs.
+ * set holding these DMUs), in sorted code order. One LP is created and then
+ * updated for each DMU, with the HiGHS model kept between DMUs. Super
+ * efficiency creates an LP for each DMU, and so does data with DMUs of very
+ * different sizes, with the DMU's own scales (see scaling.ts).
  */
 export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number[], control: RunControl = {}): ModelRun {
   const members = [...dmus].sort((a, b) => ctx.position[a]! - ctx.position[b]!);
   const first = newSolution(spec);
   const second = spec.twoPhase && spec.form === 'env' ? newSolution(spec) : undefined;
-  const scales = columnScales(ctx, [...spec.inputs, ...spec.outputs]);
+  const categories = [...spec.inputs, ...spec.outputs];
+  const scales = columnScales(ctx, categories);
+  const sizes = dataSizes(ctx, categories);
+  const differGreatly = sizesDifferGreatly(sizes);
 
   const solveOne = (lp: BuiltLp, dmu: number) => {
     lp.update(dmu);
@@ -913,14 +922,16 @@ export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number
   };
 
   const solveGroup = (lpMembers: readonly number[], toSolve: readonly number[]) => {
-    if (spec.superEfficiency && spec.form !== 'sbm') {
+    const superEfficiency = spec.superEfficiency && spec.form !== 'sbm';
+    if (superEfficiency || differGreatly) {
       for (const dmu of toSolve) {
         if (control.shouldStop?.()) throw new DOMException('Run cancelled', 'AbortError');
-        if (lpMembers.length === 1) {
+        if (superEfficiency && lpMembers.length === 1) {
           fillOneDmu(spec, first, dmu);
           if (second) fillOneDmu(spec, second, dmu);
         } else {
-          const lp = createLp(ctx, spec, lpMembers.filter((d) => d !== dmu), scales);
+          const inLp = superEfficiency ? lpMembers.filter((d) => d !== dmu) : lpMembers;
+          const lp = differGreatly ? createLp(ctx, spec, inLp, dmuScales(sizes, dmu), dmu) : createLp(ctx, spec, inLp, scales, inLp[0]!);
           try {
             solveOne(lp, dmu);
           } finally {
@@ -931,7 +942,7 @@ export function runModel(ctx: DeaContext, spec: ModelSpec, dmus: readonly number
       }
       return;
     }
-    const lp = createLp(ctx, spec, lpMembers, scales);
+    const lp = createLp(ctx, spec, lpMembers, scales, lpMembers[0]!);
     try {
       for (const dmu of toSolve) {
         if (control.shouldStop?.()) throw new DOMException('Run cancelled', 'AbortError');

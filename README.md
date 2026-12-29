@@ -69,7 +69,7 @@ An empty cell means "not recorded". With dummy values, a DMU with a gap is score
 
 Not everything can be combined. SBM does not work with the multiplier form, two phase, super efficiency or weight restrictions.
 
-Scores do not depend on the units of the data. The bounds of absolute weight restrictions and price ratios, and the multiplier tolerance, are in the units of the data, so convert them if you change the units. Two phase maximises the sum of the slacks in those units, so its peers and targets can depend on them.
+Scores do not depend on the units of the data. The bounds of absolute weight restrictions and price ratios, and the multiplier tolerance, are in the units of the data, so convert them if you change the units. Two phase maximises the sum of the slacks in those units, so its peers and targets can depend on them. Slacks in columns more than about a million times smaller than the largest one count more, because the solver could miss them otherwise.
 
 The [pyDEA user guide](https://araith.github.io/pyDEA/) explains the models in more detail. webDEA looks a bit different to pyDEA, but the options mean the same thing.
 
@@ -79,7 +79,7 @@ The solution is split into the following sheets:
 
 | Sheet | What it shows |
 | --- | --- |
-| EfficiencyScores | The efficiency score of each DMU. With dummy values, a last column says which values a DMU lacks. |
+| EfficiencyScores | The efficiency score of each DMU. If dummy values were used for missing values, a last column says which values a DMU lacks. |
 | Peers | The efficient DMUs each DMU is compared with, and their weights (lambdas). If CRS and VRS are both run with the radial measure, this also shows the returns to scale of each DMU. |
 | PeerCount | How often each efficient DMU is a peer |
 | InputOutputWeights | The weight of each input and output |
@@ -100,6 +100,7 @@ webDEA does not remember anything between visits, so save your data, parameters 
 
 - **Browsers:** webDEA should work in current versions of Chrome, Edge, Firefox and Safari. It is tested using Chromium (which Chrome and Edge are based on), Firefox and WebKit (which Safari is based on), but not in Safari itself.
 - **Large data:** in our tests 1,500 DMUs took between 5 and 20 seconds, depending on the model and browser. 5,000 DMUs also worked. 10,000 DMUs could be solved, but the solution was then too large to save, I will cook up a fix for this if someone needs it.
+- **DMUs of very different sizes:** if the largest value of an input or output is more than 10,000 times its smallest one, webDEA scales the data for each DMU separately, so the run takes longer. If sizes differ by 10 million times or more, a score in the multiplier form can very rarely be wrong (less rarely if a very large DMU has missing values), so check such data with the envelopment form. From about 10 billion times, both forms can be wrong. Some values don't count here: zeros, missing values, values of about 1e-14 times the largest one or less, and a value about a billion times smaller or more than the size of its DMU in the other columns suggests.
 - **Matching pyDEA:** we use automated tests to compare the scores and output files from webDEA with those from pyDEA. Some models have more than one optimal solution, so webDEA may give different weights, peers or targets that are equally valid. This and the other intentional differences are explained in the [list of differences](docs/differences.md).
 - **European csv files:** files that use semicolons between values can also be read, with decimal commas (`1,5`) or points (`1.5`). webDEA works out the decimal mark from the values, and the other of the two marks separates thousands (`1.234,5`). If the values don't show it, such as when `1.234` is the only kind of value, or the file uses both, it asks you. A number with thousands marks never starts with 0, so `0.123` can only have a decimal point. A value that doesn't fit your answer is marked as not a number: one such as `12.34` in a file with decimal commas gets a question mark (`12.34?`), also in data you save, so correct it in the table or the file.
 

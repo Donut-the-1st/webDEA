@@ -23,11 +23,42 @@
  * solution. Scores, lambdas and targets need no conversion. So everything
  * outside the models is in the user's units.
  *
+ * When DMU sizes differ greatly (see sizesDifferGreatly), the values of a
+ * small DMU are still small after this. Each DMU is then solved with an LP of
+ * its own, with scales close to its own values (see dmuScales).
+ *
  * The scales belong to one LP: createLp (models.ts) takes them as an argument,
  * and nothing else keeps them.
  */
 import type { DeaContext, ModelSpec } from './models.ts';
 import type { Bound } from './restrictions.ts';
+
+/**
+ * Each DMU gets its own scales if the largest value of an input or output is
+ * more than this many times the smallest one that counts.
+ */
+export const SIZE_RATIO_LIMIT = 10000;
+
+/**
+ * A value counts only if it is more than this many times the largest value of
+ * its input or output. HiGHS refuses matrix entries of 1e15 or more, so values
+ * further apart than this cannot all be kept.
+ */
+export const SMALLEST_COUNTED_RATIO = 1e-14;
+
+/**
+ * A value counts only if it is more than this many times what the DMU's
+ * relative size suggests: one value close to 0 in a DMU of ordinary size acts
+ * as 0, but the values of a DMU that is small in every column count.
+ */
+export const SMALLEST_OWN_RATIO = 1e-9;
+
+/**
+ * A DMU's own scale is at most this many times the smallest value that counts.
+ * HiGHS takes matrix entries of 1e-9 or less as 0, and this keeps that value at
+ * about 1e-8 or more after scaling.
+ */
+export const LARGEST_OWN_SCALE_RATIO = 2 ** 26;
 
 /** The scale of each input and output. */
 export type Scales = ReadonlyMap<string, number>;
@@ -72,6 +103,78 @@ export function columnScales(ctx: DeaContext, categories: readonly string[]): Sc
     scales.set(category, nearestPowerOfTwo(largest));
   }
   return scales;
+}
+
+/** The values of one input or output that count, see dataSizes. */
+interface ColumnSizes {
+  category: string;
+  largest: number;
+  /** The smallest value that counts. */
+  smallest: number;
+  /** Absolute values that count, by DMU. */
+  counted: Map<number, number>;
+}
+
+/** How large the DMUs are, see dataSizes. */
+export interface DataSizes {
+  /** The inputs and outputs that have a value that counts. */
+  columns: ColumnSizes[];
+  /** The relative size of each DMU that has one. */
+  relative: Map<number, number>;
+}
+
+/**
+ * The values of the given categories that count when the sizes of DMUs are
+ * compared, over all DMUs of the run, as for columnScales. A DMU's relative
+ * size is the largest of its values above SMALLEST_COUNTED_RATIO, each divided
+ * by the largest value of its category. A value counts if it is above that
+ * ratio and above SMALLEST_OWN_RATIO. Zeros and dummy values do not count.
+ */
+export function dataSizes(ctx: DeaContext, categories: readonly string[]): DataSizes {
+  const relative = new Map<number, number>();
+  const candidates = categories.map((category) => {
+    const column = ctx.columns.get(category)!;
+    const values: [number, number][] = [];
+    ctx.data.values.forEach((row, dmu) => {
+      if (!ctx.isMissing(dmu, category)) values.push([dmu, Math.abs(row[column]!)]);
+    });
+    const largest = values.reduce((a, [, value]) => Math.max(a, value), 0);
+    const above = values.filter(([, value]) => value > SMALLEST_COUNTED_RATIO * largest);
+    for (const [dmu, value] of above) relative.set(dmu, Math.max(relative.get(dmu) ?? 0, value / largest));
+    return { category, largest, above };
+  });
+  const columns: ColumnSizes[] = [];
+  for (const { category, largest, above } of candidates) {
+    const counted = new Map(above.filter(([dmu, value]) => value / largest > SMALLEST_OWN_RATIO * relative.get(dmu)!));
+    if (!counted.size) continue;
+    let smallest = Infinity;
+    for (const value of counted.values()) smallest = Math.min(smallest, value);
+    columns.push({ category, largest, smallest, counted });
+  }
+  return { columns, relative };
+}
+
+/** Whether the largest value of an input or output is more than SIZE_RATIO_LIMIT times the smallest one that counts. */
+export function sizesDifferGreatly(sizes: DataSizes): boolean {
+  return sizes.columns.some(({ largest, smallest }) => largest / smallest > SIZE_RATIO_LIMIT);
+}
+
+/**
+ * The scales for the LP of one DMU: for each input and output, the power of 2
+ * nearest to the DMU's size in it. That is its own value or, if that is 0,
+ * missing or too close to 0, the largest value times the DMU's relative size (1
+ * if it has none), so that the scale suits the DMU's other scales.
+ * LARGEST_OWN_SCALE_RATIO limits it. A category without any value that counts
+ * has the scale 1.
+ */
+export function dmuScales(sizes: DataSizes, dmu: number): Scales {
+  const relative = sizes.relative.get(dmu) ?? 1;
+  return new Map(
+    sizes.columns.map(({ category, largest, smallest, counted }) => {
+      const size = counted.get(dmu) ?? largest * relative;
+      return [category, nearestPowerOfTwo(Math.min(size, smallest * LARGEST_OWN_SCALE_RATIO))];
+    }),
+  );
 }
 
 /** The scale of a category, 1 if it has none. */

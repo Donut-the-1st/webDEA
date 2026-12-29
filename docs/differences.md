@@ -4,7 +4,9 @@ Reference: pyDEA `b3d7870` (branch `master`). Rows that pyDEA b3d7870 made unnec
 
 Missing values are not a difference: with dummy values, both programs leave a missing input out of the model of the DMU that lacks it. Both differ from Table 2 of Kuosmanen (2009), which uses a large number for a missing input: in Example 2, DMU E gets 0.25, not 0.44, and DMU D gets 0.67, not 0.64.
 
-Scaling is not a difference: both programs divide each input and output by the same power of 2 before solving, and convert the bounds of weight restrictions, the multiplier tolerance and the weights. So data in extreme units is solved correctly, and all results are in the user's units. Where several peers or weights are equally right, others may be shown than in earlier versions.
+Scaling is not a difference: both programs divide each input and output by the same power of 2 before solving, and convert the bounds of weight restrictions, the multiplier tolerance and the weights. So data in extreme units is solved correctly, and all results are in the user's units. There are two exceptions, the same in both programs: a lower bound on a weight that reaches 1e20 after conversion gives an error, and a column whose largest value is about 1e-310 shows an infinite weight. Where several peers or weights are equally right, others may be shown than in earlier versions.
+
+If the largest value of an input or output is more than 10,000 times its smallest one, both programs scale by the values of each DMU itself, with an LP for each DMU. These values don't count: zeros, missing values, values of about 1e-14 times the largest one or less, and a value about a billion times smaller or more than the size of its DMU in the other columns suggests. Known limit, also the same in both: if DMU sizes differ by 10 million times or more, a score in the multiplier form can very rarely be wrong (less rarely if a very large DMU has missing values), so check such data with the envelopment form. From about 10 billion times, both forms can be wrong.
 
 | Area | pyDEA | webDEA | Why | Effect |
 | --- | --- | --- | --- | --- |

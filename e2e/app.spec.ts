@@ -1025,6 +1025,18 @@ test('weight restrictions go with their data, and stay when only the options are
   await expect(page.locator('#weights-warning')).toBeEmpty();
 });
 
+test('the warning about a saved restriction that cannot be used goes when other data is loaded', async ({ page }) => {
+  await chooseOfFive(page);
+  await page.getByLabel('Enter absolute weight restrictions:').fill('Staf <= 1');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  const warning = page.getByRole('alert').filter({ hasText: 'There is no column called Staf.' });
+  await saveParameters(page);
+  await expect(warning).toBeVisible();
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nX,10,2\nY,20,7\n'));
+  await expect(page.locator('#status')).toHaveText(/2 DMUs/);
+  await expect(warning).toHaveCount(0);
+});
+
 /** The data of the pyDEA issues on lost restrictions, in the multiplier form with CRS and input orientation. */
 const ISSUE_DATA = 'DMU,I1,I2,O1\nA,2,5,1\nB,4,2,3\nC,3,3,2\nD,6,1,4\n';
 const MULTIPLIER = '<DEA_FORM> {multi}\n<RETURN_TO_SCALE> {CRS}\n<ORIENTATION> {input}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n';

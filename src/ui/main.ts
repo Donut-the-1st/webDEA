@@ -13,7 +13,7 @@ import { CATEGORY_AND_DATA_PARAMETERS, parameterList, pyStrip } from '../core/pa
 import { chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, renameCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
-import type { Parameters, ReturnsToScale } from '../core/params.ts';
+import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
 import { DataTable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
@@ -306,11 +306,16 @@ function renderFileName(): void {
   $('data-file-name').textContent = name || state.dataModified ? `File: ${name}${state.dataModified ? '*' : ''}` : 'File: none (type data into the table, or load a file)';
 }
 
+/** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
+let savedWarning: HTMLElement | null = null;
+
 /** Replaces the data (pyDEA's clear_all, then show_data): the category parameters start empty. */
 function setGrid(grid: Grid, file: LoadedFile | null): void {
-  // it is about the columns of the data being replaced
+  // they are about the columns of the data being replaced
   headingWarning?.remove();
   headingWarning = null;
+  savedWarning?.remove();
+  savedWarning = null;
   showRunError('');
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
@@ -904,18 +909,21 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }
 
-/** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
-let savedWarning: HTMLElement | null = null;
-
 $('params-save').addEventListener('click', () => {
   validateWeights();
   const params = { ...state.params, DATA_FILE: state.dataFile?.name ?? state.params.DATA_FILE };
   download(state.paramsFile ?? 'parameters.txt', formatParameters(params), MIME.text);
   const lost = unsavableParameters(params);
   if (lost.length) {
+    // a value that starts with a space or a tab is read back empty
+    const spaced = (name: ParameterName) => /^[ \t]/.test(params[name]);
+    const reasons = [
+      { names: lost.filter((name) => !spaced(name)), why: 'contains a line break, or a # after a }' },
+      { names: lost.filter(spaced), why: 'starts with a space' },
+    ].flatMap(({ names, why }) => (names.length ? [`${names.map((name) => `<${name}>`).join(', ')} ${why}`] : []));
     showMessage(
       'warning',
-      `The parameters file can't be loaded again in full: ${lost.map((name) => `<${name}>`).join(', ')} contains a line break, or a # after a }, which the file format can't hold. Rename the category or the data file, then save again.`,
+      `The parameters file can't be loaded again in full: ${reasons.join(', and ')}, which the file format can't hold. Rename the category or the data file, then save again.`,
     );
   }
   savedWarning?.remove();

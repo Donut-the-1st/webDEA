@@ -477,10 +477,13 @@ describe('two phase with weight restrictions', () => {
   });
 
   test('keeps the first phase scores with a price ratio', () => {
-    const scores = (MAXIMIZE_SLACKS: string) => run({ MAXIMIZE_SLACKS, PRICE_RATIO_RESTRICTIONS: 'I1/I2 <= 2' }).models[0]!.dmus.map((d) => d.efficiency!);
-    const one = scores('');
+    const models = (MAXIMIZE_SLACKS: string) => run({ MAXIMIZE_SLACKS, PRICE_RATIO_RESTRICTIONS: 'I1/I2 <= 2' }).models;
+    const scores = (outcomes: ReturnType<typeof models>) => outcomes[0]!.dmus.map((d) => d.efficiency!);
+    const one = scores(models(''));
     expect(one).toHaveLength(4);
-    expect(scores('yes')).toEqual(one.map((score) => expect.closeTo(score, 6)));
+    const two = models('yes');
+    expect(two).toHaveLength(2);
+    expect(scores(two)).toEqual(one.map((score) => expect.closeTo(score, 6)));
   });
 
   test('comes after the check of the restriction lines', () => {
@@ -618,6 +621,7 @@ describe('several bounds on a price ratio with a weakly disposable denominator',
       // without itself, A is compared with C and B by I2 alone: 3 / 1 against
       // C's 5 / 5, the larger one
       const A = 'USE_SUPER_EFFICIENCY' in options ? 3 : 1;
+      expect(run('env', 'I3/I2 <= 0; I3/I2 <= 0.5', options)).toHaveLength('MAXIMIZE_SLACKS' in options ? 2 : 1);
       expect(scores('env', 'I3/I2 <= 0; I3/I2 <= 0.5', options)).toEqual(nearScores({ A, B: 1 / 2, C: 5 / 9 }));
     },
   );

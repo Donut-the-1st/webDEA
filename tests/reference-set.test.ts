@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { isErrorCase } from './reference.ts';
 
 const ROOT = path.join(import.meta.dirname, 'reference');
-const PYDEA_COMMIT = '6c6e6cf7e6c468fac4060eeee367ce1762c5c956';
+const PYDEA_COMMIT = '10c496cc6c005f09c6dbdaceeae91b66618901af';
 const PARAMETER_NAMES = [
   'DATA_FILE', 'INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'DEA_FORM', 'RETURN_TO_SCALE', 'ORIENTATION',
   'NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES', 'USE_SUPER_EFFICIENCY',

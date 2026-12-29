@@ -1,0 +1,404 @@
+{
+ "format": 3,
+ "source": "pyDEA 10c496cc6c005f09c6dbdaceeae91b66618901af",
+ "pythonHashSeed": "0",
+ "case": "env_two_phase_unbounded",
+ "parameters": {
+  "DATA_FILE": "../data/unbounded_second_phase.csv",
+  "INPUT_CATEGORIES": "A;B",
+  "OUTPUT_CATEGORIES": "O",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS",
+  "ORIENTATION": "both",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "B/A <= 0",
+  "MAXIMIZE_SLACKS": "yes",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "unbounded_second_phase.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "P",
+   "Q",
+   "S",
+   "T"
+  ],
+  "categories": [
+   "A",
+   "B",
+   "O"
+  ],
+  "values": [
+   [
+    1.0,
+    2.0,
+    1.0
+   ],
+   [
+    2.0,
+    1.0,
+    1.0
+   ],
+   [
+    4.0,
+    4.0,
+    2.0
+   ],
+   [
+    3.0,
+    6.0,
+    2.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "B",
+   "A"
+  ],
+  "outputs": [
+   "O"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "P",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 1.0
+     },
+     "outputDuals": {
+      "O": 1.0
+     },
+     "efficient": true
+    },
+    {
+     "name": "Q",
+     "status": 1,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 0.5
+     },
+     "outputDuals": {
+      "O": 0.5
+     },
+     "efficient": false
+    },
+    {
+     "name": "S",
+     "status": 1,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 2.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 0.25
+     },
+     "outputDuals": {
+      "O": 0.25
+     },
+     "efficient": false
+    },
+    {
+     "name": "T",
+     "status": 1,
+     "efficiency": 0.6666666666666666,
+     "lambdas": {
+      "P": 2.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 0.3333333333333333
+     },
+     "outputDuals": {
+      "O": 0.3333333333333333
+     },
+     "efficient": false
+    }
+   ]
+  },
+  {
+   "model": "input orientation, CRS second phase",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 2,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "P",
+     "status": -2,
+     "efficiency": 1.0,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 1.0
+     },
+     "outputDuals": {
+      "O": 1.0
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    },
+    {
+     "name": "Q",
+     "status": -2,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 0.5
+     },
+     "outputDuals": {
+      "O": 0.5
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    },
+    {
+     "name": "S",
+     "status": -2,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 2.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 0.25
+     },
+     "outputDuals": {
+      "O": 0.25
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    },
+    {
+     "name": "T",
+     "status": -2,
+     "efficiency": 0.6666666666666666,
+     "lambdas": {
+      "P": 2.0
+     },
+     "inputDuals": {
+      "B": -0.0,
+      "A": 0.3333333333333333
+     },
+     "outputDuals": {
+      "O": 0.3333333333333333
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    }
+   ]
+  },
+  {
+   "model": "output orientation, CRS",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "P",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 1.0
+     },
+     "outputDuals": {
+      "O": 1.0
+     },
+     "efficient": true
+    },
+    {
+     "name": "Q",
+     "status": 1,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 2.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 1.0
+     },
+     "outputDuals": {
+      "O": 1.0
+     },
+     "efficient": false
+    },
+    {
+     "name": "S",
+     "status": 1,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 4.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 0.5
+     },
+     "outputDuals": {
+      "O": 0.5
+     },
+     "efficient": false
+    },
+    {
+     "name": "T",
+     "status": 1,
+     "efficiency": 0.6666666666666666,
+     "lambdas": {
+      "P": 3.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 0.5
+     },
+     "outputDuals": {
+      "O": 0.5
+     },
+     "efficient": false
+    }
+   ]
+  },
+  {
+   "model": "output orientation, CRS second phase",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "CRS",
+   "phase": 2,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "P",
+     "status": -2,
+     "efficiency": 1.0,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 1.0
+     },
+     "outputDuals": {
+      "O": 1.0
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    },
+    {
+     "name": "Q",
+     "status": -2,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 2.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 1.0
+     },
+     "outputDuals": {
+      "O": 1.0
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    },
+    {
+     "name": "S",
+     "status": -2,
+     "efficiency": 0.5,
+     "lambdas": {
+      "P": 4.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 0.5
+     },
+     "outputDuals": {
+      "O": 0.5
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    },
+    {
+     "name": "T",
+     "status": -2,
+     "efficiency": 0.6666666666666666,
+     "lambdas": {
+      "P": 3.0
+     },
+     "inputDuals": {
+      "B": 0.0,
+      "A": 0.5
+     },
+     "outputDuals": {
+      "O": 0.5
+     },
+     "efficient": false,
+     "warnings": [
+      "The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+     ]
+    }
+   ]
+  }
+ ]
+}

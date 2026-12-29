@@ -626,3 +626,47 @@ describe('several bounds on a price ratio with a weakly disposable denominator',
     },
   );
 });
+
+describe('a second phase without a solution', () => {
+  // the cases of pyDEA's tests/test_unbounded_second_phase.py: B/A <= 0 makes
+  // the weight of B 0, so its slack has no limit
+  const NOTE =
+    'The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a ' +
+    'bound of 0 gives a category a weight of 0. The scores of the first phase are not affected.';
+  const rows = [[1, 2, 1], [2, 1, 1], [4, 4, 2], [3, 6, 2]];
+  const phases = (parameters: Record<string, string>, values = rows, categories = ['A', 'B', 'O']) =>
+    runDea(
+      highs,
+      { dmus: values.map((_, i) => 'PQSTZ'[i]!), categories, values },
+      makeParameters({ INPUT_CATEGORIES: 'A;B', OUTPUT_CATEGORIES: 'O', DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', MAXIMIZE_SLACKS: 'yes', ...parameters }),
+    ).models.map((model) => model.dmus.map((d) => [d.status, d.warnings ?? []]));
+  const noted = rows.map(() => ['unbounded', [NOTE]]);
+
+  test.each(['input', 'output'])('each DMU gets the note (%s orientation)', (orientation) => {
+    expect(phases({ ORIENTATION: orientation, PRICE_RATIO_RESTRICTIONS: 'B/A <= 0' })).toEqual([rows.map(() => ['optimal', []]), noted]);
+  });
+
+  test.each<Record<string, string>>([{ PEEL_THE_ONION: 'yes' }, { USE_SUPER_EFFICIENCY: 'yes' }, { CATEGORICAL_CATEGORY: 'L' }])('once, also with %o', (options) => {
+    const leveled = rows.map((r, i) => [...r, i < 2 ? 1 : 2]);
+    expect(phases({ PRICE_RATIO_RESTRICTIONS: 'B/A <= 0', ...options }, leveled, ['A', 'B', 'O', 'L'])[1]).toEqual(noted);
+  });
+
+  test('scores of 0 are not called valid', () => {
+    // O/A <= 0 makes the weight of the only output 0
+    const parameters = { PRICE_RATIO_RESTRICTIONS: 'O/A <= 0' };
+    expect(phases(parameters)).toEqual([rows.map(() => ['optimal', []]), noted]);
+  });
+
+  test('no note if the second phase is solved', () => {
+    expect(phases({ PRICE_RATIO_RESTRICTIONS: 'B/A <= 0.5' })[1]).toEqual(rows.map(() => ['optimal', []]));
+  });
+
+  test('no note without price ratios', () => {
+    // Z makes an output from nothing, so the slack of O has no limit
+    const second = phases({}, [...rows, [0, 0, 1]])[1]!;
+    expect(second[0]).toEqual(['unbounded', []]);
+    expect(second.every(([, warnings]) => (warnings as string[]).length === 0)).toBe(true);
+    // with a price ratio that is not the cause, the note names it as a possible one only
+    expect(phases({ PRICE_RATIO_RESTRICTIONS: 'B/A <= 0.5' }, [...rows, [0, 0, 1]])[1]![0]).toEqual(['unbounded', [NOTE]]);
+  });
+});

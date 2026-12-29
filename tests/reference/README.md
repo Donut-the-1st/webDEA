@@ -1,6 +1,6 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `6c6e6cf`
+pyDEA's results for webDEA's tests. Generated from pyDEA `10c496c`
 (`b3d7870` with names written as typed, text files read and written as UTF-8,
 missing or repeated DMU names reported with their rows, a run stopped by
 a chosen category that can't be used, a price ratio that leaves no valid

@@ -1,0 +1,25 @@
+﻿
+"input orientation, CRS"
+DMU,Peer,Lambda
+P,P,1.000000
+Q,P,1.000000
+S,P,2.000000
+T,P,2.000000
+"input orientation, CRS second phase"
+DMU,Peer,Lambda
+P,Unbounded
+Q,Unbounded
+S,Unbounded
+T,Unbounded
+"output orientation, CRS"
+DMU,Peer,Lambda
+P,P,1.000000
+Q,P,2.000000
+S,P,4.000000
+T,P,3.000000
+"output orientation, CRS second phase"
+DMU,Peer,Lambda
+P,Unbounded
+Q,Unbounded
+S,Unbounded
+T,Unbounded

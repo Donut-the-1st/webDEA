@@ -1,0 +1,49 @@
+﻿
+"input orientation, CRS"
+DMU,Category,Original,Target,Radial,Non-radial
+P,B,2.000000,2.000000,0.000000,0.000000
+1.000000,A,1.000000,1.000000,0.000000,0.000000
+,O,1.000000,1.000000,0.000000,0.000000
+Q,B,1.000000,2.000000,-0.500000,1.500000
+0.500000,A,2.000000,1.000000,-1.000000,0.000000
+,O,1.000000,1.000000,0.000000,0.000000
+S,B,4.000000,4.000000,-2.000000,2.000000
+0.500000,A,4.000000,2.000000,-2.000000,0.000000
+,O,2.000000,2.000000,0.000000,0.000000
+T,B,6.000000,4.000000,-2.000000,0.000000
+0.666667,A,3.000000,2.000000,-1.000000,0.000000
+,O,2.000000,2.000000,0.000000,0.000000
+"input orientation, CRS second phase"
+"P: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+"Q: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+"S: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+"T: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+DMU,Category,Original,Target,Radial,Non-radial
+P,Unbounded
+Q,Unbounded
+S,Unbounded
+T,Unbounded
+"output orientation, CRS"
+DMU,Category,Original,Target,Radial,Non-radial
+P,B,2.000000,2.000000,0.000000,0.000000
+1.000000,A,1.000000,1.000000,0.000000,0.000000
+,O,1.000000,1.000000,0.000000,0.000000
+Q,B,1.000000,4.000000,0.000000,3.000000
+0.500000,A,2.000000,2.000000,0.000000,0.000000
+,O,1.000000,2.000000,1.000000,0.000000
+S,B,4.000000,8.000000,0.000000,4.000000
+0.500000,A,4.000000,4.000000,0.000000,0.000000
+,O,2.000000,4.000000,2.000000,0.000000
+T,B,6.000000,6.000000,0.000000,0.000000
+0.666667,A,3.000000,3.000000,0.000000,0.000000
+,O,2.000000,3.000000,1.000000,0.000000
+"output orientation, CRS second phase"
+"P: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+"Q: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+"S: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+"T: The second phase has no solution, because a slack can grow without limit. A price ratio restriction can cause this, for example if a bound of 0 gives a category a weight of 0. The scores of the first phase are not affected."
+DMU,Category,Original,Target,Radial,Non-radial
+P,Unbounded
+Q,Unbounded
+S,Unbounded
+T,Unbounded

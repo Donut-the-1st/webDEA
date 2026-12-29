@@ -14,7 +14,7 @@
 import { categoryNameProblem, pyFloat, pyStrip } from '../core/params.ts';
 import { DeaError } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
-import { nameText } from '../io/read-data.ts';
+import { describeNameProblems, describeSameKeys, nameText } from '../io/read-data.ts';
 import type { DataTable, InputData, Name } from '../io/read-data.ts';
 import type { DataTableToSave } from '../io/data-file.ts';
 
@@ -23,6 +23,8 @@ export interface GridRow {
   name: string;
   /** The name as the file had it (a number stays a number in the output), while `name` is still its text. */
   original?: Name;
+  /** For a name from a number or TRUE/FALSE cell: what pyDEA's dictionary takes it for (DataRow.key), until it is typed again. */
+  key?: string;
   /** Cell texts by column; missing cells are empty. */
   values: string[];
 }
@@ -79,6 +81,16 @@ export function dataRowIndices(grid: Grid): number[] {
   return grid.rows.flatMap((row, i) => (isDataRow(row) ? [i] : []));
 }
 
+/** The number of a row as messages and labels give it: the headings are row 1, as in pyDEA's window. */
+export function tableRow(index: number): number {
+  return index + 2;
+}
+
+/** A DMU that has values but no name: its name cell is marked, and a run stops. */
+export function isUnnamed(row: GridRow): boolean {
+  return row.name.trim() === '' && isDataRow(row);
+}
+
 /** The category names as pyDEA's GUI checks them (stripped). */
 function headerNames(grid: Grid): string[] {
   return grid.categories.map(pyStrip);
@@ -125,6 +137,7 @@ export function gridFromTable(table: DataTable): Grid {
     rows: table.rows.map((row) => {
       const r: GridRow = { name: nameText(row.dmu), values: row.values.map(text) };
       if (typeof row.dmu === 'number') r.original = row.dmu;
+      if (row.key !== `string:${r.name}`) r.key = row.key;
       return r;
     }),
   };
@@ -169,15 +182,11 @@ export function gridToSave(grid: Grid): DataTableToSave {
   };
 }
 
-/** Whether two DMUs share a name (pyDEA: "Some DMUs have the same name"). */
-export function hasDuplicateNames(grid: Grid): boolean {
-  const seen = new Set<string>();
-  for (const r of dataRowIndices(grid)) {
-    const name = grid.rows[r]!.name.trim();
-    if (seen.has(name)) return true;
-    seen.add(name);
-  }
-  return false;
+/** Why the DMU names stop a run, with the table's rows, or null. */
+export function nameProblems(grid: Grid): string | null {
+  const rows = dataRowIndices(grid);
+  const names = rows.map((r) => grid.rows[r]!.name.trim());
+  return describeNameProblems(names, rows.map(tableRow)) ?? describeSameKeys(rows.map((r, d) => grid.rows[r]!.key ?? `string:${names[d]}`));
 }
 
 /** What setCell changed besides the cell: names pyDEA's GUI fills in. */
@@ -218,6 +227,7 @@ export function setCell(grid: Grid, row: number, column: number, text: string): 
 export function setName(grid: Grid, row: number, name: string): void {
   while (grid.rows.length <= row) grid.rows.push({ name: '', values: [] });
   grid.rows[row]!.name = name;
+  delete grid.rows[row]!.key;
 }
 
 export function addRows(grid: Grid, count: number): void {

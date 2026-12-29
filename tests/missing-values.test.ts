@@ -115,6 +115,47 @@ describe('the data step', () => {
     ]);
   });
 
+  test.each<{ row: (number | null)[]; nonDiscretionary?: string[]; expected: string[] | null }>([
+    // I1, I2, I3, O1 of DMU B
+    { row: [null, 0, 0, 4], expected: ['I1'] },
+    { row: [null, 0, null, 4], expected: ['I1', 'I3'] },
+    // one input above 0 is enough, however small
+    { row: [null, 0, 1e-12, 4], expected: null },
+    // no gap in an input: a DMU with only zero inputs stays
+    { row: [0, 0, 0, 4], expected: null },
+    // only the discretionary inputs count
+    { row: [null, 0, 5, 4], nonDiscretionary: ['I3'], expected: ['I1'] },
+    { row: [0, 0, null, 4], nonDiscretionary: ['I3'], expected: ['I3'] },
+    { row: [null, 5, 0, 4], nonDiscretionary: ['I3'], expected: null },
+    // with no discretionary input, any value is enough
+    { row: [null, 0, 0, 4], nonDiscretionary: ['I1', 'I2', 'I3'], expected: null },
+  ])('a DMU with a gap and only zero inputs is left out: $row, non-discretionary $nonDiscretionary', ({ row, nonDiscretionary, expected }) => {
+    const data: SourceData = { dmus: ['A', 'B', 'C'], categories: ['I1', 'I2', 'I3', 'O1'], values: [[2, 1, 3, 3], row, [3, 1, 2, 5]] };
+    const { keptDmus, leftOut } = codeMissingValues(data, sets(['I1', 'I2', 'I3'], ['O1'], [], nonDiscretionary));
+    expect(leftOut.map((d) => [d.name, d.categories])).toEqual(expected ? [['B', expected]] : []);
+    expect(keptDmus).toEqual(expected ? [0, 2] : [0, 1, 2]);
+  });
+
+  test.each([['', ''], ['I3', 'discretionary ']])('a run names the DMUs with a gap and only zero inputs (non-discretionary: %s)', (nonDiscretionary, kind) => {
+    // B and E each lack an input and have 0 for the others; D has no input at all, which has its own warning
+    const rows: Rows = {
+      A: { I1: 2, I2: 1, I3: 1, O1: 3 },
+      B: { I1: null, I2: 0, I3: 0, O1: 4 },
+      C: { I1: 3, I2: 1, I3: 2, O1: 5 },
+      D: { I1: null, I2: null, I3: null, O1: 5 },
+      E: { I1: 0, I2: null, I3: 0, O1: 2 },
+    };
+    const outcome = run(rows, ['I1', 'I2', 'I3'], ['O1'], {
+      DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', NON_DISCRETIONARY_CATEGORIES: nonDiscretionary,
+    });
+    expect(outcome.warnings).toEqual([
+      `1 DMU(s) left out because of no value for any ${kind}input or for any ${kind}output: D (no value for I1, I2, I3)`,
+      `2 DMU(s) left out because an input has no value and every other ${kind}input is 0: B (no value for I1); E (no value for I2)`,
+    ]);
+    expect(outcome.models[0]!.dmus.map((d) => d.name)).toEqual(['A', 'C']);
+    expect(outcome.leftOut.map((d) => d.name)).toEqual(['B', 'D', 'E']);
+  });
+
   test('the categorical variable is one name, also with ";" in it', () => {
     const rows: Rows = {
       A: { I1: 2, O1: 3, a: 1, b: 1, 'a;b': 1 },

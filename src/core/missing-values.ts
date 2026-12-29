@@ -72,6 +72,24 @@ export interface CodedCategories {
 }
 
 /**
+ * pyDEA's has_gap_and_only_zero_inputs: the DMU has no value for an input, and
+ * 0 for every discretionary input that it has a value for. Nothing is then
+ * left to scale, although the DMU may use the input that it lacks. A DMU
+ * without a value for any discretionary input is not meant here (see
+ * codeMissingValues).
+ */
+function hasGapAndOnlyZeroInputs(
+  categories: readonly string[],
+  row: readonly (number | null)[],
+  inputs: ReadonlySet<string>,
+  nonDiscretionary: ReadonlySet<string>,
+): boolean {
+  const columns = categories.map((_, k) => k).filter((k) => inputs.has(categories[k]!));
+  const known = columns.filter((k) => !nonDiscretionary.has(categories[k]!) && valueOf(row, k) !== null);
+  return columns.some((k) => valueOf(row, k) === null) && known.length > 0 && known.every((k) => row[k] === 0);
+}
+
+/**
  * pyDEA's code_missing_values (Kuosmanen, "Data envelopment analysis with
  * missing data", JORS 60, 2009): a missing output becomes 0 and a missing
  * input the largest value of that input. The models do not use the number
@@ -80,7 +98,9 @@ export interface CodedCategories {
  *
  * A DMU with no value for any of the discretionary inputs, or for any of the
  * discretionary outputs, cannot be evaluated and is left out. Where every
- * input (or output) is non-discretionary, any value of them is enough.
+ * input (or output) is non-discretionary, any value of them is enough. A DMU
+ * that lacks an input and has 0 for the other discretionary inputs is left out
+ * for the same reason (hasGapAndOnlyZeroInputs).
  */
 export function codeMissingValues(source: SourceData, { inputs, outputs, excluded, nonDiscretionary }: CodedCategories): Omit<PreparedData, 'warnings'> {
   const { categories, values } = source;
@@ -95,7 +115,10 @@ export function codeMissingValues(source: SourceData, { inputs, outputs, exclude
   const leftOut: LeftOutDmu[] = [];
   source.dmus.forEach((name, index) => {
     const noValue = categories.filter((c, k) => used(c) && valueOf(values[index]!, k) === null);
-    if (sides.some((side) => side.length && side.every((c) => noValue.includes(c)))) leftOut.push({ name, index, categories: noValue });
+    const nothingToScale =
+      hasGapAndOnlyZeroInputs(categories, values[index]!, inputs, nonDiscretionary) ||
+      sides.some((side) => side.length && side.every((c) => noValue.includes(c)));
+    if (nothingToScale) leftOut.push({ name, index, categories: noValue });
     else keptDmus.push(index);
   });
   if (leftOut.length && !keptDmus.length) return { data: { dmus: [], categories: [...categories], values: [] }, keptDmus, leftOut };
@@ -173,7 +196,12 @@ export function prepareData(source: SourceData, params: Parameters): PreparedDat
     if (!data.dmus.length) throw new DeaError(`Every DMU has a missing value for a category the model uses: ${describe(leftOut)}`);
     const kind = nonDiscretionary.size ? 'discretionary ' : '';
     const reason = dummy ? `no value for any ${kind}input or for any ${kind}output` : 'missing values';
-    warnings.push(`${leftOut.length} DMU(s) left out because of ${reason}: ${describe(leftOut)}`);
+    const onlyZeroInputs = (d: LeftOutDmu) => dummy && hasGapAndOnlyZeroInputs(source.categories, source.values[d.index]!, inputs, nonDiscretionary);
+    const warn = (because: string, dmus: LeftOutDmu[]) => {
+      if (dmus.length) warnings.push(`${dmus.length} DMU(s) left out because ${because}: ${describe(dmus)}`);
+    };
+    warn(`of ${reason}`, leftOut.filter((d) => !onlyZeroInputs(d)));
+    warn(`an input has no value and every other ${kind}input is 0`, leftOut.filter(onlyZeroInputs));
   }
   if (data.missing?.length) {
     warnings.push(

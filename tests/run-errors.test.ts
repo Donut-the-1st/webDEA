@@ -351,9 +351,10 @@ describe.each(FORMS)('weight restrictions with a bound of 0 (%s form)', (DEA_FOR
   describe.each(['A', 'D'])('with a missing value, %s being the first DMU', (first) => {
     test.each(UPPER_BOUNDS_OF_0)('of the other input: %s %s', (name, restriction) => {
       // D has no I2, so it is no peer of the others, and B has the largest
-      // O1 / I2, 1.5. D itself has only I1. Its weight is 0, except with the
-      // price ratio, which is relaxed for D: its O1 / I1 is 4 / 6, B's 3 / 4
-      const scoreOfD = name === 'PRICE_RATIO_RESTRICTIONS' ? 8 / 9 : 0;
+      // O1 / I2, 1.5. D itself has only I1. Its weight is 0, so no input is
+      // left and D has no valid score, except with the price ratio, which is
+      // relaxed for D: its O1 / I1 is 4 / 6, B's 3 / 4
+      const scoreOfD = name === 'PRICE_RATIO_RESTRICTIONS' ? 8 / 9 : null;
       expect(scoresOfRows(changed('D', first, { I2: null }), { DEA_FORM, [name]: restriction })).toEqual(
         near({ A: 2 / 15, B: 1, C: 4 / 9, D: scoreOfD }),
       );

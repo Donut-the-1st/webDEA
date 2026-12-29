@@ -2,6 +2,8 @@
 
 Reference: pyDEA `b3d7870` (branch `master`). Rows that pyDEA b3d7870 made unnecessary (it adopted webDEA's messages and checks for virtual restrictions, the multiplier tolerance, restriction bounds, solver errors, near-zero SBM values, duplicate categories, upper-case and missing extensions, and csv data saved in full) were removed.
 
+Missing values are not a difference: with dummy values, both programs leave a missing input out of the model of the DMU that lacks it. Both differ from Table 2 of Kuosmanen (2009), which uses a large number for a missing input: in Example 2, DMU E gets 0.25, not 0.44, and DMU D gets 0.67, not 0.64. The peers and weights shown for a DMU with a gap can change where several are equally right.
+
 | Area | pyDEA | webDEA | Why | Effect |
 | --- | --- | --- | --- | --- |
 | Category order in the LP | Input and output categories are kept in Python `set`s, so envelopment rows and multiplier weight columns within a group follow string-hash order (`PYTHONHASHSEED`). | The user's category order, also for the columns of InputOutputWeights and WeightedData and the rows of Targets. | Hash order can't be reproduced in JavaScript and changes between pyDEA runs. | Scores are the same. For degenerate LPs, weights, duals and lambdas can be a different optimal solution, judged by validity checks. With pyDEA's seed-0 order, webDEA's envelopment results are bit-identical (tests). |

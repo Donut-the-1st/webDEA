@@ -75,7 +75,7 @@ export interface CodedCategories {
  * pyDEA's code_missing_values (Kuosmanen, "Data envelopment analysis with
  * missing data", JORS 60, 2009): a missing output becomes 0 and a missing
  * input the largest value of that input. The models do not use the number
- * for an input: it stands for a number that grows without bound (see
+ * for an input: they leave the input out for the DMU that lacks it (see
  * missing-inputs.ts). `data.missing` marks the coded values.
  *
  * A DMU with no value for any of the discretionary inputs, or for any of the

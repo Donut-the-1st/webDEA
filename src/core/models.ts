@@ -85,6 +85,12 @@ export interface DeaContext {
   position: Int32Array;
   /** pyDEA's InputData.is_missing: a dummy value stands for the DMU's value of the category. */
   isMissing(dmu: number, category: string): boolean;
+  /**
+   * pyDEA's InputData.own_value: the value a model puts in for the DMU that is
+   * being scored. It is 0 if it is missing, so that the category does not
+   * count for this DMU (see missing-inputs.ts).
+   */
+  ownValue(dmu: number, category: string): number;
 }
 
 export function createContext(highs: Highs, data: DeaData): DeaContext {
@@ -102,7 +108,13 @@ export function createContext(highs: Highs, data: DeaData): DeaContext {
     else missing.set(category, new Set([d]));
   }
   const isMissing = missing.size ? (dmu: number, category: string) => missing.get(category)?.has(dmu) ?? false : () => false;
-  return { highs, data, columns, codes, codeOrder, position, isMissing };
+  const ownValue = (dmu: number, category: string) => (isMissing(dmu, category) ? 0 : data.values[dmu]![columns.get(category)!]!);
+  return { highs, data, columns, codes, codeOrder, position, isMissing, ownValue };
+}
+
+/** -ownValue, with 0 and not -0 for a missing value, as in pyDEA. */
+function minusOwnValue(ctx: DeaContext, dmu: number, category: string): number {
+  return ctx.isMissing(dmu, category) ? 0 : -ctx.ownValue(dmu, category);
 }
 
 /**
@@ -256,16 +268,16 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   spec.outputs.forEach((c, k) => {
     const terms: [Variable, number][] = [];
     const radial = !input && !isNdOutput(c);
-    if (radial) terms.push([objVar, -value(first, c)]);
+    if (radial) terms.push([objVar, minusOwnValue(ctx, first, c)]);
     for (const dmu of members) terms.push([lambdas.get(dmu)!, value(dmu, c)]);
-    rowOf.set(c, p.addConstraint(`constraint_output_${k}`, terms, sense(c), radial ? 0 : value(first, c)));
+    rowOf.set(c, p.addConstraint(`constraint_output_${k}`, terms, sense(c), radial ? 0 : ctx.ownValue(first, c)));
   });
   spec.inputs.forEach((c, k) => {
     const terms: [Variable, number][] = [];
     const radial = input && !isNdInput(c);
-    if (radial) terms.push([objVar, value(first, c)]);
+    if (radial) terms.push([objVar, ctx.ownValue(first, c)]);
     for (const dmu of members) terms.push([lambdas.get(dmu)!, -value(dmu, c)]);
-    rowOf.set(c, p.addConstraint(`constraint_input_${k}`, terms, sense(c), radial ? 0 : -value(first, c)));
+    rowOf.set(c, p.addConstraint(`constraint_input_${k}`, terms, sense(c), radial ? 0 : minusOwnValue(ctx, first, c)));
   });
   let vrsRow: Constraint | undefined;
   if (spec.rts !== 'CRS') {
@@ -288,7 +300,7 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   // a restriction on a category the DMU has no value for is relaxed (pyDEA's
   // is_restriction_relaxed): its variable gets no coefficients
   const restrictionCoefficient = (dmu: number, r: { category: string; virtual: boolean }) =>
-    ctx.isMissing(dmu, r.category) ? 0 : r.virtual ? value(dmu, r.category) : 1;
+    ctx.isMissing(dmu, r.category) ? 0 : r.virtual ? ctx.ownValue(dmu, r.category) : 1;
   const restrictionCost = (dmu: number, r: { category: string; bound: number }) => (ctx.isMissing(dmu, r.category) ? 0 : multiplier * r.bound);
   const addRestrictions = (bounds: Bound[], prefix: 'abs' | 'virtual') => {
     if (!bounds.length) return;
@@ -348,13 +360,13 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
     update(dmu) {
       for (const c of spec.outputs) {
         const row = rowOf.get(c)!;
-        if (input || isNdOutput(c)) p.setRhs(row, value(dmu, c));
-        else p.setCoefficient(row, objVar, -value(dmu, c));
+        if (input || isNdOutput(c)) p.setRhs(row, ctx.ownValue(dmu, c));
+        else p.setCoefficient(row, objVar, minusOwnValue(ctx, dmu, c));
       }
       for (const c of spec.inputs) {
         const row = rowOf.get(c)!;
-        if (input && !isNdInput(c)) p.setCoefficient(row, objVar, value(dmu, c));
-        else p.setRhs(row, -value(dmu, c));
+        if (input && !isNdInput(c)) p.setCoefficient(row, objVar, ctx.ownValue(dmu, c));
+        else p.setRhs(row, minusOwnValue(ctx, dmu, c));
       }
       missingInputs.updateEnvelopment(dmu, lambdas, rowOf);
       for (const r of restrictionVars) {
@@ -481,8 +493,8 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
   const mu = p.addVariables('mu', inNameOrder(spec.outputs), spec.tolerance, null);
   const objectiveTerms = (dmu: number) =>
     input
-      ? spec.outputs.map((c) => [mu.get(c)!, value(dmu, c)] as const)
-      : spec.inputs.map((c) => [eta.get(c)!, value(dmu, c)] as const);
+      ? spec.outputs.map((c) => [mu.get(c)!, ctx.ownValue(dmu, c)] as const)
+      : spec.inputs.map((c) => [eta.get(c)!, ctx.ownValue(dmu, c)] as const);
   p.setObjective(objectiveTerms(first));
   const dmuRows = new Map<number, Constraint>();
   for (const dmu of members) {
@@ -494,7 +506,7 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
   }
   const equality = p.addConstraint(
     'equality_constraint',
-    input ? spec.inputs.map((c) => [eta.get(c)!, value(first, c)] as const) : spec.outputs.map((c) => [mu.get(c)!, value(first, c)] as const),
+    input ? spec.inputs.map((c) => [eta.get(c)!, ctx.ownValue(first, c)] as const) : spec.outputs.map((c) => [mu.get(c)!, ctx.ownValue(first, c)] as const),
     'EQ',
     1,
   );
@@ -508,7 +520,7 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
   const sideVars = input ? eta : mu;
   const nd = spec.nonDiscretionary;
   if (nd.size) {
-    for (const [c, v] of sideVars) if (nd.has(c)) p.addToObjective(v, -value(first, c));
+    for (const [c, v] of sideVars) if (nd.has(c)) p.addToObjective(v, minusOwnValue(ctx, first, c));
     for (const [c, v] of sideVars) if (nd.has(c) && !spec.weaklyDisposable.has(c)) p.setBounds(v, 0, v.upBound);
     for (const [c, v] of sideVars) if (nd.has(c)) p.removeFromConstraint(equality, v);
   }
@@ -540,7 +552,7 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
       if (bound.key.kind !== 'category') throw new DeaError(pyRepr(`(${bound.key.numerator}, ${bound.key.denominator})`));
       const c = bound.key.category;
       const v = weightOf(c);
-      const factor = virtual ? value(first, c) : 1;
+      const factor = virtual ? ctx.ownValue(first, c) : 1;
       if (isSet(bound.lower)) {
         const row = p.addConstraint(`${prefix}_lower_bound_constraint_${count}`, [[v, factor]], 'GE', bound.lower);
         rows.push({ row, variable: v, category: c, bound: bound.lower, virtual });
@@ -589,17 +601,17 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
     update(dmu) {
       for (const [v, c] of objectiveTerms(dmu)) p.setObjectiveCoefficient(v, c);
       if (input) {
-        for (const [c, v] of eta) if (!nd.has(c)) p.setCoefficient(equality, v, value(dmu, c));
+        for (const [c, v] of eta) if (!nd.has(c)) p.setCoefficient(equality, v, ctx.ownValue(dmu, c));
       } else {
-        for (const [c, v] of mu) if (!nd.has(c)) p.setCoefficient(equality, v, value(dmu, c));
+        for (const [c, v] of mu) if (!nd.has(c)) p.setCoefficient(equality, v, ctx.ownValue(dmu, c));
       }
-      for (const [c, v] of sideVars) if (nd.has(c)) p.setObjectiveCoefficient(v, -value(dmu, c));
+      for (const [c, v] of sideVars) if (nd.has(c)) p.setObjectiveCoefficient(v, minusOwnValue(ctx, dmu, c));
       missingInputs.updateMultiplier(dmu, eta, dmuRows, relaxation);
       // a restriction on a category the DMU has no value for is relaxed
       // (pyDEA's is_restriction_relaxed): its row becomes 0 >= 0 or 0 <= 0
       for (const r of dmuRestrictions) {
         const relaxed = ctx.isMissing(dmu, r.category);
-        p.setCoefficient(r.row, r.variable, relaxed ? 0 : r.virtual ? value(dmu, r.category) : 1);
+        p.setCoefficient(r.row, r.variable, relaxed ? 0 : r.virtual ? ctx.ownValue(dmu, r.category) : 1);
         p.setRhs(r.row, relaxed ? 0 : r.bound);
       }
       if (hasMissing) {
@@ -758,8 +770,8 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
   return {
     problem: p,
     update(dmu) {
-      for (const c of spec.inputs) p.setCoefficient(rowOf.get(c)!, t, value(dmu, c));
-      for (const c of spec.outputs) p.setCoefficient(rowOf.get(c)!, t, -value(dmu, c));
+      for (const c of spec.inputs) p.setCoefficient(rowOf.get(c)!, t, ctx.ownValue(dmu, c));
+      for (const c of spec.outputs) p.setCoefficient(rowOf.get(c)!, t, minusOwnValue(ctx, dmu, c));
       const zero: string[] = [];
       let { averaged: averagedInputs, zero: zeroInputs } = average(dmu, spec.inputs);
       if (spec.orientation !== 'output') zero.push(...zeroInputs);
@@ -772,12 +784,12 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
       for (const c of spec.inputs) {
         const slack = inputSlacks.get(c);
         if (!slack) continue;
-        p.setObjectiveCoefficient(slack, averagedInputs.includes(c) ? sbmCoefficient(dmu, c, -1 / (averagedInputs.length * value(dmu, c))) : 0);
+        p.setObjectiveCoefficient(slack, averagedInputs.includes(c) ? sbmCoefficient(dmu, c, -1 / (averagedInputs.length * ctx.ownValue(dmu, c))) : 0);
       }
       for (const c of spec.outputs) {
         const slack = outputSlacks.get(c);
         if (!slack) continue;
-        p.setCoefficient(normalisation, slack, averagedOutputs.includes(c) ? sbmCoefficient(dmu, c, 1 / (averagedOutputs.length * value(dmu, c))) : 0);
+        p.setCoefficient(normalisation, slack, averagedOutputs.includes(c) ? sbmCoefficient(dmu, c, 1 / (averagedOutputs.length * ctx.ownValue(dmu, c))) : 0);
       }
       missingInputs.updateEnvelopment(dmu, lambdas, rowOf);
     },

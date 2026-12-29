@@ -184,11 +184,10 @@ export interface MultiplierCheckResult {
  *   pyDEA sets to 1 for a DMU with a positive own lambda (within 1e-6);
  * - complementary slackness: a DMU with a positive lambda lies on the
  *   hyperplane.
- * With missing values (data.missing), it is Kuosmanen's model (2009) as the
- * dummy value of a missing input grows without bound: a DMU without an input
- * that the DMU has is not in the reference set, observed values of an input
- * that the DMU lacks count as 0, and restrictions on a category it lacks are
- * relaxed.
+ * With missing values (data.missing), an input that the DMU lacks is left out
+ * (missing-inputs.ts): it counts as 0 for every DMU, and its weight's lower
+ * bound is 0. A DMU without an input that the DMU has is not in the reference
+ * set, and restrictions on a category the DMU lacks are relaxed.
  * Since the scores match pyDEA's, weights that pass are an optimal solution
  * of pyDEA's LP. Violations are relative: divided by 1 + the sum of |terms|.
  */
@@ -214,7 +213,7 @@ export function checkMultiplierWeights(
   const canBePeer = (j: number) => !model.inputs.some((c) => lacks(j, c) && !lacks(dmu, c));
   const referenceSet = members.filter(canBePeer);
   const x = (j: number, c: string) =>
-    model.inputs.includes(c) && lacks(dmu, c) && !lacks(j, c) ? 0 : data.values[j]![columnOf(data, c)]!;
+    model.inputs.includes(c) && lacks(dmu, c) ? 0 : data.values[j]![columnOf(data, c)]!;
   const relaxed = (...categories: string[]) => categories.some((c) => lacks(dmu, c));
   const v = new Map(model.inputs.map((c) => [c, result.inputDuals[c] ?? Number.NaN]));
   const u = new Map(model.outputs.map((c) => [c, result.outputDuals[c] ?? Number.NaN]));
@@ -228,7 +227,8 @@ export function checkMultiplierWeights(
     if (model.weaklyDisposable.has(c)) {
       report(`weight of ${c} is a number`, Number.isFinite(value) ? 0 : Infinity, 0);
     } else {
-      const lower = model.nonDiscretionary.has(c) && sideCategories.includes(c) ? 0 : model.tolerance;
+      const leftOut = model.inputs.includes(c) && lacks(dmu, c);
+      const lower = leftOut || (model.nonDiscretionary.has(c) && sideCategories.includes(c)) ? 0 : model.tolerance;
       const scale = Math.max(1, ...referenceSet.map((j) => Math.abs(x(j, c))));
       report(`weight bound of ${c}`, (lower - value) * scale, Math.abs(lower) * scale);
     }

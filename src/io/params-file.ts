@@ -1,6 +1,6 @@
 /**
  * pyDEA's parameters text file (pyDEA/core/data_processing/parameters.py):
- * one `<NAME> {value}` per line, `#` starts a comment.
+ * one `<NAME> {value}` per line, `#` outside the braces starts a comment.
  *
  * In the browser a parameters file names its data file but webDEA cannot
  * open a path: DATA_FILE is kept as it is, and dataFileName() gives the file
@@ -21,6 +21,22 @@ const PARAMETER = /<([\p{L}\p{N}_][\p{L}\p{N}_ ]*)>\s*\{(\S[\s\S]*|)\}/gu;
 const NAMES = new Set<string>(PARAMETER_NAMES);
 
 /**
+ * pyDEA's extract_comment: the line up to its first `#` that is not between a
+ * `{` and the next `}`. A `{` that is never closed does not protect a `#`.
+ */
+function withoutComment(line: string): string {
+  let from = 0;
+  for (;;) {
+    const hash = line.indexOf('#', from);
+    if (hash === -1) return line;
+    const open = line.indexOf('{', from);
+    const close = open === -1 || open > hash ? -1 : line.indexOf('}', open);
+    if (close === -1) return line.slice(0, hash);
+    from = close + 1;
+  }
+}
+
+/**
  * pyDEA's parse_parameters_from_file on the file's text. Unknown names are
  * ignored, a repeated name keeps its last value, and every name not in the
  * file is an empty string. `fileName` is used in the message for a file
@@ -31,10 +47,7 @@ export function parseParameters(text: string, fileName = ''): Parameters {
   let parsed = 0;
   // Python reads the file with universal newlines: '\r' and '\r\n' end a line too
   for (const rawLine of pyLines(universalNewlines(text))) {
-    // extract_comment: everything from the first '#' is dropped
-    const hash = rawLine.indexOf('#');
-    const line = hash === -1 ? rawLine : rawLine.slice(0, hash);
-    for (const match of line.matchAll(PARAMETER)) {
+    for (const match of withoutComment(rawLine).matchAll(PARAMETER)) {
       const name = match[1]!;
       if (NAMES.has(name)) {
         params[name as ParameterName] = match[2]!;
@@ -58,8 +71,8 @@ export function formatParameters(params: Parameters): string {
 
 /**
  * The parameters whose value a parameters file can't hold: read back, it is
- * cut or empty. The format, pyDEA's, has no way to write a `#` (a comment)
- * or a line break in a value (docs/differences.md).
+ * cut or empty. The format, pyDEA's, has no way to write a line break in a
+ * value, or a `#` after a `}` in it (a comment), see docs/differences.md.
  */
 export function unsavableParameters(params: Parameters): ParameterName[] {
   const back = parseParameters(formatParameters(params));

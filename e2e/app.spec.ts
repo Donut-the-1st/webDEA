@@ -1405,21 +1405,59 @@ for (const value of ['Beds <= 1; I1 <= 5', 'nonsense;;I1<=5 ;I1<=5;  Beds  >= 1;
   });
 }
 
-test('saving parameters warns about a name the file can\'t hold', async ({ page }) => {
+test('names with # are saved in the parameters file without a warning, and it loads again in full', async ({ page }) => {
+  const data = 'DMU,# Doctors,O#1,a#b\nA,2,1,1\nB,4,3,2\n';
   await open(page);
-  await page.locator('#data-file').setInputFiles(csvFile('DMU,# Doctors,O1\nA,2,1\nB,4,3\n'));
+  await page.locator('#data-file').setInputFiles(csvFile(data));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   await page.getByRole('combobox', { name: 'Use # Doctors as' }).selectOption('Input');
-  const warning = page.getByRole('alert').filter({ hasText: "can't be loaded again in full: <INPUT_CATEGORIES> contains a #" });
-  let downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save parameters' }).click();
-  await downloading;
+  await page.getByRole('combobox', { name: 'Use O#1 as' }).selectOption('Output');
+  await page.getByRole('combobox', { name: 'Use a#b as' }).selectOption('Categorical');
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  await page.getByLabel('Enter absolute weight restrictions:').fill('# Doctors <= 5');
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).first().click();
+  const saved = await saveParameters(page);
+  expect(saved).toContain('<INPUT_CATEGORIES> {# Doctors}');
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+
+  await loadBoth(page, saved, data);
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['# Doctors']);
+  await expect(page.locator('#output-categories th[scope="row"]')).toHaveText(['O#1']);
+  await expect(page.locator('#categorical')).toHaveText('a#b');
+  await expect(page.getByLabel('Enter absolute weight restrictions:')).toHaveValue('# Doctors <= 5');
+  await runAndWait(page);
+});
+
+test('a weight restriction with a note after # is saved and loaded with every line', async ({ page }) => {
+  const data = 'DMU,I1,I2,O1\nA,2,1,3\nB,4,2,1\n';
+  const lines = 'I1 <= 5\nI2 <= 7 # note';
+  await loadBoth(page, '<INPUT_CATEGORIES> {I1;I2}\n<OUTPUT_CATEGORIES> {O1}\n', data);
+  await page.getByRole('tab', { name: 'Weights editor' }).click();
+  const box = page.getByLabel('Enter absolute weight restrictions:');
+  await box.fill(lines);
+  await page.getByRole('tab', { name: 'Parameters', exact: true }).first().click();
+  const saved = await saveParameters(page);
+  expect(saved).toContain('<ABS_WEIGHT_RESTRICTIONS> {I1 <= 5; I2 <= 7 # note}\n');
+  await loadBoth(page, saved, data);
+  await expect(box).toHaveValue(lines);
+  await expect(page.locator('#messages')).toContainText("The weight restriction <I2 <= 7 # note> can't be used:");
+  expect(await saveParameters(page)).toBe(saved);
+});
+
+test('saving parameters warns about a name the file can\'t hold', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,Doctors}#1,O1\nA,2,1\nB,4,3\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('combobox', { name: 'Use Doctors}#1 as' }).selectOption('Input');
+  const warning = page.getByRole('alert').filter({
+    hasText: "can't be loaded again in full: <INPUT_CATEGORIES> contains a line break, or a # after a }, which the file format can't hold.",
+  });
+  await saveParameters(page);
   await expect(warning).toBeVisible();
   await warning.getByRole('button').click();
-  await page.locator('input[data-kind="header"][data-column="0"]').fill('Doctors');
-  downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save parameters' }).click();
-  await downloading;
+  await page.locator('input[data-kind="header"][data-column="0"]').fill('Doctors#1');
+  await saveParameters(page);
   await expect(warning).toHaveCount(0);
 });
 

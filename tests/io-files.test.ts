@@ -95,6 +95,15 @@ describe('csv files', () => {
     expect(strFromU8(zip['data_result/A.csv']!)).toBe('\nx');
   });
 
+  test.each(['pydea', 'safe'] as const)('%s style: every csv file starts with the UTF-8 marker', (style) => {
+    const zip = unzipSync(sheetsToCsvZip([{ name: 'A', writes: [[0, 0, 'Māori']] }, { name: 'B', writes: [] }], 'r', style));
+    for (const bytes of Object.values(zip)) expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    // one marker, then the sheet's text as UTF-8
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    expect(decoder.decode(zip['r/A.csv']!)).toBe('\uFEFF\nMāori');
+    expect(decoder.decode(zip['r/B.csv']!)).toBe('\uFEFF');
+  });
+
   test('the folder is one path part, so unzipping stays in the chosen folder', () => {
     for (const folder of ['', '.', '..', 'a/b', 'a\\b']) {
       expect(() => sheetsToCsvZip([{ name: 'A', writes: [] }], folder)).toThrow();

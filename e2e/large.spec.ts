@@ -16,11 +16,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Download, Page } from '@playwright/test';
-import { strFromU8, unzipSync } from 'fflate';
+import { unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { readDataFile, readParametersFile, tableToData } from '../src/io/index.ts';
 import type { XlsxCell } from '../tests/io-reference.ts';
-import { compareCsv, compareXlsx } from './compare-output.ts';
+import { compareCsv, compareXlsx, decodeCsv } from './compare-output.ts';
 import type { Sheet } from './compare-output.ts';
 
 const folder = process.env.E2E_LARGE_DIR;
@@ -124,7 +124,7 @@ for (const name of cases) {
         result.xlsxCompared = 'no: too large to read in Node; csv files compared';
         got = want = undefined;
       }
-      const gotCsv = new Map(Object.entries(unzipSync(csv.bytes)).map(([f, b]) => [path.basename(f, '.csv'), strFromU8(b)]));
+      const gotCsv = new Map(Object.entries(unzipSync(csv.bytes)).map(([f, b]) => [path.basename(f, '.csv'), decodeCsv(b)]));
       const wantCsv = new Map(fs.readdirSync(path.join(pydea, 'result')).map((f) => [f.slice(0, -4), fs.readFileSync(path.join(pydea, 'result', f), 'utf8')]));
       // with the categories in another order than pyDEA's, degenerate LPs can
       // have other optimal weights and lambdas (tests/large.test.ts checks them)

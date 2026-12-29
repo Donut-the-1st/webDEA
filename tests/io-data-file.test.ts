@@ -32,6 +32,15 @@ describe('saving the data table', () => {
     ]);
   });
 
+  test('csv starts with the UTF-8 marker, which is not read back as part of the first heading', async () => {
+    const bytes = await dataFileBytes('d.csv', { header: ['DMU', 'Tāone'], rows: [['Māori', '1']] });
+    expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const back = await readDataFile('d.csv', bytes);
+    expect(back.dmuColumnName).toBe('DMU');
+    expect(back.categories).toEqual(['Tāone']);
+    expect(back.rows.map((r) => [r.dmu, ...r.values])).toEqual([['Māori', 1]]);
+  });
+
   test.each(['d.csv', 'd.xlsx'])('%s: DMU names that look like numbers stay as they are', async (file) => {
     // pyDEA's xlsx writes 1, 2 and 1 (fork issue 18); a name that was a number in the file stays one
     const names = ['001', '002', '1', 'nan', '1e3', 7];

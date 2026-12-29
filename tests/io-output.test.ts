@@ -22,7 +22,7 @@
  *   against the sheets written from webDEA's own run, so its numbers are
  *   written as computed.
  */
-import { strFromU8, unzipSync } from 'fflate';
+import { unzipSync } from 'fflate';
 import { roundSignificant } from '../src/core/pyformat.ts';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { beforeAll, describe, expect, test } from 'vitest';
@@ -32,6 +32,7 @@ import type { Highs } from '../src/solver/index.ts';
 import { sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets } from '../src/io/index.ts';
 import type { InputData, OutputSheet } from '../src/io/index.ts';
 import { categoryOrder, loadReference, referenceCases } from './reference.ts';
+import { decodeCsv } from '../e2e/compare-output.ts';
 import { caseInput, pydeaCsvFiles, pydeaXlsx, writtenParameters } from './io-reference.ts';
 import type { XlsxCell } from './io-reference.ts';
 
@@ -199,11 +200,14 @@ describe.each(solvedCases)('%s', (name) => {
     const zip = unzipSync(sheetsToCsvZip(output.csv, 'result'));
     expect(Object.keys(zip).sort()).toEqual([...want.keys()].map((s) => `result/${s}.csv`).sort());
     for (const sheet of output.csv) {
-      const gotText = strFromU8(zip[`result/${sheet.name}.csv`]!);
-      expect(gotText).toBe(sheetToCsv(sheet));
-      const got = gotText.split('\n');
-      const exp = want.get(sheet.name)!.split('\n');
       const label = `${sheet.name}.csv`;
+      // both programs' files start with the UTF-8 marker, compared apart from the lines
+      const gotText = decodeCsv(zip[`result/${sheet.name}.csv`]!);
+      expect(gotText).toBe(`\uFEFF${sheetToCsv(sheet)}`);
+      const wantText = want.get(sheet.name)!;
+      expect(wantText.startsWith('\uFEFF'), label).toBe(true);
+      const got = gotText.slice(1).split('\n');
+      const exp = wantText.slice(1).split('\n');
       if (sheet.name === 'Parameters') {
         expect(got[0], label).toBe('');
         expect(got[1], label).toBe('Run date and time:,Sat Dec 19 06:00:16 2026');

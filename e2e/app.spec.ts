@@ -428,7 +428,10 @@ test('saving the edited data as csv', async ({ page }) => {
   await page.getByRole('button', { name: 'Save data', exact: true }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe('data.csv');
-  expect(strFromU8(await bytesOf(download))).toBe('DMU,I1,O1\nA,0.1234567,3\nB,4,9.5\n');
+  // the UTF-8 marker (EF BB BF) once, then the data
+  const bytes = await bytesOf(download);
+  expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)).toBe('\uFEFFDMU,I1,O1\nA,0.1234567,3\nB,4,9.5\n');
+  expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
 });
 

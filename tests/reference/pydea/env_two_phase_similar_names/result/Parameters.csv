@@ -1,6 +1,6 @@
-
-Run date and time:,Thu Dec 24 23:02:51 2026
-Calculation time:,0.037037 seconds
+﻿
+Run date and time:,Thu Dec 24 23:52:57 2026
+Calculation time:,0.039431 seconds
 Parameter name,Value
 DATA_FILE,similar_names.csv
 INPUT_CATEGORIES,Cost total;Cost_total

@@ -1,6 +1,6 @@
 
-Run date and time:,Tue Dec 22 23:19:58 2026
-Calculation time:,0.050986 seconds
+Run date and time:,Thu Dec 24 23:02:48 2026
+Calculation time:,0.03864 seconds
 Parameter name,Value
 DATA_FILE,missing_numeric.xlsx
 INPUT_CATEGORIES,Staff;7
@@ -22,6 +22,6 @@ PEEL_THE_ONION,
 MODEL_TYPE,
 MISSING_VALUES,leave out
 DMUs left out because of missing values,No value for
-2.000000,7.000000
+2,7
 D,Staff
-6.000000,Output
+6,Output

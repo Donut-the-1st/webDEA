@@ -193,8 +193,8 @@ const LIST_PARAMETERS = new Set(['INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'NON_D
  * - MISSING_VALUES is one of its two values: an empty or invalid one selects
  *   'leave out';
  * - a MULTIPLIER_MODEL_TOLERANCE that is not a non-negative number becomes 0.
- * Numbers are compared as numbers (pyDEA's csv writer prints a parameter
- * that reads as a number with six decimals).
+ * Numbers are compared as numbers (the page and pyDEA's CLI can spell the
+ * same one differently, such as "0" and "0.0").
  */
 export function guiParameter(name: string, value: string): string {
   const text = value.trim();

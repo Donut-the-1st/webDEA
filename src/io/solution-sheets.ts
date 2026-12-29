@@ -25,8 +25,12 @@ import type { InputData, Name } from './read-data.ts';
 
 export type OutputValue = string | number;
 
-/** One write call: row and column (from 0) and the value. */
-export type Write = readonly [row: number, column: number, value: OutputValue];
+/**
+ * One write call: row and column (from 0) and the value. A DMU name is marked
+ * 'name' (pyDEA's write_name), because a name that is a number is written
+ * without decimals.
+ */
+export type Write = readonly [row: number, column: number, value: OutputValue, kind?: 'name'];
 
 export interface OutputSheet {
   name: string;
@@ -73,6 +77,9 @@ class Sheet implements OutputSheet {
   writes: Write[] = [];
   write(row: number, column: number, value: OutputValue): void {
     this.writes.push([row, column, value]);
+  }
+  writeName(row: number, column: number, name: Name): void {
+    this.writes.push([row, column, name, 'name']);
   }
 }
 
@@ -132,7 +139,7 @@ function efficiencyScores(ctx: Context, sheet: Sheet, model: ModelOutcome, start
   let row = 0;
   model.dmus.forEach((dmu, d) => {
     row = start + d + 2;
-    sheet.write(row, 0, ctx.names[d]!);
+    sheet.writeName(row, 0, ctx.names[d]!);
     sheet.write(row, 1, optimal(dmu) ? dmu.efficiency! : statusText(dmu));
     if (ctx.categorical !== null) sheet.write(row, 2, categoricalValue(ctx, d));
   });
@@ -149,12 +156,12 @@ function peers(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, l
   if (classification) sheet.write(start + 1, 4, 'Classification');
   let row = start + 2;
   model.dmus.forEach((dmu, d) => {
-    sheet.write(row, 0, ctx.names[d]!);
+    sheet.writeName(row, 0, ctx.names[d]!);
     if (optimal(dmu)) {
       let once = true;
       for (const [peer, value] of lambdasOf(ctx, dmu)) {
         if (!value) continue;
-        sheet.write(row, 2, ctx.names[peer]!);
+        sheet.writeName(row, 2, ctx.names[peer]!);
         sheet.write(row, 3, value);
         if (classification && once) {
           sheet.write(row, 4, dmu.rtsClassification ?? RTS_NOT_AVAILABLE);
@@ -174,13 +181,13 @@ function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
   sheet.write(start + 1, 0, 'Efficient Peers');
   let column = 1;
   model.dmus.forEach((dmu, d) => {
-    if (optimal(dmu) && dmu.efficient) sheet.write(start + 1, column++, ctx.names[d]!);
+    if (optimal(dmu) && dmu.efficient) sheet.writeName(start + 1, column++, ctx.names[d]!);
   });
   sheet.write(start + 2, 0, 'DMU');
   let row = start + 3;
   const counts = new Map<number, number>();
   model.dmus.forEach((dmu, d) => {
-    sheet.write(row, 0, ctx.names[d]!);
+    sheet.writeName(row, 0, ctx.names[d]!);
     if (optimal(dmu)) {
       column = 1;
       const lambdas = new Map(lambdasOf(ctx, dmu));
@@ -229,7 +236,7 @@ function weights(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number,
   if (hasVrs) sheet.write(start + 1, first + inputs.length + outputs.length, model.rtsLabel!);
   let row = start + 2;
   model.dmus.forEach((dmu, d) => {
-    sheet.write(row, 0, ctx.names[d]!);
+    sheet.writeName(row, 0, ctx.names[d]!);
     if (optimal(dmu)) sheet.write(row, 1, dmu.efficiency!);
     if (ctx.categorical !== null) sheet.write(row, 2, categoricalValue(ctx, d));
     if (optimal(dmu)) {
@@ -270,7 +277,7 @@ function targets(ctx: Context, sheet: Sheet, model: ModelOutcome, startRow: numb
   const inputSet = new Set(inputs);
   let row = start + 2;
   model.dmus.forEach((dmu, d) => {
-    sheet.write(row, 0, ctx.names[d]!);
+    sheet.writeName(row, 0, ctx.names[d]!);
     if (optimal(dmu)) {
       let once = true;
       const lambdas = lambdasOf(ctx, dmu);
@@ -344,7 +351,7 @@ function onionRank(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
   if (withinTier) sheet.write(start + 2, 3, 'Super efficiency within tier');
   let row = start + 3;
   model.dmus.forEach((dmu, d) => {
-    sheet.write(row, 0, ctx.names[d]!);
+    sheet.writeName(row, 0, ctx.names[d]!);
     sheet.write(row, 1, optimal(dmu) ? dmu.efficiency! : statusText(dmu));
     sheet.write(row, 2, dmu.onionRank!);
     if (withinTier && dmu.superEfficiencyWithinTier !== undefined) sheet.write(row, 3, dmu.superEfficiencyWithinTier);
@@ -373,7 +380,7 @@ function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[]):
     sheet.write(row, 1, 'No value for');
     row++;
     for (const [name, categories] of dmus) {
-      sheet.write(row, 0, name);
+      sheet.writeName(row, 0, name);
       sheet.write(row, 1, categories.join(', '));
       row++;
     }

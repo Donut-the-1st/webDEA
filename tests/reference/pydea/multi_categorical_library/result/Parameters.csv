@@ -1,6 +1,6 @@
 
-Run date and time:,Mon Dec 21 01:46:19 2026
-Calculation time:,0.295135 seconds
+Run date and time:,Thu Dec 24 23:02:56 2026
+Calculation time:,0.287034 seconds
 Parameter name,Value
 DATA_FILE,categorical_test_from_book.xlsx
 INPUT_CATEGORIES,Area; Books; Staff
@@ -15,7 +15,7 @@ ABS_WEIGHT_RESTRICTIONS,
 VIRTUAL_WEIGHT_RESTRICTIONS,
 PRICE_RATIO_RESTRICTIONS,
 MAXIMIZE_SLACKS,
-MULTIPLIER_MODEL_TOLERANCE,0.000000
+MULTIPLIER_MODEL_TOLERANCE,0
 OUTPUT_FILE,result.csv
 CATEGORICAL_CATEGORY,Category
 PEEL_THE_ONION,

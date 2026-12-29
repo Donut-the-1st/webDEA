@@ -11,6 +11,7 @@ import { expect, test } from '@playwright/test';
 import type { Download, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pydeaData = (name: string) => path.join(root, 'tests/reference/data/pydea-tests', name);
@@ -749,4 +750,184 @@ test('a data file loaded with its parameters asks for its decimal mark too', asy
   await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
   await expect(page.locator('#data-file-name')).toHaveText('File: semi.csv');
   await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I']);
+});
+
+const titled = () => ({ ...csvFile('Bank branches 2025,,\n\nDMU,I,O\nA,2,1\nB,4,3\n'), name: 't.csv' });
+const before = () => csvFile('DMU,I,O\nX,3,4\n');
+const titleQuestion = 'Row 1 looks like a title: Bank branches 2025. Use row 3 as the headings? Row 3 has: DMU, I, O.';
+const cellInput = (page: Page, row: number, column: number) => page.locator(`input[data-kind="cell"][data-row="${row}"][data-column="${column}"]`);
+const headerInput = (page: Page, column: number) => page.locator(`input[data-kind="header"][data-column="${column}"]`);
+const useAs = (page: Page, column: number) => page.locator(`select[data-kind="role"][data-column="${column}"]`);
+
+/** The data, file name, chosen columns and parameters of `before`, loaded and set up. */
+async function expectUnchanged(page: Page): Promise<void> {
+  await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+  await expect(cellInput(page, 0, 0)).toHaveValue('3');
+  await expect(useAs(page, 0)).toHaveValue('input');
+  await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I']);
+  await expect(page.locator('input[name="rts"][value="VRS"]')).toBeChecked();
+}
+
+test('a title above the headings asks: Yes leaves it out, and the dialog works with the keyboard', async ({ page }) => {
+  await open(page);
+  const input = page.locator('#data-file');
+  await input.setInputFiles(before());
+  await useAs(page, 0).selectOption('input');
+  const dialog = page.getByRole('dialog', { name: 'Title above the headings' });
+
+  // Escape and the Cancel button load nothing, and focus returns
+  for (const keys of [['Escape'], ['Tab', 'Tab', 'Enter']]) {
+    await input.focus();
+    await input.setInputFiles(titled());
+    await expect(dialog).toContainText(titleQuestion);
+    await expect(dialog.getByRole('button', { name: 'Yes' })).toBeFocused();
+    for (const key of keys) await page.keyboard.press(key);
+    await expect(dialog).toBeHidden();
+    await expect(input).toBeFocused();
+    await expect(page.locator('#status')).toHaveText('Ready.');
+    await expectUnchanged(page);
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+  }
+
+  await input.setInputFiles(titled());
+  await expect(dialog).toContainText(titleQuestion);
+  await page.keyboard.press('Enter');
+  // several rows are left out: the warning says which, once
+  await expect(page.locator('#status')).toHaveText('Loaded t.csv: 2 DMUs.');
+  await expect(headerInput(page, 0)).toHaveValue('I');
+  await expect(cellInput(page, 1, 1)).toHaveValue('3');
+  await expect(page.locator('#messages .message')).toHaveText(['Warning: Rows 1 to 2, above the headings, were left out. Saved data will not include them.×']);
+});
+
+test('a title row directly above the headings is named in the status', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles({ ...csvFile('Bank branches 2025\nDMU,I,O\nA,2,1\nB,4,3\n'), name: 't.csv' });
+  await page.getByRole('dialog', { name: 'Title above the headings' }).getByRole('button', { name: 'Yes' }).click();
+  await expect(page.locator('#status')).toHaveText('Loaded t.csv: 2 DMUs. The title in row 1 was left out.');
+  await expect(page.locator('#messages .message')).toHaveText(['Warning: Row 1, above the headings, was left out. Saved data will not include it.×']);
+});
+
+test('No uses the first row as the headings, and typed headings make the columns usable', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(titled());
+  await page.getByRole('dialog', { name: 'Title above the headings' }).getByRole('button', { name: 'No' }).click();
+  await expect(page.locator('#status')).toHaveText('Loaded t.csv: 3 DMUs.');
+  await expect(page.locator('input[data-kind="dmu-header"]')).toHaveValue('Bank branches 2025');
+  await expect(page.locator('#messages .heading-warning > div')).toHaveText([
+    'Column B has values but no heading. Type a heading to use it.',
+    'Column C has values but no heading. Type a heading to use it.',
+  ]);
+  // the file's headings row is a row of the table: take it out, then name the columns
+  await page.locator('#modify-table summary').click();
+  await page.getByRole('checkbox', { name: 'Select DMU for removal' }).check();
+  await page.getByRole('button', { name: 'Remove selected rows' }).click();
+  await headerInput(page, 0).fill('I');
+  await headerInput(page, 1).fill('O');
+  await useAs(page, 0).selectOption('input');
+  await useAs(page, 1).selectOption('output');
+  await runAndWait(page);
+});
+
+test('a title is shortened in the question, and is text, not HTML', async ({ page }) => {
+  await open(page);
+  const title = `<img src=x onerror=alert(1)> ${'long '.repeat(30)}`;
+  await page.locator('#data-file').setInputFiles(csvFile(`"${title}\nsecond line"\nDMU,<b>I</b>,O\nA,2,1\n`));
+  const question = page.getByRole('dialog', { name: 'Title above the headings' }).locator('p').first();
+  await expect(question).toHaveText(`Row 1 looks like a title: <img src=x onerror=alert(1)> ${'long '.repeat(10).trim()}\u2026. Use row 2 as the headings? Row 2 has: DMU, <b>I</b>, O.`);
+  await expect(question.locator('img, b')).toHaveCount(0);
+});
+
+test('a title in a data file loaded with its parameters: Cancel and a file that cannot be read change nothing', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(before());
+  await useAs(page, 0).selectOption('input');
+  const params = (data: string) => ({
+    name: 'p.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`<DATA_FILE> {${data}}\n<INPUT_CATEGORIES> {I}\n<OUTPUT_CATEGORIES> {O}\n<RETURN_TO_SCALE> {CRS}\n<DEA_FORM> {env}\n<ORIENTATION> {input}\n`),
+  });
+  const files = page.locator('#params-file');
+  const dialog = page.getByRole('dialog', { name: 'Title above the headings' });
+  const expectParamsNotLoaded = async () => {
+    await expectUnchanged(page);
+    await expect(page.locator('#params-file-name')).toHaveText('Parameters loaded from file: none');
+    await expect(page.locator('#status')).toHaveText('Ready.');
+  };
+
+  await files.setInputFiles([params('t.csv'), titled()]);
+  await expect(dialog).toContainText(titleQuestion);
+  await page.keyboard.press('Escape');
+  await expectParamsNotLoaded();
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+
+  await files.setInputFiles([params('bad.xlsx'), { ...csvFile('not a workbook'), name: 'bad.xlsx' }]);
+  await expect(page.locator('#messages .message')).toHaveCount(1);
+  await expect(page.locator('#messages .message')).toContainText('cannot be read as an xlsx workbook');
+  await expectParamsNotLoaded();
+
+  await files.setInputFiles([params('t.csv'), titled()]);
+  await dialog.getByRole('button', { name: 'Yes' }).click();
+  await expect(page.locator('#status')).toHaveText('Loaded parameters from p.txt.');
+  await expect(page.locator('#data-file-name')).toHaveText('File: t.csv');
+  await expect(useAs(page, 1)).toHaveValue('output');
+  await expect(page.locator('input[name="rts"][value="CRS"]')).toBeChecked();
+});
+
+test('a semicolon file with a title asks about the title first, then the decimal mark, and each Cancel loads nothing', async ({ page }) => {
+  await open(page);
+  const input = page.locator('#data-file');
+  await input.setInputFiles(before());
+  await useAs(page, 0).selectOption('input');
+  const file = { ...csvFile('Costs, 2,5 NZD;;\nDMU;I;O\nA;1.234;987\nB;2.000;1.500\n'), name: 'semi.csv' };
+  const title = page.getByRole('dialog', { name: 'Title above the headings' });
+  const decimal = page.getByRole('dialog', { name: 'Decimal mark' });
+
+  await input.setInputFiles(file);
+  await expect(title).toContainText('Row 1 looks like a title: Costs, 2,5 NZD. Use row 2 as the headings? Row 2 has: DMU, I, O.');
+  await expect(decimal).toBeHidden();
+  await title.getByRole('button', { name: 'Cancel' }).click();
+  await expect(decimal).toBeHidden();
+  await expectUnchanged(page);
+
+  await input.setInputFiles(file);
+  await title.getByRole('button', { name: 'Yes' }).click();
+  await expect(decimal).toContainText('In this file, is 1.234 one thousand two hundred and thirty-four');
+  await decimal.getByRole('button', { name: 'Cancel' }).click();
+  await expectUnchanged(page);
+  await expect(page.locator('#messages .message')).toHaveCount(0);
+
+  await input.setInputFiles(file);
+  await title.getByRole('button', { name: 'Yes' }).click();
+  await decimal.getByRole('button', { name: /^Comma is the decimal mark/ }).click();
+  await expect(page.locator('#status')).toHaveText('Loaded semi.csv: 2 DMUs. The title in row 1 was left out.');
+  await expect(cellInput(page, 0, 0)).toHaveValue('1234');
+});
+
+test('saving after a title in merged cells is left out keeps the headings and merged values', async ({ page }) => {
+  await open(page);
+  // the title is merged across the table, and the first values of A and B are one merged cell
+  const workbook = await writeXlsxFile([
+    [{ value: 'Bank branches 2025', columnSpan: 3 }, null, null],
+    [{ value: 'DMU' }, { value: 'I' }, { value: 'O' }],
+    [{ value: 'A' }, { value: 2, rowSpan: 2 }, { value: 1 }],
+    [{ value: 'B' }, null, { value: 3 }],
+  ]).toArrayBuffer();
+  const input = page.locator('#data-file');
+  await input.setInputFiles({ name: 'm.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(workbook) });
+  await page.getByRole('dialog', { name: 'Title above the headings' }).getByRole('button', { name: 'Yes' }).click();
+  await expect(page.locator('#status')).toHaveText(/^Loaded m\.xlsx, sheet .*: 2 DMUs\. The title in row 1 was left out\.$/);
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save data', exact: true }).click();
+  const saved = await bytesOf(await downloading);
+  expect((await readXlsxFile(Buffer.from(saved)))[0]!.data).toEqual([
+    ['DMU', 'I', 'O'],
+    ['A', 2, 1],
+    ['B', null, 3],
+  ]);
+  await input.setInputFiles({ name: 'm.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(saved) });
+  await expect(page.locator('#status')).toHaveText(/: 2 DMUs\.$/);
+  await expect(headerInput(page, 0)).toHaveValue('I');
+  await expect(cellInput(page, 0, 0)).toHaveValue('2');
+  await expect(cellInput(page, 1, 1)).toHaveValue('3');
 });

@@ -1,0 +1,108 @@
+{
+ "format": 3,
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
+ "pythonHashSeed": "0",
+ "case": "sbm_large_outputs",
+ "parameters": {
+  "DATA_FILE": "../data/large_outputs.csv",
+  "INPUT_CATEGORIES": "I",
+  "OUTPUT_CATEGORIES": "O",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS",
+  "ORIENTATION": "output",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "large_outputs.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "B"
+  ],
+  "categories": [
+   "I",
+   "O"
+  ],
+  "values": [
+   [
+    1.0,
+    1010000000.0
+   ],
+   [
+    1.0,
+    2020000000.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I"
+  ],
+  "outputs": [
+   "O"
+  ]
+ },
+ "models": [
+  {
+   "model": "SBM output orientation, CRS",
+   "measure": "SBM",
+   "orientation": "output",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "A",
+     "status": 1,
+     "efficiency": 0.5,
+     "lambdas": {
+      "B": 1.0
+     },
+     "inputDuals": {
+      "I": 1.0
+     },
+     "outputDuals": {
+      "O": 4.95049504950495e-10
+     },
+     "efficient": false
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "B": 1.0
+     },
+     "inputDuals": {
+      "I": 1.0
+     },
+     "outputDuals": {
+      "O": 4.95049504950495e-10
+     },
+     "efficient": true
+    }
+   ]
+  }
+ ]
+}

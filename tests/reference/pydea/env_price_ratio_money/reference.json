@@ -1,0 +1,129 @@
+{
+ "format": 3,
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
+ "pythonHashSeed": "0",
+ "case": "env_price_ratio_money",
+ "parameters": {
+  "DATA_FILE": "../data/money.csv",
+  "INPUT_CATEGORIES": "I1;I2;I3",
+  "OUTPUT_CATEGORIES": "O1;O2",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "VRS",
+  "ORIENTATION": "output",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "I1/I2 >= 0.2; I1/I2 <= 5; O1/O2 >= 0.1",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "money.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "P",
+   "Q"
+  ],
+  "categories": [
+   "I1",
+   "I2",
+   "I3",
+   "O1",
+   "O2"
+  ],
+  "values": [
+   [
+    91920600000.0,
+    10950000000.0,
+    36000.0,
+    184365200000.0,
+    346200000.0
+   ],
+   [
+    91296000000.0,
+    40436000000.0,
+    82000.0,
+    110009000000.0,
+    6470000000.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1",
+   "I2",
+   "I3"
+  ],
+  "outputs": [
+   "O1",
+   "O2"
+  ]
+ },
+ "models": [
+  {
+   "model": "output orientation, VRS",
+   "measure": "radial",
+   "orientation": "output",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "P",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.0,
+      "I2": 0.0,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 5.424017113858798e-12,
+      "O2": 0.0
+     },
+     "vrsDual": 1.0,
+     "efficient": true
+    },
+    {
+     "name": "Q",
+     "status": 1,
+     "efficiency": 0.9301581453591385,
+     "lambdas": {
+      "P": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.0,
+      "I2": 0.0,
+      "I3": 0.0
+     },
+     "outputDuals": {
+      "O1": 5.723803581956282e-12,
+      "O2": 5.723803581956281e-11
+     },
+     "vrsDual": 1.075086000148819,
+     "efficient": false
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,136 @@
+{
+ "format": 3,
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
+ "pythonHashSeed": "0",
+ "case": "env_price_ratio_small_bound",
+ "parameters": {
+  "DATA_FILE": "../data/small_ratio.csv",
+  "INPUT_CATEGORIES": "I1;I2",
+  "OUTPUT_CATEGORIES": "O1",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS",
+  "ORIENTATION": "input",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "I2/I1 >= 5e-10",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "small_ratio.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "D1",
+   "D2",
+   "D3"
+  ],
+  "categories": [
+   "I1",
+   "I2",
+   "O1"
+  ],
+  "values": [
+   [
+    0.002,
+    9000000.0,
+    10.0
+   ],
+   [
+    0.004,
+    2000000.0,
+    10.0
+   ],
+   [
+    0.008,
+    1000000.0,
+    10.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1",
+   "I2"
+  ],
+  "outputs": [
+   "O1"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "D1",
+     "status": 1,
+     "efficiency": 0.7692307692307693,
+     "lambdas": {
+      "D2": 1.0
+     },
+     "inputDuals": {
+      "I1": 153.84615384615384,
+      "I2": 7.692307692307692e-08
+     },
+     "outputDuals": {
+      "O1": 0.07692307692307693
+     },
+     "efficient": false
+    },
+    {
+     "name": "D2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D2": 1.0
+     },
+     "inputDuals": {
+      "I1": 199.99999999999997,
+      "I2": 1e-07
+     },
+     "outputDuals": {
+      "O1": 0.09999999999999999
+     },
+     "efficient": true
+    },
+    {
+     "name": "D3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D3": 0.9999999999999981
+     },
+     "inputDuals": {
+      "I1": 83.33333333333326,
+      "I2": 3.3333333333333304e-07
+     },
+     "outputDuals": {
+      "O1": 0.09999999999999992
+     },
+     "efficient": true
+    }
+   ]
+  }
+ ]
+}

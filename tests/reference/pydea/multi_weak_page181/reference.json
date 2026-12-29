@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "multi_weak_page181",
  "parameters": {
@@ -2076,14 +2076,14 @@
       "H1": 1.0
      },
      "inputDuals": {
-      "Doctors": 0.0,
-      "Nurses": 7.681862423823258e-05
+      "Doctors": 0.0002655998002390052,
+      "Nurses": 2.0379011610341173e-05
      },
      "outputDuals": {
-      "Outpatients": 7.00177326160865e-06,
-      "Inpatients": 3.115847066892707e-06
+      "Outpatients": 6.623298481011178e-06,
+      "Inpatients": 3.4814224847530954e-06
      },
-     "vrsDual": -0.6116547365181195,
+     "vrsDual": -0.22647586270388548,
      "efficient": true
     },
     {
@@ -2125,21 +2125,21 @@
     {
      "name": "H4",
      "status": 1,
-     "efficiency": 0.7815466051974059,
+     "efficiency": 0.7815466051974064,
      "lambdas": {
-      "H3": 0.13568920685312058,
-      "H8": 0.19662309212297494,
-      "H1": 0.6676877010239046
+      "H3": 0.1356892068531137,
+      "H8": 0.1966230921229748,
+      "H1": 0.6676877010239117
      },
      "inputDuals": {
       "Doctors": 0.0005005007361574765,
-      "Nurses": 1.849805272835167e-06
+      "Nurses": 1.8498052728351572e-06
      },
      "outputDuals": {
       "Outpatients": 0.0,
       "Inpatients": 9.959464977541407e-06
      },
-     "vrsDual": -0.5361682866341442,
+     "vrsDual": -0.5361682866341446,
      "efficient": false
     },
     {

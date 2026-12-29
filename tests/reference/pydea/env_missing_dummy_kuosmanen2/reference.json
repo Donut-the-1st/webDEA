@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_missing_dummy_kuosmanen2",
  "parameters": {
@@ -457,7 +457,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "B": 1.0
+      "D": 1.0
      },
      "inputDuals": {
       "x2": 0.0,
@@ -475,7 +475,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "B": 1.0
+      "D": 1.0
      },
      "inputDuals": {
       "x2": 0.0,

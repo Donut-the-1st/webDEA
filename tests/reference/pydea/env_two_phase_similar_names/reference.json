@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_two_phase_similar_names",
  "parameters": {
@@ -148,7 +148,7 @@
      "status": 1,
      "efficiency": 0.8999999999999999,
      "lambdas": {
-      "C": 0.6000000666666666
+      "C": 0.6
      },
      "inputDuals": {
       "Cost_total": -0.0,
@@ -164,7 +164,7 @@
      "status": 1,
      "efficiency": 0.8,
      "lambdas": {
-      "C": 0.8000001
+      "C": 0.8
      },
      "inputDuals": {
       "Cost_total": 0.5,
@@ -267,7 +267,7 @@
      "status": 1,
      "efficiency": 0.9000000000000001,
      "lambdas": {
-      "C": 0.6666666666666666
+      "C": 0.6666665999999999
      },
      "inputDuals": {
       "Cost_total": 0.0,
@@ -283,7 +283,7 @@
      "status": 1,
      "efficiency": 0.8,
      "lambdas": {
-      "C": 1.0
+      "C": 0.9999999
      },
      "inputDuals": {
       "Cost_total": 0.6250000000000001,
@@ -326,16 +326,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "A": 0.9999999999999998
+      "A": 1.0
      },
      "inputDuals": {
-      "Cost_total": -0.0,
-      "Cost total": 0.5
+      "Cost_total": 0.09090909090909091,
+      "Cost total": 0.2727272727272727
      },
      "outputDuals": {
-      "O1": 0.24999999999999994
+      "O1": -0.0
      },
-     "vrsDual": 0.2500000000000002,
+     "vrsDual": 1.0,
      "efficient": true,
      "rtsClassification": "IRS"
     },
@@ -347,13 +347,13 @@
       "C": 1.0
      },
      "inputDuals": {
-      "Cost_total": 0.4999999999999999,
+      "Cost_total": 0.5,
       "Cost total": -0.0
      },
      "outputDuals": {
       "O1": -0.0
      },
-     "vrsDual": 0.9999999999999996,
+     "vrsDual": 1.0,
      "efficient": true,
      "rtsClassification": "IRS"
     },
@@ -394,13 +394,13 @@
       "A": 1.0
      },
      "inputDuals": {
-      "Cost_total": -0.0,
-      "Cost total": 0.5
+      "Cost_total": 0.09090909090909091,
+      "Cost total": 0.2727272727272727
      },
      "outputDuals": {
-      "O1": 0.24999999999999994
+      "O1": -0.0
      },
-     "vrsDual": 0.2500000000000002,
+     "vrsDual": 1.0,
      "efficient": true
     },
     {
@@ -411,13 +411,13 @@
       "C": 1.0
      },
      "inputDuals": {
-      "Cost_total": 0.4999999999999999,
+      "Cost_total": 0.5,
       "Cost total": -0.0
      },
      "outputDuals": {
       "O1": -0.0
      },
-     "vrsDual": 0.9999999999999996,
+     "vrsDual": 1.0,
      "efficient": true
     },
     {

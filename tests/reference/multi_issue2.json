@@ -1,5 +1,5 @@
 {
- "source": "pyDEA 3fee3af605e1f493a1b1a3ff612bd5611e06528d",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "parameters": {
   "INPUT_CATEGORIES": "x1; x2",
   "OUTPUT_CATEGORIES": "q",
@@ -165,14 +165,14 @@
     },
     "D": {
      "status": 1,
-     "efficiency": 0.7142857142857142,
+     "efficiency": 0.7142857142857143,
      "lambdas": {
-      "B": 0.3,
+      "B": 0.2999999999999998,
       "E": 0.4
      },
      "inputDuals": {
       "x2": 0.4,
-      "x1": 0.2
+      "x1": 0.19999999999999996
      },
      "outputDuals": {
       "q": 1.0
@@ -278,7 +278,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "B": 1.0
+      "B": 1.0000000000000002
      },
      "inputDuals": {
       "x2": 0.125,

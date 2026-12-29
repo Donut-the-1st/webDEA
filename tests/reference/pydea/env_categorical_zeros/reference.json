@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_categorical_zeros",
  "parameters": {
@@ -215,9 +215,9 @@
       "rein": 1.0
      },
      "outputDuals": {
-      "aus": 0.3333333333333333
+      "aus": -0.0
      },
-     "vrsDual": -0.0,
+     "vrsDual": 1.0,
      "efficient": true,
      "rtsClassification": "CRS"
     },
@@ -294,16 +294,16 @@
      "status": 1,
      "efficiency": 0.5,
      "lambdas": {
-      "B": 0.5000000000000003,
-      "D": 0.49999999999999983
+      "B": 0.5,
+      "D": 0.5
      },
      "inputDuals": {
       "rein": 0.3333333333333333
      },
      "outputDuals": {
-      "aus": 0.16666666666666663
+      "aus": 0.16666666666666666
      },
-     "vrsDual": -0.16666666666666655,
+     "vrsDual": -0.16666666666666669,
      "efficient": false,
      "rtsClassification": "DRS"
     }

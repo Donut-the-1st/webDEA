@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_missing_dummy_nd",
  "parameters": {
@@ -371,13 +371,13 @@
      },
      "inputDuals": {
       "I1": 0.5,
-      "I2": -0.0
+      "I2": 0.24999999999999992
      },
      "outputDuals": {
-      "O1": 0.5,
+      "O1": -0.0,
       "O2": -0.0
      },
-     "vrsDual": -0.5,
+     "vrsDual": 2.2499999999999996,
      "efficient": true,
      "rtsClassification": "CRS"
     },
@@ -403,19 +403,19 @@
     {
      "name": "D",
      "status": 1,
-     "efficiency": 0.75,
+     "efficiency": 0.7499999999999996,
      "lambdas": {
-      "M": 1.0
+      "M": 0.9999999999999994
      },
      "inputDuals": {
       "I1": 0.25,
-      "I2": 0.125
+      "I2": 0.1250000000000001
      },
      "outputDuals": {
       "O1": -0.0,
       "O2": -0.0
      },
-     "vrsDual": 1.125,
+     "vrsDual": 1.1250000000000004,
      "efficient": false,
      "rtsClassification": "IRS"
     },
@@ -462,17 +462,17 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "G": 1.0000000000000002
+      "G": 1.0
      },
      "inputDuals": {
-      "I1": 1.0,
+      "I1": 1.0000000000000004,
       "I2": -0.0
      },
      "outputDuals": {
       "O1": -0.0,
       "O2": -0.0
      },
-     "vrsDual": 0.9999999999999996,
+     "vrsDual": 1.0000000000000009,
      "efficient": true,
      "rtsClassification": "CRS"
     },

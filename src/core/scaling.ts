@@ -47,11 +47,19 @@ export const SIZE_RATIO_LIMIT = 10000;
 export const SMALLEST_COUNTED_RATIO = 1e-14;
 
 /**
- * A value counts only if it is more than this many times what the DMU's
- * relative size suggests: one value close to 0 in a DMU of ordinary size acts
- * as 0, but the values of a DMU that is small in every column count.
+ * A value of SMALLEST_UNSCALED_VALUE or less counts only if it is more than
+ * this many times what the DMU's relative size suggests: one value close to 0
+ * in a DMU of ordinary size acts as 0, but the values of a DMU that is small in
+ * every column count.
  */
 export const SMALLEST_OWN_RATIO = 1e-9;
+
+/**
+ * HiGHS takes matrix entries of this or less as 0, also without any scaling. A
+ * larger value is never taken as 0 because of the DMU's size: it can look too
+ * small only because another DMU has a very large value in that column.
+ */
+export const SMALLEST_UNSCALED_VALUE = 1e-9;
 
 /**
  * A DMU's own scale is at most this many times the smallest value that counts.
@@ -128,7 +136,8 @@ export interface DataSizes {
  * compared, over all DMUs of the run, as for columnScales. A DMU's relative
  * size is the largest of its values above SMALLEST_COUNTED_RATIO, each divided
  * by the largest value of its category. A value counts if it is above that
- * ratio and above SMALLEST_OWN_RATIO. Zeros and dummy values do not count.
+ * ratio, and above SMALLEST_OWN_RATIO or SMALLEST_UNSCALED_VALUE. Zeros and
+ * dummy values do not count.
  */
 export function dataSizes(ctx: DeaContext, categories: readonly string[]): DataSizes {
   const relative = new Map<number, number>();
@@ -145,7 +154,9 @@ export function dataSizes(ctx: DeaContext, categories: readonly string[]): DataS
   });
   const columns: ColumnSizes[] = [];
   for (const { category, largest, above } of candidates) {
-    const counted = new Map(above.filter(([dmu, value]) => value / largest > SMALLEST_OWN_RATIO * relative.get(dmu)!));
+    const counted = new Map(
+      above.filter(([dmu, value]) => value / largest > SMALLEST_OWN_RATIO * relative.get(dmu)! || value > SMALLEST_UNSCALED_VALUE),
+    );
     if (!counted.size) continue;
     let smallest = Infinity;
     for (const value of counted.values()) smallest = Math.min(smallest, value);

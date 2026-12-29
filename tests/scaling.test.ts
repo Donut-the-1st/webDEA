@@ -556,6 +556,14 @@ describe('the scales of a DMU', () => {
     expect(scaleOf(dmuScales(sizesOf(rows), 0), 'other')).toBe(1);
   });
 
+  test.each([
+    [0.9e-9, false],
+    [1.1e-9, true],
+  ])('a value above 1e-9 always counts: %s', (value, differ) => {
+    // HiGHS would keep it without any scaling
+    expect(sizesDifferGreatly(sizesOf(sizedRows([value, 10, 20])))).toBe(differ);
+  });
+
   test('own scales are limited by the smallest value', () => {
     // so that the smallest value stays above 1e-9, which HiGHS takes as 0
     const rows = { A: { x: 1, y: 1 }, B: { x: 3e7, y: 3e7 }, C: { x: 1e13, y: 1e13 }, D: { x: 0, y: 1e13 } };
@@ -603,6 +611,21 @@ describe('DMUs of very different sizes', () => {
       const rows = { A: { I: 2, O: 3 }, B: { I: 4, O: 3 }, C: { I: 3, O: 5 }, D: { I: 5, O: 4 }, Z: { I: size, O: size } };
       const { scores } = run(rows, { DEA_FORM: form, RETURN_TO_SCALE: rts }, ['I'], ['O']);
       Object.keys(rows).forEach((dmu, d) => expectNear(scores[dmu]!, expected[d]!, 1e-6, dmu));
+    },
+  );
+
+  const oneLargeValue: [number[][], number[]][] = [
+    [[[10, 2, 10], [20, 1, 10], [15, 2e10, 10]], [1, 1, 2 / 3]],
+    [[[4, 2, 3], [5, 3, 5], [2, 6, 4], [7, 2, 6], [9e9, 4, 5]], [11 / 14, 1, 1, 1, 5 / 12]],
+    [[[4, 2, 3], [5, 3, 5], [2, 6, 4], [7, 2, 6], [1e12, 4, 5]], [11 / 14, 1, 1, 1, 5 / 12]],
+  ];
+  test.each(oneLargeValue.flatMap((c) => ['env', 'multi'].flatMap((form) => ['input', 'output'].map((orientation) => [...c, form, orientation] as const))))(
+    'one value that is far larger: %j, scores %j (%s, %s)',
+    (values, expected, form, orientation) => {
+      // the other values of its column must still count
+      const rows = Object.fromEntries(values.map(([I1, I2, O], d) => [`D${d}`, { I1: I1!, I2: I2!, O: O! }]));
+      const { scores } = run(rows, { DEA_FORM: form, ORIENTATION: orientation }, INPUTS, ['O']);
+      expected.forEach((score, d) => expectNear(scores[`D${d}`]!, score, 1e-6, `D${d}`));
     },
   );
 

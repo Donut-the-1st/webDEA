@@ -242,11 +242,19 @@ test('a negligible value is judged among the DMUs of the model, as pyDEA does', 
 const VIRTUAL_Y_WARNING = 'Virtual weight restriction y >= 0.5 cannot be met: the value of y is 0 or close to 0 for this DMU';
 
 test.each([
-  // scaled by 1024, B's y is an entry that HiGHS drops
-  ['infeasible', [1000, 1e-6, 500], []],
-  // scaled by 1, B's y is negligible (at most 1e-9 of A's) but just above what
-  // HiGHS drops. VRS with y >= 0.5 lets outputs come from no inputs, so B's LP
-  // value is negative
+  // no weight can meet the restriction
+  ['infeasible', [1000, 0, 500], []],
+  // B's y is negligible (at most 1e-9 of A's), so it gets the warning, but it
+  // is above 1e-9, so it is not taken as 0 in the LP. VRS with y >= 0.5 lets
+  // outputs come from no inputs, so B's LP value is negative
+  [
+    'negativeScore',
+    [1000, 1e-6, 500],
+    [
+      'weights returned by the solver are inconsistent (objective gap 0, worst violation 0, cancellation ratio 1e+09) and no consistent optimal solution could be selected',
+      'the optimal value of the LP is -5e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
+    ],
+  ],
   [
     'negativeScore',
     [1.4, 1.3e-9, 0.7],
@@ -255,7 +263,7 @@ test.each([
       'the optimal value of the LP is -5.38462e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
     ],
   ],
-] as const)('a DMU with no valid score also gets the virtual restriction warning (%s)', (status, y, warnings) => {
+] as const)('a DMU with no valid score also gets the virtual restriction warning (%s, y = %j)', (status, y, warnings) => {
   // pyDEA explains virtual restrictions for every status but optimal, and
   // gives the same statuses, scores and warnings
   const dmus = runDea(

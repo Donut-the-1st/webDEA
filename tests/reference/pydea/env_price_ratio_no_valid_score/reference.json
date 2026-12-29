@@ -1,0 +1,120 @@
+{
+ "format": 3,
+ "source": "pyDEA 5c515d124cc6581c4988c3332bc30184677d0e59",
+ "pythonHashSeed": "0",
+ "case": "env_price_ratio_no_valid_score",
+ "parameters": {
+  "DATA_FILE": "../data/price_ratio.csv",
+  "INPUT_CATEGORIES": "I1",
+  "OUTPUT_CATEGORIES": "O1",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS;VRS",
+  "ORIENTATION": "input",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "O1/I1 >= 1",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "price_ratio.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "A",
+   "B"
+  ],
+  "categories": [
+   "I1",
+   "O1"
+  ],
+  "values": [
+   [
+    1.0,
+    1.0
+   ],
+   [
+    1.0,
+    3.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1"
+  ],
+  "outputs": [
+   "O1"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "A",
+     "status": -2
+    },
+    {
+     "name": "B",
+     "status": -2
+    }
+   ]
+  },
+  {
+   "model": "input orientation, VRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "A",
+     "status": -101,
+     "warnings": [
+      "the optimal value of the LP is -1, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing"
+     ]
+    },
+    {
+     "name": "B",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "B": 1.0
+     },
+     "inputDuals": {
+      "I1": 1.0
+     },
+     "outputDuals": {
+      "O1": 1.0
+     },
+     "vrsDual": -2.0,
+     "efficient": true
+    }
+   ]
+  }
+ ]
+}

@@ -1,9 +1,10 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `9ac51a8`
+pyDEA's results for webDEA's tests. Generated from pyDEA `5c515d1`
 (`b3d7870` with names written as typed, text files read and written as UTF-8,
-missing or repeated DMU names reported with their rows, and a run stopped by
-a chosen category that can't be used, not yet in
+missing or repeated DMU names reported with their rows, a run stopped by
+a chosen category that can't be used, and a price ratio that leaves no valid
+score reported as such, not yet in
 `master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
 PuLP 4.3.1, highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends
 on Windows; the csv and json files here have them changed to `\n`, as webDEA

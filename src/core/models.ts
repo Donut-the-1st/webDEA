@@ -315,6 +315,8 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   addRestrictions(spec.virtualBounds, 'virtual');
   /** The coefficients of each price ratio restriction's variable, in its two rows. */
   const ratioVars: { variable: Variable; categories: [string, string]; entries: [Constraint, number][] }[] = [];
+  // free, as for the other restrictions: a value below 0 means there is no valid score
+  if (spec.priceRatioBounds.length) p.setBounds(objVar, null, null);
   for (const bound of spec.priceRatioBounds) {
     if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
     const { numerator, denominator } = bound.key;

@@ -92,7 +92,7 @@ webDEA does not remember anything between visits, so save your data, parameters 
 - **Browsers:** webDEA should work in current versions of Chrome, Edge, Firefox and Safari. It is tested using Chromium (which Chrome and Edge are based on), Firefox and WebKit (which Safari is based on), but not in Safari itself.
 - **Large data:** in our tests 1,500 DMUs took between 5 and 20 seconds, depending on the model and browser. 5,000 DMUs also worked. 10,000 DMUs could be solved, but the solution was then too large to save, I will cook up a fix for this if someone needs it.
 - **Matching pyDEA:** we use automated tests to compare the scores and output files from webDEA with those from pyDEA. Some models have more than one optimal solution, so webDEA may give different weights, peers or targets that are equally valid. This and the other intentional differences are explained in the [list of differences](docs/differences.md).
-- **European csv files:** files that use semicolons between values and decimal commas (`1,5`) can also be read.
+- **European csv files:** files that use semicolons between values can also be read, with decimal commas (`1,5`) or points (`1.5`). webDEA works out the decimal mark from the values, and the other of the two marks separates thousands (`1.234,5`). If the values don't show it, such as when `1.234` is the only kind of value, or the file uses both, it asks you. A number with thousands marks never starts with 0, so `0.123` can only have a decimal point. A value that doesn't fit your answer is marked as not a number: one such as `12.34` in a file with decimal commas gets a question mark (`12.34?`), also in data you save, so correct it in the table or the file.
 
 ## Questions and problems
 

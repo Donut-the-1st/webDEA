@@ -7,8 +7,8 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { blankHeadingMessage, describeBlankHeadings, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat } from '../io/index.ts';
-import type { CsvStyle, DataTable as FileTable, OutputSheet } from '../io/index.ts';
+import { blankHeadingMessage, describeBlankHeadings, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
+import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategory } from '../core/params.ts';
 import type { DeaData } from '../core/data.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
@@ -26,6 +26,7 @@ import {
   gridToSave,
   headerProblem,
   nameProblems,
+  numberText,
   removeColumns,
   removeRows,
   setCell,
@@ -365,7 +366,13 @@ async function readDataFile(file: File, askSheet = true): Promise<{ table: FileT
       sheet = chosen;
     } else sheet = names[0]!;
   }
-  const table = await client.request('readData', { fileName: file.name, bytes: buffer.slice(0), sheet });
+  const read = (decimalMark?: DecimalMark) => client.request('readData', { fileName: file.name, bytes: buffer.slice(0), sheet, decimalMark });
+  let table = await read();
+  if (table.decimalQuestion !== undefined) {
+    const mark = await chooseDecimalMark(table.decimalQuestion);
+    if (!mark) return null;
+    table = await read(mark);
+  }
   return { table, bytes };
 }
 
@@ -374,6 +381,30 @@ async function chooseSheet(names: string[]): Promise<string | null> {
   const select = $<HTMLSelectElement>('sheet-select');
   select.replaceChildren(...names.map((name) => el('option', { value: name }, name)));
   return (await openDialog(dialog)) === 'ok' ? select.value : null;
+}
+
+/** Asks what the decimal mark of a semicolon file is, showing how each answer reads `value`. */
+async function chooseDecimalMark(value: string): Promise<DecimalMark | null> {
+  const readings = ([',', '.'] as const).map((mark) => {
+    const number = readNumber(value, mark);
+    return { mark, number: typeof number === 'number' ? numberText(number) : null };
+  });
+  let question = 'This file writes numbers in two ways. Which is its decimal mark?';
+  if (value === '1.234' || value === '1,234') {
+    question = `In this file, is ${value} one thousand two hundred and thirty-four, or a little more than one?`;
+  } else if (readings.every((r) => r.number !== null)) {
+    // the reading with thousands marks (the larger one) first
+    const [large, small] = readings.map((r) => r.number!).sort((a, b) => Math.abs(Number(b)) - Math.abs(Number(a)));
+    question = `In this file, is ${value} the number ${large} or the number ${small}?`;
+  }
+  $('decimal-question').textContent = question;
+  for (const { mark, number } of readings) {
+    const name = mark === ',' ? 'Comma' : 'Point';
+    $(mark === ',' ? 'decimal-comma' : 'decimal-point').textContent =
+      `${name} is the decimal mark: ${value} ${number === null ? 'is not a number' : `is read as ${number}`}`;
+  }
+  const answer = await openDialog($<HTMLDialogElement>('decimal-dialog'));
+  return answer === ',' || answer === '.' ? answer : null;
 }
 
 async function loadData(file: File): Promise<boolean> {

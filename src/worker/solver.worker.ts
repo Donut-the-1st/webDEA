@@ -22,7 +22,7 @@ type Handlers = { [T in RequestType]: (request: Requests[T]['request'], id: numb
 
 const handlers: Handlers = {
   sheetNames: ({ bytes }) => xlsxSheetNames(bytes),
-  readData: ({ fileName, bytes, sheet }) => readDataFile(fileName, bytes, sheet),
+  readData: ({ fileName, bytes, sheet, decimalMark }) => readDataFile(fileName, bytes, sheet, decimalMark),
   async run({ input, params }, id) {
     const highs = await highsReady;
     const runDate = new Date();

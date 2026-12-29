@@ -836,6 +836,18 @@ describe('an LP for each DMU', () => {
     ).toThrow('stopped');
     expect(solved).toBe(2);
     allDisposed();
+
+    // an error while a DMU's LP is in use, after the first DMU
+    solved = 0;
+    const objectiveValue = LpProblem.prototype.objectiveValue;
+    vi.spyOn(LpProblem.prototype, 'objectiveValue').mockImplementation(function (this: LpProblem) {
+      if (solved === 0) return objectiveValue.call(this);
+      expect(created.mock.results.at(-1)!.value.disposed).toBe(false);
+      throw new Error('failed');
+    });
+    expect(() => runWith({ onDmuSolved })).toThrow('failed');
+    expect(solved).toBe(1);
+    allDisposed();
   });
 });
 

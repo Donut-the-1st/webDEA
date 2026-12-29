@@ -1531,11 +1531,15 @@ test('the Solution tab shows names as they are', async ({ page }) => {
   await expect(solution.getByRole('cell', { name: '-North', exact: true })).toHaveCount(1);
 });
 
-/** Loads Book1 and starts a run of four models, so that what is asked of the worker next waits for a while. */
+/**
+ * Loads Book1 and starts a run of four models, so that what is asked of the worker next waits for a while.
+ * In the multiplier form, because the envelopment form can end before a test has looked at the page.
+ */
 async function startLongRun(page: Page): Promise<void> {
   await page.locator('#sample').selectOption('book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+  await page.locator('input[name="form"][value="multi"]').check();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
 }
 

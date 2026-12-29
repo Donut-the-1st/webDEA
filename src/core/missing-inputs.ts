@@ -12,7 +12,7 @@
  * - the row of an input that DMU k has no value for is empty. In the
  *   multiplier form the column of its weight is empty, and the weight is
  *   fixed at 0, also if weights have a lower bound above 0. DMU k's own value
- *   is 0 there (see DeaContext.ownValue).
+ *   is 0 there (see ModelValues.ownValue in scaling.ts).
  *
  * Kuosmanen ("Data envelopment analysis with missing data", JORS 60, 2009)
  * codes a missing input by a "sufficiently large" number M instead. When only

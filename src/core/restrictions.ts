@@ -257,6 +257,26 @@ export function createRatioBounds(texts: readonly string[], names: ReadonlySet<s
   return [...boundsOf(restrictions), ...furtherRatioBounds(restrictions, weaklyDisposable)];
 }
 
+/** The key of a price ratio restriction in what createRatioTexts returns. */
+export function ratioTextKey(numerator: string, denominator: string, isLower: boolean, bound: number): string {
+  return JSON.stringify([numerator, denominator, isLower, bound]);
+}
+
+/**
+ * The price ratio restrictions as the user wrote them, for messages (pyDEA's
+ * get_ratio_texts), by ratioTextKey. The first one, if several say the same.
+ */
+export function createRatioTexts(texts: readonly string[], names: ReadonlySet<string>): Map<string, string> {
+  const byKey = new Map<string, string>();
+  for (const text of texts) {
+    const { categories, isLower, bound } = readRestriction(text, 'PRICE_RATIO_RESTRICTIONS', names);
+    const [numerator, denominator] = categories as [string, string];
+    const key = ratioTextKey(numerator, denominator, isLower, bound);
+    if (!byKey.has(key)) byKey.set(key, text);
+  }
+  return byKey;
+}
+
 /** Whether a bound is given (not pyDEA's None). A bound of 0 is one. */
 export function isSet(bound: number | null): bound is number {
   return bound !== null;

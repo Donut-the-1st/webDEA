@@ -206,12 +206,20 @@ test.each([
 });
 
 test.each([
-  ['a price ratio of 1e16', { DEA_FORM: 'env', PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1e16' }, data.values, 'constraints'],
+  ['an absolute bound of 9e19', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0', ABS_WEIGHT_RESTRICTIONS: 'O1 >= 9e19' }, data.values, 'constraints'],
   ['a multiplier tolerance of 1e25', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '1e25' }, data.values, 'variables'],
 ] as const)('values HiGHS refuses stop the run: %s', (_, parameters, values, what) => {
   // pyDEA: "HiGHS: cannot add the <what>, check for very large coefficients"
   expect(messageOf({ ...parameters }, values.map((r) => [...r]))).toBe(
     `The solver cannot accept the linear program: check the data and the weight restrictions for very large values (1e15 or more) or values very close to 0. (HiGHS: cannot add the ${what}, check for very large coefficients)`,
+  );
+});
+
+test.each(['env', 'multi'])('a price ratio of 1e16 stops the run (%s)', (form) => {
+  // pyDEA 0b63c19 gives the same message (tests/scaling.test.ts covers the limits)
+  expect(messageOf({ DEA_FORM: form, MULTIPLIER_MODEL_TOLERANCE: '0', PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1e16' })).toBe(
+    "Price ratio restriction <O1/I1 >= 1e16> can't be used, because its bound is far too large or far too small for the values of O1 and I1. " +
+      'Check that the bound is in the units of the data, then correct it or remove the restriction.',
   );
 });
 
@@ -242,11 +250,19 @@ test('a negligible value is judged among the DMUs of the model, as pyDEA does', 
 const VIRTUAL_Y_WARNING = 'Virtual weight restriction y >= 0.5 cannot be met: the value of y is 0 or close to 0 for this DMU';
 
 test.each([
-  // scaled by 1024, B's y is an entry that HiGHS drops
-  ['infeasible', [1000, 1e-6, 500], []],
-  // scaled by 1, B's y is negligible (at most 1e-9 of A's) but just above what
-  // HiGHS drops. VRS with y >= 0.5 lets outputs come from no inputs, so B's LP
-  // value is negative
+  // no weight can meet the restriction
+  ['infeasible', [1000, 0, 500], []],
+  // B's y is negligible (at most 1e-9 of A's), so it gets the warning, but it
+  // is above 1e-9, so it is not taken as 0 in the LP. VRS with y >= 0.5 lets
+  // outputs come from no inputs, so B's LP value is negative
+  [
+    'negativeScore',
+    [1000, 1e-6, 500],
+    [
+      'weights returned by the solver are inconsistent (objective gap 0, worst violation 0, cancellation ratio 1e+09) and no consistent optimal solution could be selected',
+      'the optimal value of the LP is -5e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
+    ],
+  ],
   [
     'negativeScore',
     [1.4, 1.3e-9, 0.7],
@@ -255,7 +271,7 @@ test.each([
       'the optimal value of the LP is -5.38462e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
     ],
   ],
-] as const)('a DMU with no valid score also gets the virtual restriction warning (%s)', (status, y, warnings) => {
+] as const)('a DMU with no valid score also gets the virtual restriction warning (%s, y = %j)', (status, y, warnings) => {
   // pyDEA explains virtual restrictions for every status but optimal, and
   // gives the same statuses, scores and warnings
   const dmus = runDea(

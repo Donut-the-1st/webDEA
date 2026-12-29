@@ -4,19 +4,23 @@
  * in extreme units gave wrong scores without them. These are pyDEA's own
  * tests (tests/test_data_scales.py), on the same data.
  */
-import { beforeAll, describe, expect, test } from 'vitest';
-import { checkRadialResult, makeParameters, runDea, solveEnvelopment, solveMultiplier } from '../src/core/index.ts';
-import type { DeaData, ModelOutcome } from '../src/core/index.ts';
-import { createContext } from '../src/core/models.ts';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { checkRadialResult, DeaError, makeParameters, runDea, solveEnvelopment, solveMultiplier } from '../src/core/index.ts';
+import type { DeaData, ModelOutcome, RunOptions } from '../src/core/index.ts';
+import { createContext, runModel } from '../src/core/models.ts';
 import type { ModelSpec } from '../src/core/models.ts';
-import { columnScales, nearestPowerOfTwo, scaleSpec } from '../src/core/scaling.ts';
+import { columnScales, dataSizes, dmuScales, nearestPowerOfTwo, ratioMultiplier, scaleOf, scaleSpec, sizesDifferGreatly } from '../src/core/scaling.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { LpProblem } from '../src/solver/problem.ts';
+import type { Constraint, Variable } from '../src/solver/problem.ts';
 
 let highs: Highs;
 beforeAll(async () => {
   highs = await createHighs();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 /** A value is null if it is missing. */
@@ -86,7 +90,7 @@ interface Result {
 }
 
 /** Runs the model chosen by options, with multiplier tolerance 0 unless options say otherwise. */
-function run(rows: Rows, options: Options, inputs = INPUTS, outputs = OUTPUTS): Result {
+function run(rows: Rows, options: Options, inputs = INPUTS, outputs = OUTPUTS, runOptions: RunOptions = {}): Result {
   const { missing, ...parameters } = options;
   const categories = Object.keys(Object.values(rows)[0]!);
   const result = runDea(
@@ -102,6 +106,7 @@ function run(rows: Rows, options: Options, inputs = INPUTS, outputs = OUTPUTS): 
       ...(missing ? { MISSING_VALUES: 'dummy values' } : {}),
       ...parameters,
     }),
+    runOptions,
   );
   expect(result.errors).toEqual([]);
   const model = result.models[0]!;
@@ -263,10 +268,16 @@ const hasScoreFromWeights = (options: Options) =>
   !options.PRICE_RATIO_RESTRICTIONS;
 
 describe('results are in the units of the data', () => {
-  test.each(Object.keys(OPTIONS))('the units do not matter: %s', (name) => {
+  const names = Object.keys(OPTIONS);
+  const withPriceRatios = names.filter((name) => OPTIONS[name]!.PRICE_RATIO_RESTRICTIONS);
+  test.each([
+    ...names.map((name) => [name, FACTORS] as const),
+    ...withPriceRatios.map((name) => [name, { I1: 1e12, I2: 1e-8, O1: 1, O2: 1 }] as const),
+    ...withPriceRatios.map((name) => [name, { I1: 1e-8, I2: 1e11, O1: 1, O2: 1 }] as const),
+  ])('the units do not matter: %s, data times %o', (name, factors) => {
     const options = OPTIONS[name]!;
     const plain = runOptions(options);
-    const changed = runOptions(options, FACTORS);
+    const changed = runOptions(options, factors);
     expect(Object.values(plain.status)).toContain('optimal');
     expect(changed.status).toEqual(plain.status);
     for (const dmu of DMUS) {
@@ -451,6 +462,608 @@ describe('two phase', () => {
       }
     }
     expect(dominated).toBeGreaterThan(0);
+  });
+});
+
+// --- DMUs of very different sizes ---------------------------------------------
+
+/** I1, I2, O1 and O2 of each DMU. The scores were checked in exact fractions. */
+const SIZES: Record<string, Record<string, number>> = Object.fromEntries(
+  Object.entries({
+    D0: [470669000, 1384320000, 415296000, 1190510000],
+    D1: [124.844, 139.751, 52.1738, 68.9439],
+    D2: [546.62, 1661.72, 918.321, 1049.51],
+    D3: [768.007, 3040.03, 928.008, 3040.03],
+    D4: [99.4569, 92.0348, 95.0036, 138.052],
+    D5: [103.335, 107.414, 70.703, 92.4578],
+  }).map(([dmu, row]) => [dmu, Object.fromEntries(CATEGORIES.map((c, k) => [c, row[k]!]))]),
+);
+const SIZES_OPTIONS = { RETURN_TO_SCALE: 'VRS', ORIENTATION: 'output' };
+
+/** Data with the given rows. null is a missing value, coded by a dummy value of 1000. */
+function dataOf(rows: Rows): DeaData {
+  const dmus = Object.keys(rows);
+  const categories = Object.keys(rows[dmus[0]!]!);
+  const missing = dmus.flatMap((dmu, d) => categories.filter((c) => rows[dmu]![c] === null).map((c): [number, string] => [d, c]));
+  return { dmus, categories, values: dmus.map((dmu) => categories.map((c) => rows[dmu]![c] ?? 1000)), missing };
+}
+
+/** One DMU for each input x, with output y: 1 unless outputs are given. */
+const sizedRows = (values: (number | null)[], outputs: number[] = values.map(() => 1)): Rows =>
+  Object.fromEntries(values.map((x, d) => [`D${d}`, { x, y: outputs[d]! }]));
+
+const sizesOf = (rows: Rows, categories = Object.keys(Object.values(rows)[0]!)) => dataSizes(createContext(highs, dataOf(rows)), categories);
+
+/** The own scales of a DMU, in the order of the columns. */
+function ownScales(rows: Rows, dmu: string): number[] {
+  const scales = dmuScales(sizesOf(rows), Object.keys(rows).indexOf(dmu));
+  return Object.keys(rows[dmu]!).map((c) => scaleOf(scales, c));
+}
+
+describe('the scales of a DMU', () => {
+  test.each([
+    [[1, 10000], false],
+    [[1, 10001], true],
+    [[-1, 10001], true],
+    [[3, 5, 40000], true],
+  ])('sizes differ greatly from a ratio of more than 10,000: %j', (values, differ) => {
+    expect(sizesDifferGreatly(sizesOf(sizedRows(values)))).toBe(differ);
+  });
+
+  test.each([0, null, 1e-310, 1e-16, 1e-10])('zeros, gaps and values close to 0 do not count: %s', (value) => {
+    expect(sizesDifferGreatly(sizesOf(sizedRows([value, 3, 5])))).toBe(false);
+  });
+
+  test.each([
+    [0.99e14, true],
+    [1.01e14, false],
+  ])('a value counts above 1e-14 of the largest, here %s', (largest, differ) => {
+    // a DMU that is small in every column: next to the largest value, 1 is the only other size
+    expect(sizesDifferGreatly(sizesOf(sizedRows([1, largest], [1, largest])))).toBe(differ);
+  });
+
+  test.each([
+    [4e-10, false, 0.5],
+    [6e-10, true, 2 ** -31],
+  ])("a value counts above 1e-9 of the DMU's size: %s", (value, differ, scale) => {
+    // the DMU's size is half of the largest one, so its x counts above 5e-10
+    const rows = sizedRows([value, 1], [0.5, 1]);
+    expect(sizesDifferGreatly(sizesOf(rows))).toBe(differ);
+    expect(ownScales(rows, 'D0')).toEqual([scale, 0.5]);
+  });
+
+  test('sizes are those of all DMUs, and only of inputs and outputs', () => {
+    const rows = { D0: { x: 1, y: 1, level: 1 }, D1: { x: 2, y: 1, level: 100000 } };
+    expect(sizesDifferGreatly(sizesOf(rows, ['x', 'y']))).toBe(false);
+    expect(sizesDifferGreatly(sizesOf(rows))).toBe(true);
+    // D2 is out of play, as when peeling: its size still counts, so each LP is created for its DMU
+    const created = vi.spyOn(highs, 'createModel');
+    for (const [largest, lps] of [[3, 1], [100000, 2]] as const) {
+      created.mockClear();
+      runModel(createContext(highs, dataOf(sizedRows([1, 2, largest]))), { ...sizesSpec('env'), inputs: ['x'], outputs: ['y'] }, [0, 1]);
+      expect(created).toHaveBeenCalledTimes(lps);
+    }
+  });
+
+  test("a DMU's own scales", () => {
+    const rows: Rows = {
+      A: { x1: 3, x2: 0, x3: null, x4: 1e-310, y: 5 },
+      B: { x1: 1e6, x2: 60, x3: 500, x4: 9, y: 1000 },
+      C: { x1: 0, x2: 0, x3: 0, x4: 0, y: 0 },
+    };
+    const columns = [2 ** 20, 64, 512, 8, 1024];
+    const categories = Object.keys(rows.A!);
+    expect([...columnScales(createContext(highs, dataOf(rows)), categories).values()]).toEqual(columns);
+    // A's relative size is 5 / 1000, so x2, x3 and x4 count as 0.3, 2.5 and 0.045
+    expect(ownScales(rows, 'A')).toEqual([4, 0.25, 2, 0.0625, 4]);
+    // a DMU without any value that counts has relative size 1. The scale of
+    // x1 is at most 3 * 2 ** 26, which is more than 1e6
+    expect(ownScales(rows, 'C')).toEqual(columns);
+    expect(scaleOf(dmuScales(sizesOf(rows), 0), 'other')).toBe(1);
+  });
+
+  test.each([
+    [0.9e-9, false],
+    [1.1e-9, true],
+  ])('a value above 1e-9 always counts: %s', (value, differ) => {
+    // HiGHS would keep it without any scaling
+    expect(sizesDifferGreatly(sizesOf(sizedRows([value, 10, 20])))).toBe(differ);
+  });
+
+  test('own scales are limited by the smallest value', () => {
+    // so that the smallest value stays above 1e-9, which HiGHS takes as 0
+    const rows = { A: { x: 1, y: 1 }, B: { x: 3e7, y: 3e7 }, C: { x: 1e13, y: 1e13 }, D: { x: 0, y: 1e13 } };
+    expect(Object.keys(rows).map((dmu) => ownScales(rows, dmu)[0])).toEqual([1, 2 ** 25, 2 ** 26, 2 ** 26]);
+  });
+
+  test('a column without values keeps the scale 1', () => {
+    const rows = { A: { x: 1, y: 0 }, B: { x: 1e6, y: 0 } };
+    expect(sizesDifferGreatly(sizesOf(rows))).toBe(true);
+    expect(ownScales(rows, 'A')).toEqual([1, 1]);
+    expect(ownScales(rows, 'B')).toEqual([2 ** 20, 1]);
+  });
+});
+
+/** Multiplies the inputs and outputs of the DMUs by 1, 10, ..., 100000, 1, 10, ... With constant returns to scale this changes no score. */
+function withSizes(rows: Rows): Rows {
+  return Object.fromEntries(
+    Object.entries(rows).map(([dmu, row], count) => [
+      dmu,
+      Object.fromEntries(Object.entries(row).map(([c, value]) => [c, value === null || c === 'level' ? value : value * 10 ** (count % 6)])),
+    ]),
+  );
+}
+
+describe('DMUs of very different sizes', () => {
+  test.each(['env', 'multi'])('scores (%s)', (form) => {
+    // by column alone, D5 gets 0.685970 in the envelopment form
+    const expected = { D0: 1, D1: 0.4346684, D2: 1, D3: 1, D4: 1, D5: 0.6921897 };
+    const { scores } = run(SIZES, { ...SIZES_OPTIONS, DEA_FORM: form });
+    for (const [dmu, score] of Object.entries(expected)) expectNear(scores[dmu]!, score, 1e-6, dmu);
+  });
+
+  // from ratios of about 1e9 on, the values of A to D were taken as 0
+  const oneLarge: [string, string, number[]][] = [
+    ['env', 'CRS', [0.9, 0.45, 1, 0.48, 0.6]],
+    ['multi', 'CRS', [0.9, 0.45, 1, 0.48, 0.6]],
+    // A and C are on the frontier, B and D are compared with A alone and with
+    // the middle of A and C. Z has the largest output
+    ['env', 'VRS', [1, 0.5, 1, 0.5, 1]],
+    ['multi', 'VRS', [1, 0.5, 1, 0.5, 1]],
+  ];
+  test.each(oneLarge.flatMap((c) => [1e6, 1e8, 3e9, 1e10, 1e11, 1e12].map((size) => [...c, size] as const)))(
+    'one DMU that is far larger (%s, %s, scores %j, size %s)',
+    (form, rts, expected, size) => {
+      const rows = { A: { I: 2, O: 3 }, B: { I: 4, O: 3 }, C: { I: 3, O: 5 }, D: { I: 5, O: 4 }, Z: { I: size, O: size } };
+      const { scores } = run(rows, { DEA_FORM: form, RETURN_TO_SCALE: rts }, ['I'], ['O']);
+      Object.keys(rows).forEach((dmu, d) => expectNear(scores[dmu]!, expected[d]!, 1e-6, dmu));
+    },
+  );
+
+  const oneLargeValue: [number[][], number[]][] = [
+    [[[10, 2, 10], [20, 1, 10], [15, 2e10, 10]], [1, 1, 2 / 3]],
+    [[[4, 2, 3], [5, 3, 5], [2, 6, 4], [7, 2, 6], [9e9, 4, 5]], [11 / 14, 1, 1, 1, 5 / 12]],
+    [[[4, 2, 3], [5, 3, 5], [2, 6, 4], [7, 2, 6], [1e12, 4, 5]], [11 / 14, 1, 1, 1, 5 / 12]],
+  ];
+  test.each(oneLargeValue.flatMap((c) => ['env', 'multi'].flatMap((form) => ['input', 'output'].map((orientation) => [...c, form, orientation] as const))))(
+    'one value that is far larger: %j, scores %j (%s, %s)',
+    (values, expected, form, orientation) => {
+      // the other values of its column must still count
+      const rows = Object.fromEntries(values.map(([I1, I2, O], d) => [`D${d}`, { I1: I1!, I2: I2!, O: O! }]));
+      const { scores } = run(rows, { DEA_FORM: form, ORIENTATION: orientation }, INPUTS, ['O']);
+      expected.forEach((score, d) => expectNear(scores[`D${d}`]!, score, 1e-6, `D${d}`));
+    },
+  );
+
+  test.each([null, 9e6, 3e7, 9e8].flatMap((size) => [[null, 10, size], [5, 0, size]] as const))(
+    'two phase with K = %s, P = %s and a DMU of size %s',
+    (ownK, ownP, size) => {
+      // A gains 1000 of J with B as its peer, or 30 of O with C
+      const rows: Rows = {
+        A: { I: 10, J: 3000, K: ownK, O: 10, P: ownP },
+        B: { I: 10, J: 2000, K: 5, O: 10, P: 10 },
+        C: { I: 10, J: 3000, K: 5, O: 40, P: 10 },
+      };
+      if (size !== null) rows.Z = { I: size, J: size, K: size, O: size, P: size };
+      const result = run(rows, { missing: 'yes', MAXIMIZE_SLACKS: 'yes', RETURN_TO_SCALE: 'VRS' }, ['I', 'J', 'K'], ['O', 'P']);
+      expect(secondPeers(result, 'A')).toEqual({ B: expect.closeTo(1, 6) });
+    },
+  );
+
+  test('two phase ignores the scale of a missing category', () => {
+    // K is far larger than the other columns, but no DMU's size differs
+    // greatly. A has no value for it, so it does not change A's second phase
+    const rows: Rows = { A: { I: 10, J: 3000, K: null, O: 10 }, B: { I: 10, J: 2000, K: 5e11, O: 10 }, C: { I: 10, J: 3000, K: 5e11, O: 40 } };
+    expect(sizesDifferGreatly(sizesOf(rows))).toBe(false);
+    const result = run(rows, { missing: 'yes', MAXIMIZE_SLACKS: 'yes', RETURN_TO_SCALE: 'VRS' }, ['I', 'J', 'K'], ['O']);
+    expect(secondPeers(result, 'A')).toEqual({ B: expect.closeTo(1, 6) });
+  });
+
+  // the score, or else the status, of each DMU by column alone, before DMUs
+  // had scales of their own: CRS and NDRS, then VRS and NIRS
+  type Expected = (number | string)[];
+  const closeToZero: [string, string, Expected | null, Expected][] = [
+    ['env', 'input', [0, 0, 0], [0.5, 0, 1]],
+    ['env', 'output', ['unbounded', 'unbounded', 'unbounded'], [0.75, 1, 1]],
+    ['multi', 'input', [0, 'infeasible', 0], [0.5, 'infeasible', 1]],
+    ['multi', 'output', ['infeasible', 'infeasible', 'infeasible'], [0.75, 1, 1]],
+    ['SBM', 'input', [0, 1, 0], [0.5, 1, 1]],
+    ['SBM', 'output', ['unbounded', 'unbounded', 'unbounded'], [0.75, 1, 1]],
+    ['SBM', 'non', null, [0.5, 1, 1]],
+  ];
+  test.each(closeToZero.flatMap((c) => [1e-310, 1e-16, 1e-11].map((value) => [...c, value] as const)))(
+    'a value close to 0 does not stop the run (%s, %s, %j, %j, %s)',
+    (form, orientation, constant, variable, value) => {
+      const rows = { A: { I: 2, O: 3 }, B: { I: value, O: 2 }, C: { I: 3, O: 5 } };
+      expect(sizesDifferGreatly(sizesOf(rows))).toBe(false);
+      const options = { ORIENTATION: orientation, [form === 'SBM' ? 'MODEL_TYPE' : 'DEA_FORM']: form };
+      for (const rts of ['CRS', 'NDRS', 'VRS', 'NIRS']) {
+        const { status, scores } = run(rows, { ...options, RETURN_TO_SCALE: rts }, ['I'], ['O']);
+        // non-oriented SBM: the score of a DMU can tend to 0 without a solution that has it
+        const constantScores = constant ?? [rts === 'CRS' ? 0 : 'unbounded', 'unbounded', 'unbounded'];
+        const expected = rts === 'CRS' || rts === 'NDRS' ? constantScores : variable;
+        Object.keys(rows).forEach((dmu, d) => {
+          const want = expected[d]!;
+          if (typeof want === 'number') expectNear(scores[dmu]!, want, 1e-9, `${rts} ${dmu}`);
+          else expect(status[dmu], `${rts} ${dmu}`).toBe(want);
+        });
+      }
+    },
+  );
+
+  const oriented = ['CRS', 'VRS'].flatMap((rts) => ['input', 'output'].map((orientation) => [rts, orientation] as const));
+
+  test.each(oriented)("targets are in the user's units (%s, %s)", (rts, orientation) => {
+    const options = { MAXIMIZE_SLACKS: 'yes', RETURN_TO_SCALE: rts, ORIENTATION: orientation };
+    const result = run(SIZES, options);
+    for (const dmu of Object.keys(SIZES)) {
+      expect(dmuOf(result.second!, dmu).status).toBe('optimal');
+      const score = result.scores[dmu]!;
+      const lambdas = Object.entries(secondPeers(result, dmu));
+      const targets = Object.fromEntries(CATEGORIES.map((c) => [c, lambdas.reduce((a, [peer, value]) => a + value * SIZES[peer]![c]!, 0)]));
+      for (const c of CATEGORIES) {
+        const value = SIZES[dmu]![c]!;
+        const slack = INPUTS.includes(c)
+          ? value * (orientation === 'input' ? score : 1) - targets[c]!
+          : targets[c]! - value / (orientation === 'output' ? score : 1);
+        expect(slack, `${dmu} ${c}`).toBeGreaterThanOrEqual(-1e-6 * value);
+      }
+      if (rts === 'VRS') expectNear(lambdas.reduce((a, [, value]) => a + value, 0), 1, 1e-6, dmu);
+      // the targets are efficient: no slack is left
+      expectNear(run({ ...SIZES, target: targets }, options).scores.target!, 1, 1e-6, dmu);
+    }
+  });
+
+  test.each(oriented.flatMap((c) => ['env', 'multi'].map((form) => [...c, form] as const)))(
+    "weights are in the user's units (%s, %s, %s)",
+    (rts, orientation, form) => {
+      const result = run(SIZES, { DEA_FORM: form, RETURN_TO_SCALE: rts, ORIENTATION: orientation });
+      for (const dmu of Object.keys(SIZES)) {
+        const [weightedInput, weightedOutput] = weightedSums(result, dmu);
+        // the side of the orientation is 1; with the dual of the sum of
+        // lambdas, the other gives the score
+        const input = orientation === 'input';
+        const [one, value] = input ? [weightedInput, weightedOutput] : [weightedOutput, weightedInput];
+        const expected = input ? result.scores[dmu]! : 1 / result.scores[dmu]!;
+        const tolerance = 1e-6 * Math.max(1, expected);
+        expectNear(one, 1, 1e-6, dmu);
+        if (rts === 'VRS') {
+          const dual = dmuOf(result.model, dmu).vrsDual!;
+          expect(Math.min(Math.abs(value + dual - expected), Math.abs(value - dual - expected)), dmu).toBeLessThanOrEqual(tolerance);
+        } else expectNear(value, expected, 1e-6 * expected, dmu);
+      }
+    },
+  );
+
+  // every option whose scores do not depend on the DMUs' sizes, among them
+  // peel the onion and the categorical variable
+  test.each(Object.keys(OPTIONS).filter((name) => OPTIONS[name]!.RETURN_TO_SCALE === 'CRS' && !OPTIONS[name]!.ABS_WEIGHT_RESTRICTIONS))(
+    "the DMUs' sizes do not matter: %s",
+    (name) => {
+      const options = OPTIONS[name]!;
+      const plain = runOptions(options);
+      const rows = withSizes(plain.rows);
+      expect(sizesDifferGreatly(sizesOf(rows, CATEGORIES))).toBe(true);
+      const changed = run(rows, options);
+      expect(changed.status).toEqual(plain.status);
+      expect(Object.values(plain.status)).toContain('optimal');
+      for (const dmu of DMUS) expectNear(changed.scores[dmu]!, plain.scores[dmu]!, 1e-9, dmu);
+      expect(changed.second?.dmus.map((d) => d.status)).toEqual(plain.second?.dmus.map((d) => d.status));
+      if (options.PEEL_THE_ONION) {
+        const ranks = plain.model.dmus.map((d) => d.onionRank as number);
+        expect(Math.max(...ranks)).toBeGreaterThan(1);
+        expect(changed.model.dmus.map((d) => d.onionRank)).toEqual(ranks);
+      }
+    },
+  );
+
+  test.each(['input', 'output'])('absolute restrictions (%s)', (orientation) => {
+    const options = { ORIENTATION: orientation, RETURN_TO_SCALE: 'VRS', ABS_WEIGHT_RESTRICTIONS: 'I1 >= 0.0001; O2 <= 0.005' };
+    const [envelopment, multiplier] = ['env', 'multi'].map((form) => run(SIZES, { ...options, DEA_FORM: form })) as [Result, Result];
+    for (const dmu of Object.keys(SIZES)) expectNear(envelopment.scores[dmu]!, multiplier.scores[dmu]!, 1e-6, dmu);
+    const optimal = [envelopment, multiplier].flatMap((result) => result.model.dmus.filter((d) => d.status === 'optimal'));
+    expect(optimal.length).toBeGreaterThan(0);
+    for (const d of optimal) {
+      expect(d.inputDuals!.I1).toBeGreaterThanOrEqual(0.0001 - 1e-9);
+      expect(d.outputDuals!.O2).toBeLessThanOrEqual(0.005 + 1e-9);
+    }
+  });
+
+  test.each(['env', 'multi'])('super efficiency of a last DMU (%s)', (form) => {
+    // level 1 has one DMU, which is solved without an LP
+    const rows = { A: { I: 1, O: 1, level: 1 }, B: { I: 20000, O: 40000, level: 2 }, C: { I: 10, O: 5, level: 2 } };
+    const { scores } = run(rows, { DEA_FORM: form, USE_SUPER_EFFICIENCY: 'yes', CATEGORICAL_CATEGORY: 'level' }, ['I'], ['O']);
+    expectNear(scores.A!, 1, 1e-6);
+    expectNear(scores.B!, 2, 1e-6);
+    expectNear(scores.C!, 0.25, 1e-6);
+  });
+});
+
+/** The specification of a VRS, output-oriented model of SIZES. */
+function sizesSpec(form: 'env' | 'multi'): ModelSpec {
+  return {
+    form, orientation: 'output', rts: 'VRS', inputs: INPUTS, outputs: OUTPUTS,
+    nonDiscretionary: new Set(), weaklyDisposable: new Set(), absBounds: [], virtualBounds: [], priceRatioBounds: [],
+    superEfficiency: false, twoPhase: false, categorical: null, tolerance: 0,
+  };
+}
+
+describe('an LP for each DMU', () => {
+  test.each(['env', 'multi'] as const)('is created for its DMU (%s)', (form) => {
+    // not for another DMU first, so the update for the DMU changes no value
+    const changes: string[] = [];
+    const watch = (method: 'setCoefficient' | 'setObjectiveCoefficient' | 'setRhs', before: (lp: LpProblem, args: unknown[]) => number | undefined) => {
+      const original = LpProblem.prototype[method] as (...args: unknown[]) => void;
+      return vi.spyOn(LpProblem.prototype, method).mockImplementation(function (this: LpProblem, ...args: unknown[]) {
+        const old = before(this, args);
+        const value = args.at(-1) as number;
+        if (old !== undefined && old !== value) changes.push(`${method}: ${old} to ${value}`);
+        original.apply(this, args);
+      });
+    };
+    const watched = [
+      watch('setCoefficient', (_, [row, variable]) => (row as Constraint).entries.get((variable as Variable).id)),
+      watch('setObjectiveCoefficient', (lp, [variable]) => lp.objective.get((variable as Variable).id)),
+      watch('setRhs', (_, [row]) => (row as Constraint).rhs),
+    ];
+    const spec: ModelSpec = {
+      ...sizesSpec(form),
+      nonDiscretionary: new Set(['O2']),
+      virtualBounds: [{ key: { kind: 'category', category: 'I1' }, lower: null, upper: 0.9 }],
+    };
+    const ctx = createContext(highs, dataOf(SIZES));
+    runModel(ctx, spec, ctx.codeOrder);
+    for (const method of watched.slice(form === 'env' ? 2 : 1)) expect(method).toHaveBeenCalled();
+    expect(changes).toEqual([]);
+  });
+
+  test('ordinary data has one LP', () => {
+    const created = vi.spyOn(highs, 'createModel');
+    run(DATA, {});
+    expect(created).toHaveBeenCalledTimes(1);
+    created.mockClear();
+    run(withSizes(DATA), {});
+    expect(created).toHaveBeenCalledTimes(DMUS.length);
+  });
+
+  const levels: Rows = Object.fromEntries(Object.entries(SIZES).map(([dmu, row], count) => [dmu, { ...row, level: 1 + (count % 2) }]));
+  const kinds: Record<string, Options> = {
+    plain: {},
+    multiplier: { DEA_FORM: 'multi' },
+    'two phase': { MAXIMIZE_SLACKS: 'yes' },
+    'super efficiency': { USE_SUPER_EFFICIENCY: 'yes' },
+    categorical: { CATEGORICAL_CATEGORY: 'level' },
+    SBM: { MODEL_TYPE: 'SBM' },
+  };
+  test.each(Object.keys(kinds))('progress, cancelling and errors, with every HiGHS model disposed (%s)', (kind) => {
+    const created = vi.spyOn(highs, 'createModel');
+    const allDisposed = () => {
+      expect(created.mock.results.length).toBeGreaterThan(0);
+      for (const { value } of created.mock.results) expect(value.disposed).toBe(true);
+      created.mockClear();
+    };
+    const runWith = (control: RunOptions['control']) => run(levels, { ...SIZES_OPTIONS, ...kinds[kind] }, INPUTS, OUTPUTS, { control });
+    let solved = 0;
+    const onDmuSolved = () => void solved++;
+    runWith({ onDmuSolved });
+    expect(solved).toBe(Object.keys(SIZES).length);
+    allDisposed();
+
+    // stops before the third DMU
+    solved = 0;
+    expect(() => runWith({ onDmuSolved, shouldStop: () => solved === 2 })).toThrow('Run cancelled');
+    expect(solved).toBe(2);
+    allDisposed();
+
+    solved = 0;
+    expect(() =>
+      runWith({
+        onDmuSolved: () => {
+          if (++solved === 2) throw new Error('stopped');
+        },
+      }),
+    ).toThrow('stopped');
+    expect(solved).toBe(2);
+    allDisposed();
+
+    // an error while a DMU's LP is in use, after the first DMU
+    solved = 0;
+    const objectiveValue = LpProblem.prototype.objectiveValue;
+    vi.spyOn(LpProblem.prototype, 'objectiveValue').mockImplementation(function (this: LpProblem) {
+      if (solved === 0) return objectiveValue.call(this);
+      expect(created.mock.results.at(-1)!.value.disposed).toBe(false);
+      throw new Error('failed');
+    });
+    expect(() => runWith({ onDmuSolved })).toThrow('failed');
+    expect(solved).toBe(1);
+    allDisposed();
+  });
+});
+
+// --- price ratios of columns in very different units ---------------------------
+
+describe('the number that a price ratio restriction is multiplied by', () => {
+  test.each([
+    [0, 0], [1, 0], [2 ** 20, 0], [2 ** -20, 0], [-(2 ** 20), 0], [2 ** 21, -1], [-(2 ** 21), -1], [1.4 * 2 ** 21, -1],
+    [1.5 * 2 ** 21, -2], [2 ** 49, -29], [1.4 * 2 ** 49, -29], [2 ** -21, 20], [-(2 ** -21), 20], [2 ** -49, 20],
+  ])('for a bound of %s it is 2 ** %s', (bound, exponent) => {
+    expect(ratioMultiplier(bound)).toBe(2 ** exponent);
+  });
+
+  test.each([1.5 * 2 ** 49, 2 ** 50, -(2 ** 50), 2 ** 70, Infinity, 0.99 * 2 ** -49, -(2 ** -50), 2 ** -70])('a bound of %s is beyond the limit', (bound) => {
+    expect(ratioMultiplier(bound)).toBeNull();
+  });
+});
+
+describe('price ratios of columns in very different units', () => {
+  type Units = readonly [number, number];
+  /** The scores without restrictions, with A alone and with B alone. */
+  const FREE = [11 / 14, 1, 1, 1];
+  const ONLY_A = [3 / 8, 1 / 2, 1, 3 / 7];
+  const ONLY_B = [1 / 2, 5 / 9, 2 / 9, 1];
+  // The scales of A and B are 8 times their units. So with units that are
+  // powers of 2, a bound of 1 becomes the first unit divided by the second
+  // one. The units are so far apart that this bound makes one of the inputs
+  // worthless or has no effect
+  const FAR: Units = [2 ** 24, 2 ** -25]; // just inside the limit
+  const FAR_REVERSED: Units = [FAR[1], FAR[0]];
+  const TOO_FAR: Units = [2 ** 25, 2 ** -25]; // just outside
+  const TOO_FAR_REVERSED: Units = [TOO_FAR[1], TOO_FAR[0]];
+
+  const FORMS = ['env', 'multi'].flatMap((form) => ['input', 'output'].map((orientation) => [form, orientation] as const));
+  const inEachForm = <T extends readonly unknown[]>(cases: readonly T[]) => cases.flatMap((c) => FORMS.map((f) => [...f, ...c] as const));
+
+  function ratioRows([aUnit, bUnit]: Units, extra: [number | null, number | null, number][] = []): Rows {
+    const values: [number | null, number | null, number][] = [...extra, [4, 2, 3], [5, 3, 5], [2, 6, 4], [7, 2, 6]];
+    return Object.fromEntries(
+      values.map(([a, b, O], d) => [`D${d}`, { A: a === null ? null : a * aUnit, B: b === null ? null : b * bUnit, O }]),
+    );
+  }
+  const runRatios = (rows: Rows, restrictions: string, form: string, orientation: string, options: Options = {}, runOptions: RunOptions = {}) =>
+    run(rows, { ...options, DEA_FORM: form, ORIENTATION: orientation, PRICE_RATIO_RESTRICTIONS: restrictions }, ['A', 'B'], ['O'], runOptions);
+  function expectScores(result: Result, expected: readonly number[]): void {
+    expect(Object.keys(result.scores)).toHaveLength(expected.length);
+    expected.forEach((score, d) => expectNear(result.scores[`D${d}`]!, score, 1e-6, `D${d}`));
+  }
+  /** The run stops with pyDEA's message, and leaves no HiGHS model. */
+  function expectStop(restriction: string, ...args: Parameters<typeof runRatios>): void {
+    const created = vi.spyOn(highs, 'createModel');
+    let message = '';
+    try {
+      runRatios(...args);
+    } catch (error) {
+      expect(error).toBeInstanceOf(DeaError);
+      message = (error as DeaError).message;
+    }
+    expect(message).toBe(
+      `Price ratio restriction <${restriction}> can't be used, because its bound is far too large or far too small for the values of A and B. ` +
+        'Check that the bound is in the units of the data, then correct it or remove the restriction.',
+    );
+    for (const { value } of created.mock.results) expect(value.disposed).toBe(true);
+  }
+
+  test.each(
+    inEachForm<[Units, string, number[]]>([
+      [FAR, 'A/B <= 1', FREE],
+      [FAR, 'A/B >= 1', ONLY_A],
+      [FAR, 'A/B >= 1; A/B <= 1.2', ONLY_A],
+      [FAR_REVERSED, 'A/B >= 1', FREE],
+      [FAR_REVERSED, 'A/B <= 1', ONLY_B],
+      [FAR_REVERSED, 'A/B >= 1; A/B <= 1.2', ONLY_B],
+      [[1e9, 1e-3], 'A/B >= 5', ONLY_A],
+      [[1, 1e10], 'A/B <= 5', ONLY_B],
+    ]),
+  )('are used inside the limit (%s, %s, units %j, %s, scores %j)', (form, orientation, units, restrictions, expected) => {
+    expectScores(runRatios(ratioRows(units), restrictions, form, orientation), expected);
+  });
+
+  test.each(
+    inEachForm<[Units, string]>([
+      [TOO_FAR, 'A/B <= 1'],
+      [TOO_FAR, 'A/B >= 1'],
+      [TOO_FAR, '1 >= A/B'],
+      [TOO_FAR_REVERSED, 'A/B <= 1'],
+      [TOO_FAR_REVERSED, 'A/B >= 1'],
+      [[1e12, 1e-4], 'A/B <= 5'],
+      [[1e12, 1e-4], 'A/B >= 5'],
+      [[1e-4, 1e12], 'A/B <= 5'],
+      [[1e200, 1e-200], 'A/B <= 5'],
+      [[1e-200, 1e200], 'A/B <= 5'],
+    ]),
+  )('stop the run outside the limit (%s, %s, units %j, %s)', (form, orientation, units, restriction) => {
+    expectStop(restriction, ratioRows(units), restriction, form, orientation);
+  });
+
+  test.each(FORMS)('several bounds on one ratio (%s, %s)', (form, orientation) => {
+    // B's weight is free in sign, and the bounds make it 0 or more
+    const options = { WEAKLY_DISPOSAL_CATEGORIES: 'B' };
+    expectScores(runRatios(ratioRows(FAR), 'A/B <= 1; A/B <= 0.5', form, orientation, options), FREE);
+    // only the further bound is beyond the limit
+    expectStop('A/B <= 2', ratioRows(FAR), 'A/B <= 2; A/B <= 1', form, orientation, options);
+    expectStop('A/B >= 0.5', ratioRows(FAR_REVERSED), 'A/B >= 1; A/B >= 0.5', form, orientation, options);
+  });
+
+  test.each(
+    inEachForm<[Units, Units, string, number[]]>([
+      [FAR, TOO_FAR, 'A/B >= 1', ONLY_A],
+      [FAR, TOO_FAR, 'A/B <= 1', FREE],
+      [FAR_REVERSED, TOO_FAR_REVERSED, 'A/B <= 1', ONLY_B],
+    ]),
+  )('and DMUs of very different sizes (%s, %s, units %j and %j, %s, scores %j)', (form, orientation, units, tooFar, restriction, expected) => {
+    // D1 is made 2 ** 17 times larger, which changes no score with CRS, but
+    // gives each DMU its own scales. Its A is 2 times its B in these units,
+    // and D2's is about 1/4 times, so the limit is reached earlier
+    const rows = (factor: number, given: Units) => {
+      const data = ratioRows(given.map((unit) => unit * (unit > 1 ? factor : 1)) as [number, number]);
+      data.D1 = Object.fromEntries(Object.entries(data.D1!).map(([c, value]) => [c, value! * 2 ** 17]));
+      return data;
+    };
+    expectScores(runRatios(rows(1 / 8, units), restriction, form, orientation), expected);
+    expectStop(restriction, rows(8, tooFar), restriction, form, orientation);
+  });
+
+  test.each(['env', 'multi'])('one DMU with values too far apart (%s)', (form) => {
+    // the units are the same, but D1's own scales are 2 ** 50 times apart
+    const rows = ratioRows([1, 1]);
+    rows.D1 = { A: 2 ** 27, B: 2 ** -23, O: 3 };
+    // D0 and D3 are solved first (pyDEA's code order). Their HiGHS models are disposed too
+    let solved = 0;
+    const created = vi.spyOn(highs, 'createModel');
+    expectStop('A/B <= 1', rows, 'A/B <= 1', form, 'input', {}, { control: { onDmuSolved: () => void solved++ } });
+    expect(solved).toBe(2);
+    expect(created).toHaveBeenCalled();
+    // B is worth at least as much as A, so the others can't compete with D1
+    rows.D1.B = 2 ** -22;
+    expectScores(runRatios(rows, 'A/B <= 1', form, 'input'), [0.75, 1, 0.75, 1]);
+  });
+
+  test.each(
+    inEachForm<[Units, Units, string, number[]]>([
+      [FAR, TOO_FAR, 'A/B >= 1', ONLY_A],
+      [FAR_REVERSED, TOO_FAR_REVERSED, 'A/B <= 1', ONLY_B],
+    ]),
+  )('with a gap (%s, %s, units %j and %j, %s, scores %j)', (form, orientation, units, tooFar, restriction, expected) => {
+    // D0, which is solved first, has no value for A, so its restriction is
+    // relaxed, and put back for the other DMUs. Its score is 5 / 4 over 6 / 2
+    const gap: [number | null, number, number][] = [[null, 4, 5]];
+    const options = { missing: 'yes' };
+    expectScores(runRatios(ratioRows(units, gap), restriction, form, orientation, options), [5 / 12, ...expected]);
+    expectStop(restriction, ratioRows(tooFar, gap), restriction, form, orientation, options);
+  });
+
+  test.each(['env', 'multi'])('a zero and a large unit (%s)', (form) => {
+    // D1 has no B, so it can only use A, and B is worth at least twice as much
+    // as A. The others have no use for A
+    const rows = ratioRows([1, 1e9]);
+    rows.D1!.B = 0;
+    expectScores(runRatios(rows, 'A/B <= 0.5', form, 'input'), [0, 1, 0, 0]);
+  });
+
+  test.each(['input', 'output'])('two phase (%s)', (orientation) => {
+    // B is worth almost nothing, so D4, which is D2 with more B, has score 1
+    // too, and the second phase must solve every DMU
+    const rows = (units: Units) => {
+      const data = ratioRows(units);
+      data.D4 = { ...data.D2!, B: data.D2!.B! * 1.25 };
+      return data;
+    };
+    const options = { MAXIMIZE_SLACKS: 'yes' };
+    // closer to the limit, slacks can be too large for the solver
+    const result = runRatios(rows([2 ** 20, 2 ** -20]), 'A/B >= 1', 'env', orientation, options);
+    expectNear(result.scores.D4!, 1, 1e-6);
+    expect(result.second!.dmus.map((d) => d.status)).toEqual(Array(5).fill('optimal'));
+    expectStop('A/B >= 1', rows(TOO_FAR), 'A/B >= 1', 'env', orientation, options);
+  });
+
+  test('a model made without the texts of its restrictions describes them', () => {
+    const spec: ModelSpec = {
+      ...sizesSpec('env'),
+      inputs: ['A', 'B'],
+      outputs: ['O'],
+      priceRatioBounds: [{ key: { kind: 'ratio', numerator: 'A', denominator: 'B' }, lower: null, upper: 5 }],
+    };
+    const ctx = createContext(highs, dataOf(ratioRows([1e12, 1e-4])));
+    expect(() => runModel(ctx, spec, ctx.codeOrder)).toThrow('Price ratio restriction <A/B <= 5> can\'t be used');
   });
 });
 

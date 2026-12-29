@@ -1,27 +1,27 @@
 ﻿
 "SBM input orientation, CRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 A,1.000000
 B,1.000000
-C,1.000000
-D,0.416667
+C,1.000000,No value for I1
+D,0.416667,No value for O2
 E,1.000000
 F,1.000000
-G,1.000000
-H,0.187500
-K,0.916667
-L,1.000000
+G,1.000000,No value for I2
+H,0.187500,No value for I2
+K,0.916667,No value for O1
+L,1.000000,"No value for I1, O1"
 M,1.000000
 "SBM input orientation, VRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 A,1.000000
 B,1.000000
-C,1.000000
-D,0.833333
+C,1.000000,No value for I1
+D,0.833333,No value for O2
 E,1.000000
 F,1.000000
-G,1.000000
-H,0.500000
-K,1.000000
-L,1.000000
+G,1.000000,No value for I2
+H,0.500000,No value for I2
+K,1.000000,No value for O1
+L,1.000000,"No value for I1, O1"
 M,1.000000

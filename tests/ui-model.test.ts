@@ -16,10 +16,11 @@ import {
   removeColumns,
   setCell,
   setName,
+  unheadedLetters,
   usableCategories,
 } from '../src/ui/grid.ts';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
-import { readCsvData, readXlsxData } from '../src/io/index.ts';
+import { dataFileBytes, readCsvData, readDataFile, readXlsxData } from '../src/io/index.ts';
 import type { Grid } from '../src/ui/grid.ts';
 import {
   categoricalChoices,
@@ -74,6 +75,7 @@ describe('data table', () => {
   test('empty cells are missing values: the column stays usable unless it has no value at all', () => {
     const g = gridFromTable({
       categories: ['I1', 'I2', 'O1', 'Bad'],
+      columns: [2, 3, 4, 5],
       dmuColumnName: null,
       rows: [
         { dmu: 'A', values: ['', '', 1, ''], line: 2, key: 'string:A' },
@@ -91,6 +93,7 @@ describe('data table', () => {
   test('the run uses the usable columns of the rows with data, and keeps numeric DMU names', () => {
     const g = gridFromTable({
       categories: ['I1', 'Bad', 'O1'],
+      columns: [2, 3, 4],
       dmuColumnName: null,
       rows: [
         { dmu: 1, values: [1, 'x', 2.5], line: 2, key: 'number:1' },
@@ -104,7 +107,7 @@ describe('data table', () => {
     });
     g.rows[0]!.name = 'One';
     expect(gridToInput(g).dmuNames).toEqual(['One', 'B']);
-    expect(gridToSave(g)).toEqual({ header: ['', 'I1', 'Bad', 'O1'], rows: [['One', '1', 'x', '2.5'], ['B', '1', '3', '0.1']] });
+    expect(gridToSave(g)).toEqual({ header: ['', 'I1', 'Bad', 'O1'], rows: [['One', '1', 'x', '2.5'], ['B', true, '3', '0.1']] });
   });
 
   test('typing a value names the row and column as pyDEA does', () => {
@@ -123,7 +126,7 @@ describe('data table', () => {
       { name: '', values: [] },
       { name: 'A', values: ['5'] },
     ];
-    expect(g.rows.map(isUnnamed)).toEqual([false, false, true, false, false]);
+    expect(g.rows.map((_, r) => isUnnamed(g, r))).toEqual([false, false, true, false, false]);
     expect(nameProblems(g)).toBe('Row 4 has no DMU name. DMU <A> appears more than once, in rows 2 and 6.');
   });
 
@@ -159,6 +162,99 @@ describe('data table', () => {
     expect(removeColumns(g, new Set([0, 1]))).toEqual(['I1']);
     expect(g.categories).toEqual(['O1', '']);
     expect(g.rows[0]!.values).toEqual(['3']);
+  });
+});
+
+describe('columns with values but no heading', () => {
+  const file = () => gridFromTable(readCsvData('DMU,I,,O\nA,2,5,1\nB,4,1,3\n,,,,Source:,Stats NZ\n'));
+  const input = (g: Grid) => gridToInput(g).data;
+
+  test('can\'t be used, and reach neither the run nor the name check until a heading is typed', () => {
+    const g = file();
+    expect(g.categories).toEqual(['I', '', 'O', '', '']);
+    expect(g.fileLetters).toEqual([undefined, 'C', undefined, 'E', 'F']);
+    expect(columnProblem(g, 1)).toBe('A category needs a name');
+    expect(input(g)).toEqual({ dmus: ['A', 'B'], categories: ['I', 'O'], values: [[2, 1], [4, 3]] });
+    expect(nameProblems(g)).toBeNull();
+    expect(isUnnamed(g, 2)).toBe(false);
+
+    g.categories[3] = 'Note';
+    expect(isUnnamed(g, 2)).toBe(true);
+    expect(nameProblems(g)).toBe('Row 4 has no DMU name.');
+    g.categories[3] = '  ';
+    expect(isUnnamed(g, 2)).toBe(false);
+    expect(nameProblems(g)).toBeNull();
+
+    g.categories[1] = 'New';
+    expect(usableCategories(g)).toEqual(['I', 'New', 'O']);
+    expect(input(g)).toEqual({ dmus: ['A', 'B'], categories: ['I', 'New', 'O'], values: [[2, 5, 1], [4, 1, 3]] });
+  });
+
+  test('the columns still to be named: no heading, and a value', () => {
+    const g = gridFromTable(readCsvData('DMU,I,,,,O\nA,2,5,6,7,1\n'));
+    expect(unheadedLetters(g)).toEqual(['C', 'D', 'E']);
+    g.categories[1] = 'J';
+    setCell(g, 0, 2, '');
+    expect(unheadedLetters(g)).toEqual(['E']);
+    g.categories[1] = ' ';
+    removeColumns(g, new Set([3]));
+    expect(unheadedLetters(g)).toEqual(['C']);
+  });
+
+  test.each([
+    ['with a heading', 'J', ['I', 'J', 'O'], [[2, 7, 1], [4, 8, 3]]],
+    ['without a heading', '', ['I', 'O'], [[2, 1], [4, 3]]],
+  ])('removing a middle column %s keeps every other column\'s values', (_, heading, categories, values) => {
+    const g = gridFromTable(readCsvData(`DMU,I,X,${heading},O\nA,2,9,7,1\nB,4,9,8,3\n`));
+    removeColumns(g, new Set([1]));
+    expect(input(g)).toEqual({ dmus: ['A', 'B'], categories, values });
+  });
+
+  test('removing a column keeps the letters and cell types of the others', async () => {
+    const bytes = await writeXlsxFile([['DMU', 'I', 'X', null], ['A', 2, 9, true]]).toArrayBuffer();
+    const g = gridFromTable(await readXlsxData(bytes));
+    removeColumns(g, new Set([1]));
+    expect(g.fileLetters).toEqual([undefined, 'D']);
+    expect(gridToSave(g).rows).toEqual([['A', '2', true]]);
+  });
+
+  test('saved, they read back the same', async () => {
+    const g = file();
+    const bytes = await dataFileBytes('d.csv', gridToSave(g));
+    const back = gridFromTable(await readDataFile('d.csv', bytes));
+    expect([back.categories, back.fileLetters]).toEqual([g.categories, g.fileLetters]);
+    expect(gridToSave(back)).toEqual({ header: ['DMU', ...g.categories], rows: [['A', '2', '5', '1', '', ''], ['B', '4', '1', '3', '', ''], ['', '', '', '', 'Source:', 'Stats NZ']] });
+  });
+
+  const date = (value: Date, format: string) => ({ value, type: Date, format });
+  const typed = async () => {
+    const bytes = await writeXlsxFile([
+      ['DMU', 'I', null],
+      ['A', 1, date(new Date(Date.UTC(2025, 2, 4)), 'yyyy-mm-dd')],
+      ['B', 1, date(new Date(Date.UTC(1899, 11, 30, 13, 30)), 'hh:mm:ss')],
+      ['C', 1, true],
+      ['D', 1, false],
+    ]).toArrayBuffer();
+    return gridFromTable(await readXlsxData(bytes));
+  };
+
+  test('dates, times and TRUE/FALSE show as text, and xlsx keeps their type', async () => {
+    const g = await typed();
+    expect(g.rows.map((r) => r.values[1])).toEqual(['2025-03-04 00:00:00', '1899-12-30 13:30:00', '1', '0']);
+    const saved = await dataFileBytes('d.xlsx', gridToSave(g));
+    const back = await readDataFile('d.xlsx', saved);
+    expect(back.categories).toEqual(['I', '']);
+    expect(back.rows.map((r) => r.values[1])).toEqual([new Date(Date.UTC(2025, 2, 4)), new Date(Date.UTC(1899, 11, 30, 13, 30)), true, false]);
+  });
+
+  test('a retyped cell is saved as typed, and csv holds the text shown', async () => {
+    const g = await typed();
+    expect(new TextDecoder().decode(await dataFileBytes('d.csv', gridToSave(g)))).toBe(
+      'DMU,I,\nA,1,2025-03-04 00:00:00\nB,1,1899-12-30 13:30:00\nC,1,1\nD,1,0\n',
+    );
+    g.categories[1] = 'T';
+    setCell(g, 2, 1, '1');
+    expect(gridToSave(g).rows[2]).toEqual(['C', '1', '1']);
   });
 });
 

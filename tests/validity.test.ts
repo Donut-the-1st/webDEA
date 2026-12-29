@@ -112,3 +112,24 @@ test('weights that break a restriction with a bound of 0 are reported', () => {
   const result = { efficiency: 1, inputDuals: { x1: 0.5, x2: 0 }, outputDuals: { y: 1 }, lambdas: { A: 1 } };
   expect(checkMultiplierWeights(data, model, 0, [0], result).map((i) => i.check)).toEqual(['absolute x1 <= 0', 'virtual x1 <= 0', 'ratio x1/x2 <= 0']);
 });
+
+test('a weight above 0 on an input the DMU has no value for is reported', () => {
+  // 3 is the dummy value of B's x2, which is left out: 0.5 x1 = 1 and u y = 1
+  const data: DeaData = { dmus: ['A', 'B'], categories: ['x1', 'x2', 'y'], values: [[4, 3, 1], [2, 3, 1]], missing: [[1, 'x2']] };
+  const model: MultiplierCheckModel = {
+    orientation: 'input',
+    returnsToScale: 'CRS',
+    inputs: ['x1', 'x2'],
+    outputs: ['y'],
+    nonDiscretionary: new Set(),
+    weaklyDisposable: new Set(),
+    absBounds: [],
+    virtualBounds: [],
+    priceRatioBounds: [],
+    tolerance: 0.01,
+  };
+  const checksWith = (x2: number) =>
+    checkMultiplierWeights(data, model, 1, [0, 1], { efficiency: 1, inputDuals: { x1: 0.5, x2 }, outputDuals: { y: 1 }, lambdas: { B: 1 } }).map((i) => i.check);
+  expect(checksWith(0)).toEqual([]);
+  expect(checksWith(0.01)).toEqual(['weight of x2, which the DMU lacks, is 0']);
+});

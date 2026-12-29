@@ -185,8 +185,8 @@ export interface MultiplierCheckResult {
  * - complementary slackness: a DMU with a positive lambda lies on the
  *   hyperplane.
  * With missing values (data.missing), an input that the DMU lacks is left out
- * (missing-inputs.ts): it counts as 0 for every DMU, and its weight's lower
- * bound is 0. A DMU without an input that the DMU has is not in the reference
+ * (missing-inputs.ts): it counts as 0 for every DMU, and its weight is
+ * fixed at 0. A DMU without an input that the DMU has is not in the reference
  * set, and restrictions on a category the DMU lacks are relaxed.
  * Since the scores match pyDEA's, weights that pass are an optimal solution
  * of pyDEA's LP. Violations are relative: divided by 1 + the sum of |terms|.
@@ -231,6 +231,7 @@ export function checkMultiplierWeights(
       const lower = leftOut || (model.nonDiscretionary.has(c) && sideCategories.includes(c)) ? 0 : model.tolerance;
       const scale = Math.max(1, ...referenceSet.map((j) => Math.abs(x(j, c))));
       report(`weight bound of ${c}`, (lower - value) * scale, Math.abs(lower) * scale);
+      if (leftOut) report(`weight of ${c}, which the DMU lacks, is 0`, value, 0);
     }
   }
   if (model.returnsToScale === 'NIRS' || model.returnsToScale === 'NDRS') {

@@ -72,19 +72,19 @@ export interface CodedCategories {
 }
 
 /**
- * pyDEA's has_gap_and_only_zero_inputs: the DMU has no value for an input, and
- * 0 for every discretionary input that it has a value for. Nothing is then
- * left to scale, although the DMU may use the input that it lacks. A DMU
- * without a value for any discretionary input is not meant here (see
- * codeMissingValues).
+ * pyDEA's has_gap_and_only_zeros: the DMU has no value for an input, and 0 for
+ * every discretionary input that it has a value for, or the same for the
+ * outputs. Nothing is then left to scale, although the DMU may have more than
+ * 0 of what it lacks. A DMU without a value for any discretionary category of
+ * the side is not meant here (see codeMissingValues).
  */
-function hasGapAndOnlyZeroInputs(
+function hasGapAndOnlyZeros(
   categories: readonly string[],
   row: readonly (number | null)[],
-  inputs: ReadonlySet<string>,
+  side: ReadonlySet<string>,
   nonDiscretionary: ReadonlySet<string>,
 ): boolean {
-  const columns = categories.map((_, k) => k).filter((k) => inputs.has(categories[k]!));
+  const columns = categories.map((_, k) => k).filter((k) => side.has(categories[k]!));
   const known = columns.filter((k) => !nonDiscretionary.has(categories[k]!) && valueOf(row, k) !== null);
   return columns.some((k) => valueOf(row, k) === null) && known.length > 0 && known.every((k) => row[k] === 0);
 }
@@ -99,8 +99,8 @@ function hasGapAndOnlyZeroInputs(
  * A DMU with no value for any of the discretionary inputs, or for any of the
  * discretionary outputs, cannot be evaluated and is left out. Where every
  * input (or output) is non-discretionary, any value of them is enough. A DMU
- * that lacks an input and has 0 for the other discretionary inputs is left out
- * for the same reason (hasGapAndOnlyZeroInputs).
+ * that lacks an input and has 0 for the other discretionary inputs, or the same
+ * for the outputs, is left out for the same reason (hasGapAndOnlyZeros).
  */
 export function codeMissingValues(source: SourceData, { inputs, outputs, excluded, nonDiscretionary }: CodedCategories): Omit<PreparedData, 'warnings'> {
   const { categories, values } = source;
@@ -116,7 +116,7 @@ export function codeMissingValues(source: SourceData, { inputs, outputs, exclude
   source.dmus.forEach((name, index) => {
     const noValue = categories.filter((c, k) => used(c) && valueOf(values[index]!, k) === null);
     const nothingToScale =
-      hasGapAndOnlyZeroInputs(categories, values[index]!, inputs, nonDiscretionary) ||
+      [inputs, outputs].some((side) => hasGapAndOnlyZeros(categories, values[index]!, side, nonDiscretionary)) ||
       sides.some((side) => side.length && side.every((c) => noValue.includes(c)));
     if (nothingToScale) leftOut.push({ name, index, categories: noValue });
     else keptDmus.push(index);
@@ -196,12 +196,18 @@ export function prepareData(source: SourceData, params: Parameters): PreparedDat
     if (!data.dmus.length) throw new DeaError(`Every DMU has a missing value for a category the model uses: ${describe(leftOut)}`);
     const kind = nonDiscretionary.size ? 'discretionary ' : '';
     const reason = dummy ? `no value for any ${kind}input or for any ${kind}output` : 'missing values';
-    const onlyZeroInputs = (d: LeftOutDmu) => dummy && hasGapAndOnlyZeroInputs(source.categories, source.values[d.index]!, inputs, nonDiscretionary);
+    // the side on which a DMU has a gap and only zeros
+    const onlyZeros = (d: LeftOutDmu): 'input' | 'output' | null => {
+      const has = (side: ReadonlySet<string>) => dummy && hasGapAndOnlyZeros(source.categories, source.values[d.index]!, side, nonDiscretionary);
+      return has(inputs) ? 'input' : has(outputs) ? 'output' : null;
+    };
     const warn = (because: string, dmus: LeftOutDmu[]) => {
       if (dmus.length) warnings.push(`${dmus.length} DMU(s) left out because ${because}: ${describe(dmus)}`);
     };
-    warn(`of ${reason}`, leftOut.filter((d) => !onlyZeroInputs(d)));
-    warn(`an input has no value and every other ${kind}input is 0`, leftOut.filter(onlyZeroInputs));
+    warn(`of ${reason}`, leftOut.filter((d) => onlyZeros(d) === null));
+    for (const side of ['input', 'output'] as const) {
+      warn(`an ${side} has no value and every other ${kind}${side} is 0`, leftOut.filter((d) => onlyZeros(d) === side));
+    }
   }
   if (data.missing?.length) {
     warnings.push(

@@ -10,6 +10,8 @@
 import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, makeParameters, parameterList, pyStrip, renameCategories } from '../core/params.ts';
+import { chosenCategories, describeRestrictionProblems } from '../core/restrictions.ts';
+import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { DataTable } from './data-table.ts';
@@ -22,6 +24,7 @@ import {
   chosenColumnProblem,
   claimColumn,
   claimNames,
+  columnNames,
   namesTaken,
   describeRepeatedHeadings,
   dataRowIndices,
@@ -61,7 +64,7 @@ import {
   setRole,
   unavailable,
 } from './settings.ts';
-import type { CategoryFlag, CheckedLine, ColumnUse, RestrictionKind } from './settings.ts';
+import type { CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
 import { SolverClient, UserError } from './solver-client.ts';
 import { renderSolution } from './solution-view.ts';
 
@@ -145,7 +148,7 @@ function showRunError(text: string): void {
     showRunError('');
     $('run').focus();
   });
-  // a long message scrolls, also with the keyboard
+  // a long message scrolls, also with the keyboard; the style sheet keeps its line breaks
   box.append(el('div', { className: 'run-error-text', tabindex: '0' }, `Error: ${text}`), close);
 }
 
@@ -861,12 +864,14 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   const unused = missing ? [...missing.map(notInData), ...unusedMarks(loaded, params, missing)] : [];
   // with the data kept, the weights editor stays as it is, with lines not validated yet, as in pyDEA
   if (missing) {
-    // the weights editor keeps only restrictions it can read (pyDEA's WeightFrame)
+    // the weights editor keeps only restrictions it can read (pyDEA's
+    // WeightFrame), also on columns that can be used but are not chosen
     for (const { name } of RESTRICTION_KINDS) {
-      const checked = checkRestrictions(restrictionsText(params[name]), name, categories);
-      for (const line of checked.lines) if (line.error) unused.push(`The weight restriction <${pyStrip(line.text)}> was left out: ${line.error}`);
-      params[name] = checked.value;
-      state.weightTexts[name] = restrictionsText(checked.value);
+      const { lines } = checkRestrictions(restrictionsText(params[name]), name, columnNames(state.grid), categories);
+      for (const line of lines) if (line.error) unused.push(`The weight restriction <${pyStrip(line.text)}> was left out: ${line.error}`);
+      const kept = lines.filter((line) => !line.error).map((line) => line.text);
+      params[name] = kept.join('; ');
+      state.weightTexts[name] = kept.join('\n');
     }
     state.weightLines = null;
   }
@@ -934,7 +939,7 @@ function renderWeights(): void {
   const anySet = RESTRICTION_KINDS.some(({ name }) => state.params[name] !== '');
   tab.textContent = anySet ? 'Weights editor*' : 'Weights editor';
   const hasErrors = state.weightLines && Object.values(state.weightLines).some((lines) => lines.some((l) => l.error));
-  $('weights-warning').textContent = hasErrors ? 'Some of the weight restrictions cannot be parsed. For details, see the Weights editor tab.' : '';
+  $('weights-warning').textContent = hasErrors ? "Some of the weight restrictions can't be used. Run stops until they are corrected or deleted. For details, see the Weights editor tab." : '';
 }
 
 $('weights').addEventListener('input', (event) => {
@@ -942,12 +947,15 @@ $('weights').addEventListener('input', (event) => {
   state.weightTexts[textarea.dataset.kind as RestrictionKind] = textarea.value;
 });
 
-/** pyDEA's on_validate_weights: the parameters get the valid lines, and invalid ones are shown. Returns whether all were valid. */
+/** pyDEA's on_validate_weights: the parameters get every line, and those that can't be used are marked. Returns whether all can be used. */
 function validateWeights(): boolean {
-  const categories = categoryNames(state.grid);
+  const names = columnNames(state.grid);
+  // until there are an input and an output, a run asks for them first, so no
+  // line is marked because its column is not chosen
+  const chosen = [...(chosenCategories(state.params) ?? names)];
   const lines = {} as Record<RestrictionKind, CheckedLine[]>;
   for (const { name } of RESTRICTION_KINDS) {
-    const checked = checkRestrictions(state.weightTexts[name], name, categories);
+    const checked = checkRestrictions(state.weightTexts[name], name, names, chosen);
     lines[name] = checked.lines;
     state.params = { ...state.params, [name]: checked.value };
   }
@@ -961,7 +969,7 @@ function validateWeights(): boolean {
 
 $('validate-weights').addEventListener('click', () => {
   const ok = validateWeights();
-  status.textContent = ok ? 'The weight restrictions are valid.' : 'Some weight restrictions cannot be parsed.';
+  status.textContent = ok ? 'The weight restrictions are valid.' : "Some weight restrictions can't be used.";
 });
 
 // ---------------------------------------------------------------- run
@@ -975,16 +983,19 @@ cancelButton.addEventListener('click', () => {
 async function run(): Promise<void> {
   if (state.running) return;
   showRunError('');
-  // pyDEA's order, and before the restrictions are checked, so that a run that stops here loses none
-  const problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
+  // pyDEA's order
+  let problem = nameProblems(state.grid) ?? chosenColumnProblem(state.grid, state.roles) ?? badChosenCells(state.grid, state.roles);
+  if (!problem) {
+    validateWeights();
+    // here as well as in the run itself, which is not given the columns that can't be used
+    problem = describeRestrictionProblems(state.params, new Set(columnNames(state.grid)));
+  }
   if (problem) {
     status.textContent = 'The run stopped with an error.';
     return showRunError(problem);
   }
   // only now, as the messages can still apply when a run is stopped
   clearMessages();
-  const weightsOk = validateWeights();
-  if (!weightsOk) showMessage('warning', 'Some of the weight restrictions cannot be parsed and are left out of this run. For details, see the Weights editor tab.');
   const input = gridToInput(state.grid);
   const dataFile = state.dataFile?.name ?? '';
   const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };

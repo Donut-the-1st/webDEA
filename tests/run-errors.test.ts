@@ -89,13 +89,16 @@ test('a virtual weight restriction on a value too close to 0 cannot be met', () 
   ]);
 });
 
+/** The message of a run stopped by one weight restriction. */
+const oneProblem = (kind: string, restriction: string, reason: string) =>
+  `1 weight restriction can't be used. Correct or delete it, then run again.\n${kind} <${restriction}>: ${reason}`;
+
 test.each([
   ['O1 >= abc', 'Weight restriction <O1 >= abc> needs a number as its bound, not <abc>'],
   ['O1 >= 1e20', 'The bound of weight restriction <O1 >= 1e20> is too large for the solver: it must be less than 1e+20'],
   ['-1e25 <= O1', 'The bound of weight restriction <-1e25 <= O1> is too large for the solver: it must be less than 1e+20'],
 ])('a weight restriction needs a number below 1e20 as its bound: %s', (constraint, message) => {
-  // pyDEA b3d7870's messages
-  expect(messageOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: constraint })).toBe(message);
+  expect(messageOf({ DEA_FORM: 'env', ABS_WEIGHT_RESTRICTIONS: constraint })).toBe(oneProblem('Absolute', constraint, message));
 });
 
 test('the multiplier tolerance must not be negative', () => {
@@ -104,13 +107,62 @@ test('the multiplier tolerance must not be negative', () => {
 });
 
 test.each([
-  ['ABS_WEIGHT_RESTRICTIONS', 'O1 >= inf'],
-  ['ABS_WEIGHT_RESTRICTIONS', 'O1 <= nan'],
-  ['VIRTUAL_WEIGHT_RESTRICTIONS', '-inf <= I1'],
-  ['PRICE_RATIO_RESTRICTIONS', 'I1/O1 <= inf'],
-])('a weight restriction needs a finite bound: %s %s', (name, constraint) => {
-  // pyDEA: "Cannot multiply variables with NaN/inf values"
-  expect(messageOf({ DEA_FORM: 'env', [name]: constraint })).toBe(`Weight restriction <${constraint}> needs a finite number as its bound`);
+  ['ABS_WEIGHT_RESTRICTIONS', 'O1 >= inf', 'Absolute'],
+  ['ABS_WEIGHT_RESTRICTIONS', 'O1 <= nan', 'Absolute'],
+  ['VIRTUAL_WEIGHT_RESTRICTIONS', '-inf <= I1', 'Virtual'],
+  ['PRICE_RATIO_RESTRICTIONS', 'I1/O1 <= inf', 'Price ratio'],
+])('a weight restriction needs a finite bound: %s %s', (name, constraint, kind) => {
+  expect(messageOf({ DEA_FORM: 'env', [name]: constraint })).toBe(oneProblem(kind, constraint, `Weight restriction <${constraint}> needs a finite number as its bound`));
+});
+
+describe('a run with weight restrictions that cannot be used', () => {
+  /** The error of a run on x (input), y (output) and z, in which C has no x. */
+  const messageOfThree = (parameters: Record<string, string>): string => {
+    const three = { dmus: ['A', 'B', 'C'], categories: ['x', 'y', 'z'], values: [[1, 10, 3], [4, 1, 2], [null, 5, 1]] };
+    try {
+      runDea(highs, three, makeParameters({ INPUT_CATEGORIES: 'x', OUTPUT_CATEGORIES: 'y', DEA_FORM: 'env', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input', ...parameters }));
+    } catch (error) {
+      expect(error).toBeInstanceOf(DeaError);
+      return (error as Error).message;
+    }
+    return 'no error';
+  };
+
+  test('stops, and names each in the order written', () => {
+    expect(messageOfThree({ ABS_WEIGHT_RESTRICTIONS: 'z <= 1; x <= 5; Staf <= 0.05' })).toBe(
+      "2 weight restrictions can't be used. Correct or delete them, then run again.\n" +
+        'Absolute <z <= 1>: z is not chosen as an input or output.\n' +
+        'Absolute <Staf <= 0.05>: There is no column called Staf.',
+    );
+  });
+
+  test('stops before the missing values are looked at', () => {
+    // this value of the option stops a run when C's missing x is looked at
+    const values = { MISSING_VALUES: 'other' };
+    expect(messageOfThree(values)).toContain('Parameter MISSING_VALUES must be');
+    expect(messageOfThree({ ...values, ABS_WEIGHT_RESTRICTIONS: 'Staf <= 0.05' })).toBe(oneProblem('Absolute', 'Staf <= 0.05', 'There is no column called Staf.'));
+  });
+
+  test('asks for an input and an output first', () => {
+    for (const none of ['INPUT_CATEGORIES', 'OUTPUT_CATEGORIES']) {
+      expect(messageOfThree({ [none]: '', ABS_WEIGHT_RESTRICTIONS: 'Staf <= 0.05; x <= 5; y <= 5' })).toBe('Both input and output categories must be specified');
+    }
+  });
+
+  test.each([
+    ['x <= 5', 'SBM cannot be combined with weight restrictions'],
+    ['Staf <= 5', oneProblem('Absolute', 'Staf <= 5', 'There is no column called Staf.')],
+  ])('SBM with %s', (restriction, message) => {
+    expect(messageOfThree({ MODEL_TYPE: 'SBM', ABS_WEIGHT_RESTRICTIONS: restriction })).toBe(message);
+  });
+});
+
+test.each([
+  ['env', 'unbounded'],
+  ['multi', 'infeasible'],
+])('bounds that contradict each other can be used, and leave no valid score (%s form)', (DEA_FORM, status) => {
+  const dmus = dmusOf({ DEA_FORM, MULTIPLIER_MODEL_TOLERANCE: '0', ABS_WEIGHT_RESTRICTIONS: 'I1 >= 5; I1 <= 1' });
+  expect(dmus.map(([s, score]) => [s, score])).toEqual([[status, undefined], [status, undefined], [status, undefined]]);
 });
 
 test.each(['inf', 'nan', '-inf'])('the multiplier tolerance must be finite: %s', (value) => {

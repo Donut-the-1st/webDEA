@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { makeParameters, parameterItems } from '../src/core/params.ts';
-import { boundsOf, checkRestriction, chosenCategories, describeRestrictionProblems, readRestriction, restrictionProblem } from '../src/core/restrictions.ts';
+import { boundsOf, checkRestriction, chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, readRestriction, renameCategories, restrictionCategories, restrictionProblem } from '../src/core/restrictions.ts';
 import type { Restriction, RestrictionKind } from '../src/core/restrictions.ts';
 
 const NAMES = new Set(['I1', 'I2', 'I3', 'O1', 'Cost/unit']);
@@ -91,6 +91,52 @@ describe('columns named by a number', () => {
   });
 });
 
+describe('a column named like the bound of an unknown column', () => {
+  const names = new Set(['I1', 'I2', '2020']);
+
+  test.each([['Staf >= 2020', true], ['2020 <= Staf', true], ['Staf <= 2020', false], ['2020 >= Staf', false]])('%s', (text, isLower) => {
+    expect(readRestriction(text, ABS, names)).toEqual({ kind: ABS, categories: ['Staf'], isLower, bound: 2020 });
+    expect(checkRestriction(text, ABS, names, names)).toBe('There is no column called Staf.');
+  });
+
+  test('an unknown ratio', () => {
+    expect(checkRestriction('I1/Staf >= 2020', RATIO, names, names)).toBe('There is no column called Staf.');
+    // the side that names a column has a bound that is not a number
+    expect(checkRestriction('I1 <= many', ABS, names, names)).toBe('Weight restriction <I1 <= many> needs a number as its bound, not <many>');
+  });
+});
+
+describe('renaming and leaving out use the side that the check reads', () => {
+  test.each<[string, string[], string[]]>([
+    ['0.05 >= 1', ['1', '2'], ['1']],
+    ['1 <= 0.05', ['1', '2'], ['1']],
+    ['I1 >= 2020', ['I1', '2020'], ['I1']],
+    ['2020 <= I1', ['I1', '2020'], ['I1']],
+    ['0.05 >= Staf', ['1'], ['Staf']],
+    ['Staf <= many', ['1'], ['Staf']],
+    ['Staf >= 1', ['1'], ['Staf']],
+    ['Size >= 1 <= 5', ['Size >= 1'], ['Size >= 1']],
+    ['0.1 <= I1 <= 5', ['I1'], []],
+    ['I1 = 3', ['I1'], []],
+  ])('restrictionCategories: %s with %j', (text, names, expected) => {
+    expect(restrictionCategories(ABS, text, new Set(names))).toEqual(expected);
+  });
+
+  test('restrictionCategories of a price ratio: both, or none if there are not two', () => {
+    const names = new Set(['I1', 'I2', '5']);
+    expect(restrictionCategories(RATIO, 'I1 / I2 >= 5', names)).toEqual(['I1', 'I2']);
+    expect(restrictionCategories(RATIO, 'I1 >= 5', names)).toEqual([]);
+    expect(restrictionCategories(RATIO, 'Cost/unit/I2 >= 5', names)).toEqual([]);
+  });
+
+  test('renameCategories keeps the bound, the order and repeated restrictions', () => {
+    const renamed = (value: string, renames: [string, string][], names: string[] = []) => renameCategories(makeParameters({ [ABS]: value }), renames, names)[ABS];
+    expect(renamed('0.05 >= 1; 1 <= 0.05; i1 >= 1; 2 >= 1', [['1', 'Staff'], ['i1', '1']], ['1', 'i1', 'o1'])).toBe('0.05 >= Staff; Staff <= 0.05; 1 >= 1; 2 >= Staff');
+    expect(renamed('z <= 1; i1 <= 9; bad; a >= 1; bad; i1 <= x', [['i1', 'b']])).toBe('z <= 1; b <= 9; bad; a >= 1; bad; b <= x');
+    for (const line of ['Staf >= 2', '2 <= Staf']) expect(renamed(line, [['2', 'X']], ['I1', '2'])).toBe(line);
+  });
+});
+
 test('a column with an operator in its name', () => {
   const names = new Set(['Size >= 1', 'O1']);
   expect(checkRestriction('Size >= 1 <= 5', ABS, names, names)).toBeNull();
@@ -150,6 +196,26 @@ describe('describeRestrictionProblems', () => {
   test('says nothing until an input and an output are chosen', () => {
     expect(describeAll({ [ABS]: 'Staf <= 0.05', INPUT_CATEGORIES: '' })).toBeNull();
     expect(describeAll({ [ABS]: 'Staf <= 0.05', OUTPUT_CATEGORIES: ' ; ' })).toBeNull();
+  });
+});
+
+describe('describeUnusableRestrictions', () => {
+  const describeAll = (values: Record<string, string>) => describeUnusableRestrictions(makeParameters({ INPUT_CATEGORIES: 'I1; I2', OUTPUT_CATEGORIES: 'O1', ...values }), NAMES);
+
+  test('a message for each, by kind and in the order written, with one full stop after the reason', () => {
+    expect(describeAll({ [RATIO]: 'I1/I2 >= 0.1; I1 <= 5', [VIRTUAL]: 'I2 >= 0.1; nonsense', [ABS]: 'Beds <= 1; I1 <= 5' })).toEqual([
+      "The weight restriction <Beds <= 1> can't be used: There is no column called Beds. Run stops until it is corrected or deleted.",
+      "The weight restriction <nonsense> can't be used: Unexpected constraint type, supported types >= and <=. Run stops until it is corrected or deleted.",
+      "The weight restriction <I1 <= 5> can't be used: This is not a price ratio. Move it to the absolute or virtual restrictions. Run stops until it is corrected or deleted.",
+    ]);
+    expect(describeAll({ [ABS]: 'I1 <= 5' })).toEqual([]);
+  });
+
+  test('a column that is not chosen counts only once there are an input and an output', () => {
+    expect(describeAll({ [ABS]: 'I3 <= 1' })).toHaveLength(1);
+    expect(describeAll({ [ABS]: 'I3 <= 1; Staf <= 1', INPUT_CATEGORIES: '' })).toEqual([
+      "The weight restriction <Staf <= 1> can't be used: There is no column called Staf. Run stops until it is corrected or deleted.",
+    ]);
   });
 });
 

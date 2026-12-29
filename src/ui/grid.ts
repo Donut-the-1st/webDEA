@@ -207,7 +207,8 @@ function loadedNumber(grid: Grid, heading: string): ColumnName | undefined {
  * _recheck_columns), and returns the renamed categories, to rename in the
  * parameters and weight restrictions, all at once. A chosen column keeps its name
  * while its header can't be used. A column that is not chosen lets go of a
- * name it can't use, so that another column can have it.
+ * name it can't use, so that another column can have it. No restriction follows
+ * such a column, so its new name is not returned, also not that of `first`.
  *
  * After a change of cells only (`edited`, the columns changed), only a column
  * that was edited, is not chosen and has no name can take one, unless an edited
@@ -261,7 +262,7 @@ export function claimNames(grid: Grid, roles: readonly (ColumnUse | null)[], edi
     if (!chosen(c)) before[c] = undefined;
   }
   return names.flatMap((own, c): [string, string][] => {
-    const old = before[c];
+    const old = chosen(c) && c !== first ? before[c] : undefined;
     return own && old !== undefined && old !== own.name ? [[old, own.name]] : [];
   });
 }
@@ -372,6 +373,12 @@ export function categoryNames(grid: Grid): string[] {
  */
 export function columnNames(grid: Grid): string[] {
   return [...new Set([...categoryNames(grid), ...headerNames(grid)])].filter(Boolean);
+}
+
+/** The names a weight restriction could mean (columnNames) before columns were renamed, as [old name, new name]. */
+export function namesBefore(grid: Grid, renames: readonly (readonly [string, string])[]): string[] {
+  const taken = new Set(renames.map(([, name]) => name));
+  return [...new Set([...columnNames(grid).filter((name) => !taken.has(name)), ...renames.map(([old]) => old)])];
 }
 
 /** What stops a run in a chosen column, to mark it: its header, or its cells. */

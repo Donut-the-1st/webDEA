@@ -26,6 +26,7 @@ import {
   addColumns,
   describeRepeatedHeadings,
   letterOf,
+  namesBefore,
   removeColumns,
   setCell,
   setName,
@@ -39,6 +40,10 @@ import {
   categoricalChoices,
   checkRestrictions,
   leaveOutRestrictions,
+  followEdit,
+  renameInText,
+  restrictionsText,
+  storeTypedLines,
   defaultParameters,
   dropUnusable,
   fitToData,
@@ -480,7 +485,8 @@ describe('chosen columns', () => {
     expect(columnProblem(g, 1)).toBeNull();
     expect(columnProblem(g, 2)).toBe('Another category has this name');
     g.categories[1] = 'J';
-    expect(claimNames(g, [])).toEqual([['H', 'J']]);
+    // neither is chosen, so no restriction follows the new name
+    expect(claimNames(g, [])).toEqual([]);
     expect(names(g)).toEqual(['A', 'J', 'H']);
   });
 
@@ -745,14 +751,8 @@ describe('chosen columns', () => {
       const g = three();
       const { params, told } = typeAndTell(g, roles, loaded, typed);
       expect(names(g)).toEqual(['I1', 'I3', 'I2', 'O1']);
-      if (typed[0]![1] === 'N') {
-        // its restriction went with it to N, so none is for a column called I3
-        expect(told).toEqual([]);
-        expect(params.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 7; I2 <= 0.01; I3 <= 5');
-      } else {
-        expect(told).toEqual([[message('I3 <= 0.01', 'C', 'I3')]]);
-        expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 5' });
-      }
+      expect(told).toEqual([[message('I3 <= 0.01', 'C', 'I3')]]);
+      expect(params).toEqual({ ...loaded, INPUT_CATEGORIES: 'I1; I3', ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I3 <= 5' });
     });
 
     test('a circle with two columns that are not chosen', () => {
@@ -761,11 +761,9 @@ describe('chosen columns', () => {
         const loaded = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', VIRTUAL_WEIGHT_RESTRICTIONS: '0.1 <= I1; 0.2 <= I2; 0.3 <= I3' });
         const { params, told } = typeAndTell(g, ['input', null, null, 'output'], loaded, order.map((c) => [c, ['I2', 'I3', 'I1'][c]!]));
         expect(names(g)).toEqual(['I2', 'I3', 'I1', 'O1']);
-        // if the first is typed last, the second column is called I3, with its restriction, before the first takes I2
-        const followed = order[2] === 0;
-        expect(told).toEqual(followed ? [] : [[message('0.2 <= I2', 'B', 'I2')]]);
+        expect(told).toEqual([[message('0.2 <= I2', 'B', 'I2')]]);
         // the restriction on I3 now names another column that is not chosen. That is accepted: it is not used until the user chooses a column of that name
-        expect(params.VIRTUAL_WEIGHT_RESTRICTIONS).toBe(followed ? '0.1 <= I2; 0.2 <= I3; 0.3 <= I3' : '0.1 <= I2; 0.3 <= I3');
+        expect(params.VIRTUAL_WEIGHT_RESTRICTIONS).toBe('0.1 <= I2; 0.3 <= I3');
       }
     });
 
@@ -860,6 +858,89 @@ describe('chosen columns', () => {
     const left = leaveOutRestrictions({ params: makeParameters({}), texts, lines }, ['I3'], g);
     expect(left.texts.ABS_WEIGHT_RESTRICTIONS).toBe('I1 <= 1\nbad');
     expect(left.lines!.ABS_WEIGHT_RESTRICTIONS).toEqual([{ text: 'I1 <= 1' }, { text: 'bad', error: 'E' }]);
+  });
+
+  describe('weight restrictions stay in the editor', () => {
+    const ABS = 'ABS_WEIGHT_RESTRICTIONS';
+    const RATIO = 'PRICE_RATIO_RESTRICTIONS';
+    const texts = (abs: string, ratio = '') => ({ ABS_WEIGHT_RESTRICTIONS: abs, VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: ratio });
+
+    test('every stored restriction is shown, in order, also a repeated one', () => {
+      expect(restrictionsText(' nonsense;;I1<=5 ;I1<=5;  Beds  >= 1; ')).toBe('nonsense\nI1<=5\nI1<=5\nBeds  >= 1');
+    });
+
+    test('only a text that the user changed is stored', () => {
+      const params = makeParameters({ [ABS]: 'I1<=5 ;;bad', [RATIO]: 'I1/I2 >= 1' });
+      const stored = texts('I1<=5\nbad', 'I1/I2 >= 1');
+      expect(storeTypedLines(params, stored, stored)).toEqual(params);
+      expect(storeTypedLines(params, texts('I1<=5\nbad', ' x \n\ny; z'), stored)).toEqual({ ...params, [RATIO]: 'x; y; z' });
+      expect(storeTypedLines(params, texts(''), stored)).toEqual({ ...params, [ABS]: '', [RATIO]: '' });
+    });
+
+    test('a rename changes only the names in the text', () => {
+      const names = ['I1', 'I2', 'O1'];
+      expect(renameInText('  I2<=5\n\n0.1  >=  I1 ;I1 <= many;; I2 >= 0.1\nnot a I1 restriction\n\nI1 <= 9.50', ABS, [['I1', 'Staff']], names)).toBe(
+        '  I2<=5\n\n0.1  >=  Staff ;Staff <= many;; I2 >= 0.1\nnot a I1 restriction\n\nStaff <= 9.50',
+      );
+      expect(renameInText('\n I1/I2 >= 2\n5 >= I2/I1', RATIO, [['I1', 'I2'], ['I2', 'I1']], names)).toBe('\n I2/I1 >= 2\n5 >= I1/I2');
+      expect(renameInText('I1 <= 1', ABS, [['I1', '$&']], names)).toBe('$& <= 1');
+    });
+
+    test.each([
+      ['I1 <= 0.1', ['I1', 'I2', 'O1'], true],
+      // the column took a name that no column had before
+      ['I1 <= 0.1', ['Old', '0.1', 'I2', 'O1'], true],
+      ['Staf >= 0.1', ['Old', '0.1', 'I2', 'O1'], false],
+    ])('a restriction is left out also if its bound is the name of a column: %s with %j', (line, before, isLeftOut) => {
+      const g = load('DMU,Old,I1,0.1,O1\nA,2,5,1,1\n');
+      claimNames(g, []);
+      const left = leaveOutRestrictions({ params: makeParameters({ [ABS]: line }), texts: texts(line, line), lines: null }, ['I1'], g, before);
+      expect(left.params[ABS]).toBe(isLeftOut ? '' : line);
+      // not a price ratio, so it stays there
+      expect(left.texts).toEqual(texts(isLeftOut ? '' : line, line));
+      expect(left.messages).toHaveLength(isLeftOut ? 1 : 0);
+    });
+
+    test('the rest of the text stays when a restriction is left out', () => {
+      const g = load('DMU,I1,I2,I3,O1\nA,2,5,1,9\n');
+      claimNames(g, []);
+      const left = leaveOutRestrictions({ params: makeParameters({}), texts: texts('I1<=5 ;; I3 <= 1;I2 <= 7\n\nI3 >= 0.1\n x'), lines: null }, ['I3'], g);
+      expect(left.texts[ABS]).toBe('I1<=5 ;;I2 <= 7\n\n x');
+    });
+
+    test.each([
+      ['a line above', 'I2 <= 1\nbad\nI1 <= 5\nworse', [undefined, 'E1', undefined, 'E3']],
+      ['a line between', 'bad\n\nI1 <= 5\nworse', ['E1', undefined, undefined, 'E3']],
+      ['a line corrected: its reason stays until it is checked', 'ba\nI1 <= 5\nworse', ['E1', undefined, 'E3']],
+      ['a line written anew', 'I2 >= 1\nI1 <= 5\nworse', [undefined, undefined, 'E3']],
+      ['a line emptied', '\nI1 <= 5\nworse', [undefined, undefined, 'E3']],
+      ['the first deleted', 'I1 <= 5\nworse', [undefined, 'E3']],
+      ['the last deleted', 'bad\nI1 <= 5', ['E1', undefined]],
+      ['everything deleted', '', [undefined]],
+      ['nothing changed', 'bad\nI1 <= 5\nworse', ['E1', undefined, 'E3']],
+    ])('marks stay with their lines when the text is edited: %s', (_, text, errors) => {
+      const lines = [{ text: 'bad', error: 'E1' }, { text: 'I1 <= 5' }, { text: 'worse', error: 'E3' }];
+      const followed = followEdit(lines, text);
+      expect(followed.map((line) => line.text)).toEqual(text.split('\n'));
+      expect(followed.map((line) => line.error)).toEqual(errors);
+    });
+
+    test('a mark stays with its line when another is typed in front of it', () => {
+      const typed = ['I2 <= 5bad', 'I2 <= 5\nbad'].reduce(followEdit, [{ text: 'bad', error: 'E1' }]);
+      expect(typed.map((line) => line.error)).toEqual([undefined, 'E1']);
+      const behind = ['bad\n', 'bad\nI', 'bad\nI1 <= 5'].reduce(followEdit, [{ text: 'bad', error: 'E1' }]);
+      expect(behind.map((line) => line.error)).toEqual(['E1', undefined]);
+    });
+
+    test('namesBefore: the names of all columns before a rename', () => {
+      const g = load('DMU,I1,X,O1\nA,2,abc,9\n');
+      const roles: Use[] = ['input', null, 'output'];
+      claimNames(g, roles);
+      g.categories[0] = 'Staff';
+      const renames = claimNames(g, roles);
+      expect(renames).toEqual([['I1', 'Staff']]);
+      expect(namesBefore(g, renames).sort()).toEqual(['I1', 'O1', 'X']);
+    });
   });
 
   test('columnNames has the headings of columns that cannot be used, and the names that chosen columns keep', () => {

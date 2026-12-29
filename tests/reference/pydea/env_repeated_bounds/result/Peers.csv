@@ -1,0 +1,12 @@
+﻿
+"input orientation, CRS"
+DMU,Peer,Lambda
+A,B,5.000000
+B,B,1.000000
+C,B,2.000000
+"output orientation, CRS"
+DMU,Peer,Lambda
+A,B,1.000000
+B,B,1.000000
+C,A,0.428571
+,B,0.571429

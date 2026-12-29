@@ -6,6 +6,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
 import type { DeaData } from '../src/core/index.ts';
+import { createBounds } from '../src/core/restrictions.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 
@@ -322,4 +323,47 @@ describe.each(FORMS)('weight restrictions with a bound of 0 (%s form)', (DEA_FOR
     expect(b.status).not.toBe('optimal');
     expect(b.warnings ?? []).toEqual([]);
   });
+});
+
+/** Every order of the items. */
+const permutations = <T>(items: readonly T[]): T[][] =>
+  items.length ? items.flatMap((item, i) => permutations(items.filter((_, j) => j !== i)).map((rest) => [item, ...rest])) : [[]];
+
+describe('repeated bounds on the same category or price ratio', () => {
+  test.each(permutations(['I1 >= 0.22', '0.01 <= I1', 'I1 <= 5', 'I1 <= 7']).map((lines) => [lines]))('the stricter is used: %j', (lines) => {
+    expect(createBounds(lines, new Set(['I1']))).toEqual([{ key: { kind: 'category', category: 'I1' }, lower: 0.22, upper: 5 }]);
+  });
+
+  test.each(permutations(['I1/I2 >= 0.22', '0.01 <= I1/I2', 'I1/I2 <= 5', '7 >= I1 / I2']).map((lines) => [lines]))('the stricter is used: %j', (lines) => {
+    expect(createBounds(lines, new Set(['I1', 'I2']))).toEqual([{ key: { kind: 'ratio', numerator: 'I1', denominator: 'I2' }, lower: 0.22, upper: 5 }]);
+  });
+
+  test('bounds of 0 and below', () => {
+    const lines = ['I1 >= -1', 'I1 >= 0', 'I1 <= 0', 'I1 <= 3'];
+    for (const order of [lines, lines.toReversed()]) {
+      expect(createBounds(order, new Set(['I1']))).toEqual([{ key: { kind: 'category', category: 'I1' }, lower: 0, upper: 0 }]);
+    }
+  });
+
+  test.each(FORMS.flatMap((form) => ['Out1 >= 0.22; Out1 >= 0.01', 'Out1 >= 0.01; Out1 >= 0.22'].map((restrictions) => [form, restrictions])))(
+    'the score does not depend on the order (%s form): %s',
+    (DEA_FORM, restrictions) => {
+      // C's score is the largest 2 u1 + 2 u2 with u1 >= 0.22 and 4 u1 + u2 <= 1
+      // (B): u2 = 0.12. With u1 >= 0.01 it is 0.736842
+      const { dmus } = runDea(
+        highs,
+        { dmus: ['A', 'B', 'C'], categories: ['I1', 'Out1', 'Out2'], values: [[1, 1, 5], [1, 4, 1], [1, 2, 2]] },
+        makeParameters({
+          INPUT_CATEGORIES: 'I1',
+          OUTPUT_CATEGORIES: 'Out1;Out2',
+          RETURN_TO_SCALE: 'CRS',
+          ORIENTATION: 'input',
+          DEA_FORM,
+          MULTIPLIER_MODEL_TOLERANCE: '0',
+          ABS_WEIGHT_RESTRICTIONS: restrictions,
+        }),
+      ).models[0]!;
+      expect(dmus.find((d) => d.name === 'C')!.efficiency).toBeCloseTo(0.68, 9);
+    },
+  );
 });

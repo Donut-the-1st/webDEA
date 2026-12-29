@@ -109,6 +109,8 @@ interface Context {
   /** Whether a dummy value stands for the DMU's value of the category. */
   isMissing: (dmu: number, category: string) => boolean;
   column: (category: string) => number;
+  /** The categories of each DMU that dummy values stand for, sorted and joined; empty in a run without them. */
+  gaps: Map<number, string>;
   /** CATEGORICAL_CATEGORY, or null when it is empty (pyDEA tests strip()). */
   categorical: string | null;
   superEfficiencyNote: boolean;
@@ -136,12 +138,17 @@ function efficiencyScores(ctx: Context, sheet: Sheet, model: ModelOutcome, start
   sheet.write(start + 1, 0, 'DMU');
   sheet.write(start + 1, 1, 'Efficiency');
   if (ctx.categorical !== null) sheet.write(start + 1, 2, `Categorical: ${ctx.categorical}`);
+  // the last column, only in a run with dummy values
+  const gapColumn = ctx.categorical === null ? 2 : 3;
+  if (ctx.gaps.size) sheet.write(start + 1, gapColumn, 'Missing values');
   let row = 0;
   model.dmus.forEach((dmu, d) => {
     row = start + d + 2;
     sheet.writeName(row, 0, ctx.names[d]!);
     sheet.write(row, 1, optimal(dmu) ? dmu.efficiency! : statusText(dmu));
     if (ctx.categorical !== null) sheet.write(row, 2, categoricalValue(ctx, d));
+    const gaps = ctx.gaps.get(d);
+    if (gaps !== undefined) sheet.write(row, gapColumn, `No value for ${gaps}`);
   });
   return row;
 }
@@ -360,7 +367,7 @@ function onionRank(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
   return row;
 }
 
-function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[]): void {
+function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[], gaps: Map<number, string>): void {
   sheet.name = 'Parameters';
   sheet.write(0, 0, 'Run date and time:');
   sheet.write(0, 1, formatRunDate(input.runDate));
@@ -373,7 +380,7 @@ function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[]):
     sheet.write(3 + i, 1, input.params[name]);
   });
   let row = 3 + PARAMETER_NAMES.length;
-  const list = (title: string, dmus: [Name, string[]][]) => {
+  const list = (title: string, dmus: [Name, string][]) => {
     if (!dmus.length) return;
     row++;
     sheet.write(row, 0, title);
@@ -381,18 +388,18 @@ function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[]):
     row++;
     for (const [name, categories] of dmus) {
       sheet.writeName(row, 0, name);
-      sheet.write(row, 1, categories.join(', '));
+      sheet.write(row, 1, categories);
       row++;
     }
   };
   const { outcome } = input;
   list(
     'Missing values replaced by dummy values',
-    missingByDmu(outcome.data).map(({ dmu, categories }) => [names[dmu]!, categories.sort()]),
+    [...gaps].map(([dmu, categories]) => [names[dmu]!, categories]),
   );
   list(
     'DMUs left out because of missing values',
-    outcome.leftOut.map((dmu) => [input.input.dmuNames[dmu.index]!, dmu.categories]),
+    outcome.leftOut.map((dmu) => [input.input.dmuNames[dmu.index]!, dmu.categories.join(', ')]),
   );
 }
 
@@ -408,6 +415,8 @@ export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
   const names = outcome.keptDmus.map((d) => input.input.dmuNames[d]!);
   const missing = new Set((data.missing ?? []).map(([d, category]) => `${d},${category}`));
   const categoryColumns = new Map(data.categories.map((c, i) => [c, i]));
+  // for the EfficiencyScores and Parameters sheets
+  const gaps = new Map(missingByDmu(data).map(({ dmu, categories }) => [dmu, categories.sort().join(', ')]));
   const ctx: Context = {
     names,
     index: new Map(data.dmus.map((name, i) => [name, i])),
@@ -418,6 +427,7 @@ export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
       if (column === undefined) throw new Error(`Unknown category: ${category}`);
       return column;
     },
+    gaps,
     categorical: pyStrip(params.CATEGORICAL_CATEGORY) ? params.CATEGORICAL_CATEGORY : null,
     superEfficiencyNote: isOn(params.USE_SUPER_EFFICIENCY),
     nonDiscretionary: new Set(parameterList(params.NON_DISCRETIONARY_CATEGORIES)),
@@ -437,6 +447,6 @@ export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
     });
   }
   const parameters = new Sheet();
-  parametersSheet(parameters, input, names);
+  parametersSheet(parameters, input, names, gaps);
   return [...sheets, parameters];
 }

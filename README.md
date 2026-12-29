@@ -77,7 +77,7 @@ The solution is split into the following sheets:
 
 | Sheet | What it shows |
 | --- | --- |
-| EfficiencyScores | The efficiency score of each DMU |
+| EfficiencyScores | The efficiency score of each DMU. With dummy values, a last column says which values a DMU lacks. |
 | Peers | The efficient DMUs each DMU is compared with, and their weights (lambdas). If CRS and VRS are both run with the radial measure, this also shows the returns to scale of each DMU. |
 | PeerCount | How often each efficient DMU is a peer |
 | InputOutputWeights | The weight of each input and output |

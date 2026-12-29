@@ -10,6 +10,7 @@ import { codeMissingValues, DeaError, leaveOutMissingValues, makeParameters, pre
 import type { RunOutcome, SourceData } from '../src/core/index.ts';
 import { createHighs, ReusableLp } from '../src/solver/index.ts';
 import type { Highs, RowInput } from '../src/solver/index.ts';
+import { sheetCells, solutionSheets } from '../src/io/index.ts';
 import { loadReference, referenceCases } from './reference.ts';
 
 let highs: Highs;
@@ -393,4 +394,56 @@ test('the reference set has cases for both options, every form and the errors', 
     expect(cases.some((c) => c.startsWith(prefix)), prefix).toBe(true);
   }
   expect(loadReference('env_missing_dummy_rts').missingValues!.length).toBeGreaterThan(0);
+});
+
+describe('the EfficiencyScores sheet marks DMUs with gaps', () => {
+  // pyDEA's test: F has no input, so the run leaves it out
+  const rows: Rows = {
+    A: { x1: 10, x2: null, y: 1, z: 1, level: 1 },
+    B: { x1: 20, x2: 20, y: 1, z: 1, level: 1 },
+    C: { x1: 50, x2: 10, y: null, z: 2, level: 1 },
+    F: { x1: null, x2: null, y: 1, z: 1, level: 1 },
+    G: { x1: 30, x2: null, y: null, z: 3, level: 1 },
+  };
+
+  /** The rows of a sheet below the model's label, each as its list of cells. */
+  function sheetRows(data: SourceData, inputs: string, outputs: string, options: Record<string, string>) {
+    const params = makeParameters({ INPUT_CATEGORIES: inputs, OUTPUT_CATEGORIES: outputs, DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', ...options });
+    const outcome = runDea(highs, data, params);
+    const sheets = solutionSheets({ outcome, input: { dmuNames: data.dmus }, params, runDate: new Date(), seconds: 0 });
+    const read = (name: string) =>
+      [...sheetCells(sheets.find((s) => s.name === name)!)].sort((a, b) => a[0] - b[0]).map(([, row]) => [...row].sort((a, b) => a[0] - b[0]));
+    return {
+      scores: read('EfficiencyScores').slice(1),
+      parameterNames: read('Parameters').map((row) => row[0]![1]),
+    };
+  }
+
+  test.each<Record<string, string>>([{}, { CATEGORICAL_CATEGORY: 'level' }])('in the last column, with dummy values %j', (options) => {
+    const { scores, parameterNames } = sheetRows(source(rows), 'x1;x2', 'y;z', { MISSING_VALUES: 'dummy values', ...options });
+    const [header, ...dmus] = scores;
+    const column = options.CATEGORICAL_CATEGORY ? 3 : 2;
+    expect(header!.at(-1)).toEqual([column, 'Missing values']);
+    const notes = Object.fromEntries(dmus.map((row) => [row[0]![1], new Map(row).get(column) ?? null]));
+    expect(notes).toEqual({ A: 'No value for x2', B: null, C: 'No value for y', G: 'No value for x2, y' });
+    // F stays on the Parameters sheet only
+    expect(parameterNames).toContain('F');
+  });
+
+  test('there is no column when the DMUs with gaps are left out', () => {
+    const { scores } = sheetRows(source(rows), 'x1;x2', 'y;z', { MISSING_VALUES: 'leave out' });
+    expect(scores[0]!.map(([, value]) => value)).toEqual(['DMU', 'Efficiency']);
+  });
+
+  test('there is no column for dummy values on complete data', () => {
+    const complete = source({ A: { x: 1, y: 1 }, B: { x: 2, y: 1 } });
+    const { scores } = sheetRows(complete, 'x', 'y', { MISSING_VALUES: 'dummy values' });
+    expect(scores.map((row) => row.length)).toEqual([2, 2, 2]);
+  });
+
+  test('the categories are sorted as on the Parameters sheet, not in the data\'s order', () => {
+    const data = source({ A: { x2: null, x1: 1, O1: null, O2: 1 }, B: { x2: 1, x1: 1, O1: 1, O2: 1 } });
+    const { scores } = sheetRows(data, 'x2;x1', 'O1;O2', { MISSING_VALUES: 'dummy values' });
+    expect(new Map(scores[1]).get(2)).toBe('No value for O1, x2');
+  });
 });

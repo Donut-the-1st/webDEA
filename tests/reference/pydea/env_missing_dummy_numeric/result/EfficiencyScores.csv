@@ -1,29 +1,29 @@
 ﻿
 "input orientation, CRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 1,0.900000
-2,0.600000
+2,0.600000,No value for 7
 2.5,1.000000
-D,0.266667
+D,0.266667,No value for Staff
 5,0.720000
 "output orientation, CRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 1,0.900000
-2,0.600000
+2,0.600000,No value for 7
 2.5,1.000000
-D,0.266667
+D,0.266667,No value for Staff
 5,0.720000
 "input orientation, VRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 1,1.000000
-2,0.625000
+2,0.625000,No value for 7
 2.5,1.000000
-D,0.666667
+D,0.666667,No value for Staff
 5,1.000000
 "output orientation, VRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 1,1.000000
-2,0.727273
+2,0.727273,No value for 7
 2.5,1.000000
-D,0.380952
+D,0.380952,No value for Staff
 5,1.000000

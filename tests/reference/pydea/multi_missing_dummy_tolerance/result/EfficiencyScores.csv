@@ -1,25 +1,25 @@
 ﻿
 "input orientation, CRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 A,0.865000
-B,0.990000
+B,0.990000,No value for I1
 C,1.000000
 D,0.301250
 "output orientation, CRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 A,0.869565
-B,0.990099
+B,0.990099,No value for I1
 C,1.000000
 D,0.325694
 "input orientation, VRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 A,1.000000
-B,0.990000
+B,0.990000,No value for I1
 C,1.000000
 D,1.000000
 "output orientation, VRS"
-DMU,Efficiency
+DMU,Efficiency,Missing values
 A,1.000000
-B,0.990099
+B,0.990099,No value for I1
 C,1.000000
 D,1.000000

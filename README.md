@@ -72,6 +72,8 @@ Not everything can be combined. SBM does not work with the multiplier form, two 
 
 Scores do not depend on the units of the data. The bounds of absolute weight restrictions and price ratios, and the multiplier tolerance, are in the units of the data, so convert them if you change the units. Two phase maximises the sum of the slacks in those units, so its peers and targets can depend on them. Slacks in columns more than about a million times smaller than the largest one count more, because the solver could miss them otherwise.
 
+The units of the two categories A and B of a bound on A/B can't be too far apart. If the bound times the largest value of A, divided by the largest value of B, is more than about 5e14 or less than about 2e-15 (a bound of 0 is allowed), the run stops with a message. Then give A or B in other units, for example in thousands instead of units, and change the bound to match. If DMU sizes differ greatly (the largest value of an input or output is more than 10,000 times its smallest one), this holds for the values of each DMU. Closer to these limits (from about 3e13 or 3e-14), the second phase of two phase can have no solution.
+
 The [pyDEA user guide](https://araith.github.io/pyDEA/) explains the models in more detail. webDEA looks a bit different to pyDEA, but the options mean the same thing.
 
 ## Results

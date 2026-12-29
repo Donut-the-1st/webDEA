@@ -49,8 +49,8 @@ import type { ReturnsToScale } from './params.ts';
 import { formatFloat, formatG } from './pyformat.ts';
 import { isSet } from './restrictions.ts';
 import type { Bound } from './restrictions.ts';
-import { columnScales, dataSizes, dmuScales, modelValues, scaleOf, scaleSpec, sizesDifferGreatly, weightInUserUnits } from './scaling.ts';
-import type { Scales } from './scaling.ts';
+import { columnScales, dataSizes, dmuScales, modelValues, ratioRestrictions, scaleOf, scaleSpec, sizesDifferGreatly, weightInUserUnits } from './scaling.ts';
+import type { RatioRestriction, Scales } from './scaling.ts';
 
 export type Form = 'env' | 'multi' | 'sbm';
 export type ModelOrientation = 'input' | 'output' | 'non';
@@ -70,6 +70,8 @@ export interface ModelSpec {
   virtualBounds: Bound[];
   /** A ratio can have several, see furtherRatioBounds. */
   priceRatioBounds: Bound[];
+  /** The price ratio restrictions as the user wrote them, for messages, see createRatioTexts. */
+  priceRatioTexts?: ReadonlyMap<string, string>;
   superEfficiency: boolean;
   twoPhase: boolean;
   categorical: string | null;
@@ -241,7 +243,7 @@ interface BuiltLp {
 
 // --- envelopment ------------------------------------------------------------
 
-function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales, first: number): BuiltLp {
+function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, ratios: readonly RatioRestriction[], members: readonly number[], scales: Scales, first: number): BuiltLp {
   const { data } = ctx;
   const input = spec.orientation === 'input';
   const { value, ownValue, minusOwnValue } = modelValues(ctx, scales);
@@ -322,25 +324,18 @@ function createEnvelopmentLp(ctx: DeaContext, spec: ModelSpec, members: readonly
   const ratioVars: { variable: Variable; categories: [string, string]; entries: [Constraint, number][] }[] = [];
   // free, as for the other restrictions: a value below 0 means there is no valid score
   if (spec.priceRatioBounds.length) p.setBounds(objVar, null, null);
-  for (const bound of spec.priceRatioBounds) {
-    if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
-    const { numerator, denominator } = bound.key;
+  for (const { numerator, denominator, isLower, multiplier, bound } of ratios) {
     const nominator = rowOf.get(numerator);
     const denominatorRow = rowOf.get(denominator);
     if (!nominator) throw new DeaError(pyRepr(numerator));
     if (!denominatorRow) throw new DeaError(pyRepr(denominator));
-    if (isSet(bound.lower)) {
-      const v = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_lb`), 0, null);
-      p.addToConstraint(nominator, v, -1);
-      p.addToConstraint(denominatorRow, v, bound.lower);
-      ratioVars.push({ variable: v, categories: [numerator, denominator], entries: [[nominator, -1], [denominatorRow, bound.lower]] });
-    }
-    if (isSet(bound.upper)) {
-      const v = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_ub`), 0, null);
-      p.addToConstraint(nominator, v, 1);
-      p.addToConstraint(denominatorRow, v, -bound.upper);
-      ratioVars.push({ variable: v, categories: [numerator, denominator], entries: [[nominator, 1], [denominatorRow, -bound.upper]] });
-    }
+    const variable = p.addVariable(pulp(`price_ratio_category_${numerator}_${denominator}_${isLower ? 'lb' : 'ub'}`), 0, null);
+    const entries: [Constraint, number][] = [
+      [nominator, isLower ? -multiplier : multiplier],
+      [denominatorRow, isLower ? bound : -bound],
+    ];
+    for (const [row, coefficient] of entries) p.addToConstraint(row, variable, coefficient);
+    ratioVars.push({ variable, categories: [numerator, denominator], entries });
   }
 
   const missingInputs = new MissingInputs(ctx, spec.inputs, p);
@@ -493,7 +488,7 @@ export const UNBOUNDED_SECOND_PHASE_NOTE =
 /** Maximum deviation from 1 of the score of a DMU whose own lambda is positive. */
 export const EFFICIENCY_CONSISTENCY_TOLERANCE = 1e-6;
 
-function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales, first: number): BuiltLp {
+function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, ratios: readonly RatioRestriction[], members: readonly number[], scales: Scales, first: number): BuiltLp {
   const { data } = ctx;
   const input = spec.orientation === 'input';
   const { value, ownValue, minusOwnValue } = modelValues(ctx, scales);
@@ -580,20 +575,16 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
   const virtualRows = addRestrictions(spec.virtualBounds, 'Virtual');
   // without missing values an absolute or price ratio restriction is the same for every DMU
   const dmuRestrictions = hasMissing ? [...absRows, ...virtualRows] : virtualRows;
-  const ratioRows: { row: Constraint; numerator: string; denominator: string; bound: number }[] = [];
-  for (const [count, bound] of spec.priceRatioBounds.entries()) {
-    if (bound.key.kind !== 'ratio') throw new DeaError(pyRepr(bound.key.category));
-    const { numerator, denominator } = bound.key;
-    const nom = weightOf(numerator);
-    const den = weightOf(denominator);
-    if (isSet(bound.lower)) {
-      const row = p.addConstraint(`Price_ratio_lower_bound_constraint_${count}`, [[nom, 1], [den, -bound.lower]], 'GE', 0);
-      ratioRows.push({ row, numerator, denominator, bound: bound.lower });
-    }
-    if (isSet(bound.upper)) {
-      const row = p.addConstraint(`Price_ratio_upper_bound_constraint_${count}`, [[nom, 1], [den, -bound.upper]], 'LE', 0);
-      ratioRows.push({ row, numerator, denominator, bound: bound.upper });
-    }
+  const ratioRows: { row: Constraint; restriction: RatioRestriction }[] = [];
+  for (const restriction of ratios) {
+    const { numerator, denominator, isLower, multiplier, bound, position } = restriction;
+    const row = p.addConstraint(
+      `Price_ratio_${isLower ? 'lower' : 'upper'}_bound_constraint_${position}`,
+      [[weightOf(numerator), multiplier], [weightOf(denominator), -bound]],
+      isLower ? 'GE' : 'LE',
+      0,
+    );
+    ratioRows.push({ row, restriction });
   }
 
   // _get_variable_scales: mean absolute scaled value of each category over the LP's DMUs
@@ -626,10 +617,10 @@ function createMultiplierLp(ctx: DeaContext, spec: ModelSpec, members: readonly 
         p.setRhs(r.row, relaxed ? 0 : r.bound);
       }
       if (hasMissing) {
-        for (const r of ratioRows) {
+        for (const { row, restriction: r } of ratioRows) {
           const relaxed = ctx.isMissing(dmu, r.numerator) || ctx.isMissing(dmu, r.denominator);
-          p.setCoefficient(r.row, weightOf(r.numerator), relaxed ? 0 : 1);
-          p.setCoefficient(r.row, weightOf(r.denominator), relaxed ? 0 : -r.bound);
+          p.setCoefficient(row, weightOf(r.numerator), relaxed ? 0 : r.multiplier);
+          p.setCoefficient(row, weightOf(r.denominator), relaxed ? 0 : -r.bound);
         }
       }
     },
@@ -851,8 +842,9 @@ function createSbmLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[
  */
 function createLp(ctx: DeaContext, spec: ModelSpec, members: readonly number[], scales: Scales, first: number): BuiltLp {
   const scaled = scaleSpec(spec, scales);
-  if (spec.form === 'env') return createEnvelopmentLp(ctx, scaled, members, scales, first);
-  if (spec.form === 'multi') return createMultiplierLp(ctx, scaled, members, scales, first);
+  const ratios = ratioRestrictions(spec, scales);
+  if (spec.form === 'env') return createEnvelopmentLp(ctx, scaled, ratios, members, scales, first);
+  if (spec.form === 'multi') return createMultiplierLp(ctx, scaled, ratios, members, scales, first);
   return createSbmLp(ctx, scaled, members, scales);
 }
 

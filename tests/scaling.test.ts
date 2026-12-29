@@ -5,11 +5,11 @@
  * tests (tests/test_data_scales.py), on the same data.
  */
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { checkRadialResult, makeParameters, runDea, solveEnvelopment, solveMultiplier } from '../src/core/index.ts';
+import { checkRadialResult, DeaError, makeParameters, runDea, solveEnvelopment, solveMultiplier } from '../src/core/index.ts';
 import type { DeaData, ModelOutcome, RunOptions } from '../src/core/index.ts';
 import { createContext, runModel } from '../src/core/models.ts';
 import type { ModelSpec } from '../src/core/models.ts';
-import { columnScales, dataSizes, dmuScales, nearestPowerOfTwo, scaleOf, scaleSpec, sizesDifferGreatly } from '../src/core/scaling.ts';
+import { columnScales, dataSizes, dmuScales, nearestPowerOfTwo, ratioMultiplier, scaleOf, scaleSpec, sizesDifferGreatly } from '../src/core/scaling.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { LpProblem } from '../src/solver/problem.ts';
@@ -268,10 +268,16 @@ const hasScoreFromWeights = (options: Options) =>
   !options.PRICE_RATIO_RESTRICTIONS;
 
 describe('results are in the units of the data', () => {
-  test.each(Object.keys(OPTIONS))('the units do not matter: %s', (name) => {
+  const names = Object.keys(OPTIONS);
+  const withPriceRatios = names.filter((name) => OPTIONS[name]!.PRICE_RATIO_RESTRICTIONS);
+  test.each([
+    ...names.map((name) => [name, FACTORS] as const),
+    ...withPriceRatios.map((name) => [name, { I1: 1e12, I2: 1e-8, O1: 1, O2: 1 }] as const),
+    ...withPriceRatios.map((name) => [name, { I1: 1e-8, I2: 1e11, O1: 1, O2: 1 }] as const),
+  ])('the units do not matter: %s, data times %o', (name, factors) => {
     const options = OPTIONS[name]!;
     const plain = runOptions(options);
-    const changed = runOptions(options, FACTORS);
+    const changed = runOptions(options, factors);
     expect(Object.values(plain.status)).toContain('optimal');
     expect(changed.status).toEqual(plain.status);
     for (const dmu of DMUS) {
@@ -871,6 +877,193 @@ describe('an LP for each DMU', () => {
     expect(() => runWith({ onDmuSolved })).toThrow('failed');
     expect(solved).toBe(1);
     allDisposed();
+  });
+});
+
+// --- price ratios of columns in very different units ---------------------------
+
+describe('the number that a price ratio restriction is multiplied by', () => {
+  test.each([
+    [0, 0], [1, 0], [2 ** 20, 0], [2 ** -20, 0], [-(2 ** 20), 0], [2 ** 21, -1], [-(2 ** 21), -1], [1.4 * 2 ** 21, -1],
+    [1.5 * 2 ** 21, -2], [2 ** 49, -29], [1.4 * 2 ** 49, -29], [2 ** -21, 20], [-(2 ** -21), 20], [2 ** -49, 20],
+  ])('for a bound of %s it is 2 ** %s', (bound, exponent) => {
+    expect(ratioMultiplier(bound)).toBe(2 ** exponent);
+  });
+
+  test.each([1.5 * 2 ** 49, 2 ** 50, -(2 ** 50), 2 ** 70, Infinity, 0.99 * 2 ** -49, -(2 ** -50), 2 ** -70])('a bound of %s is beyond the limit', (bound) => {
+    expect(ratioMultiplier(bound)).toBeNull();
+  });
+});
+
+describe('price ratios of columns in very different units', () => {
+  type Units = readonly [number, number];
+  /** The scores without restrictions, with A alone and with B alone. */
+  const FREE = [11 / 14, 1, 1, 1];
+  const ONLY_A = [3 / 8, 1 / 2, 1, 3 / 7];
+  const ONLY_B = [1 / 2, 5 / 9, 2 / 9, 1];
+  // The scales of A and B are 8 times their units. So with units that are
+  // powers of 2, a bound of 1 becomes the first unit divided by the second
+  // one. The units are so far apart that this bound makes one of the inputs
+  // worthless or has no effect
+  const FAR: Units = [2 ** 24, 2 ** -25]; // just inside the limit
+  const FAR_REVERSED: Units = [FAR[1], FAR[0]];
+  const TOO_FAR: Units = [2 ** 25, 2 ** -25]; // just outside
+  const TOO_FAR_REVERSED: Units = [TOO_FAR[1], TOO_FAR[0]];
+
+  const FORMS = ['env', 'multi'].flatMap((form) => ['input', 'output'].map((orientation) => [form, orientation] as const));
+  const inEachForm = <T extends readonly unknown[]>(cases: readonly T[]) => cases.flatMap((c) => FORMS.map((f) => [...f, ...c] as const));
+
+  function ratioRows([aUnit, bUnit]: Units, extra: [number | null, number | null, number][] = []): Rows {
+    const values: [number | null, number | null, number][] = [[4, 2, 3], [5, 3, 5], ...extra, [2, 6, 4], [7, 2, 6]];
+    return Object.fromEntries(
+      values.map(([a, b, O], d) => [`D${d}`, { A: a === null ? null : a * aUnit, B: b === null ? null : b * bUnit, O }]),
+    );
+  }
+  const runRatios = (rows: Rows, restrictions: string, form: string, orientation: string, options: Options = {}, runOptions: RunOptions = {}) =>
+    run(rows, { ...options, DEA_FORM: form, ORIENTATION: orientation, PRICE_RATIO_RESTRICTIONS: restrictions }, ['A', 'B'], ['O'], runOptions);
+  function expectScores(result: Result, expected: readonly number[]): void {
+    expect(Object.keys(result.scores)).toHaveLength(expected.length);
+    expected.forEach((score, d) => expectNear(result.scores[`D${d}`]!, score, 1e-6, `D${d}`));
+  }
+  /** The run stops with pyDEA's message, and leaves no HiGHS model. */
+  function expectStop(restriction: string, ...args: Parameters<typeof runRatios>): void {
+    const created = vi.spyOn(highs, 'createModel');
+    let message = '';
+    try {
+      runRatios(...args);
+    } catch (error) {
+      expect(error).toBeInstanceOf(DeaError);
+      message = (error as DeaError).message;
+    }
+    expect(message).toBe(
+      `Price ratio restriction <${restriction}> can't be used, because the units of A and B are too far apart for this bound. ` +
+        'Give one of them in other units (for example in thousands instead of units) and change the bound to match.',
+    );
+    for (const { value } of created.mock.results) expect(value.disposed).toBe(true);
+  }
+
+  test.each(
+    inEachForm<[Units, string, number[]]>([
+      [FAR, 'A/B <= 1', FREE],
+      [FAR, 'A/B >= 1', ONLY_A],
+      [FAR, 'A/B >= 1; A/B <= 1.2', ONLY_A],
+      [FAR_REVERSED, 'A/B >= 1', FREE],
+      [FAR_REVERSED, 'A/B <= 1', ONLY_B],
+      [FAR_REVERSED, 'A/B >= 1; A/B <= 1.2', ONLY_B],
+      [[1e9, 1e-3], 'A/B >= 5', ONLY_A],
+      [[1, 1e10], 'A/B <= 5', ONLY_B],
+    ]),
+  )('are used inside the limit (%s, %s, units %j, %s, scores %j)', (form, orientation, units, restrictions, expected) => {
+    expectScores(runRatios(ratioRows(units), restrictions, form, orientation), expected);
+  });
+
+  test.each(
+    inEachForm<[Units, string]>([
+      [TOO_FAR, 'A/B <= 1'],
+      [TOO_FAR, 'A/B >= 1'],
+      [TOO_FAR, '1 >= A/B'],
+      [TOO_FAR_REVERSED, 'A/B <= 1'],
+      [TOO_FAR_REVERSED, 'A/B >= 1'],
+      [[1e12, 1e-4], 'A/B <= 5'],
+      [[1e12, 1e-4], 'A/B >= 5'],
+      [[1e-4, 1e12], 'A/B <= 5'],
+      [[1e200, 1e-200], 'A/B <= 5'],
+      [[1e-200, 1e200], 'A/B <= 5'],
+    ]),
+  )('stop the run outside the limit (%s, %s, units %j, %s)', (form, orientation, units, restriction) => {
+    expectStop(restriction, ratioRows(units), restriction, form, orientation);
+  });
+
+  test.each(FORMS)('several bounds on one ratio (%s, %s)', (form, orientation) => {
+    // B's weight is free in sign, and the bounds make it 0 or more
+    const options = { WEAKLY_DISPOSAL_CATEGORIES: 'B' };
+    expectScores(runRatios(ratioRows(FAR), 'A/B <= 1; A/B <= 0.5', form, orientation, options), FREE);
+    // only the further bound is beyond the limit
+    expectStop('A/B <= 2', ratioRows(FAR), 'A/B <= 2; A/B <= 1', form, orientation, options);
+    expectStop('A/B >= 0.5', ratioRows(FAR_REVERSED), 'A/B >= 1; A/B >= 0.5', form, orientation, options);
+  });
+
+  test.each(
+    inEachForm<[Units, Units, string, number[]]>([
+      [FAR, TOO_FAR, 'A/B >= 1', ONLY_A],
+      [FAR, TOO_FAR, 'A/B <= 1', FREE],
+      [FAR_REVERSED, TOO_FAR_REVERSED, 'A/B <= 1', ONLY_B],
+    ]),
+  )('and DMUs of very different sizes (%s, %s, units %j and %j, %s, scores %j)', (form, orientation, units, tooFar, restriction, expected) => {
+    // D1 is made 2 ** 17 times larger, which changes no score with CRS, but
+    // gives each DMU its own scales. Its A is 2 times its B in these units,
+    // and D2's is about 1/4 times, so the limit is reached earlier
+    const rows = (factor: number, given: Units) => {
+      const data = ratioRows(given.map((unit) => unit * (unit > 1 ? factor : 1)) as [number, number]);
+      data.D1 = Object.fromEntries(Object.entries(data.D1!).map(([c, value]) => [c, value! * 2 ** 17]));
+      return data;
+    };
+    expectScores(runRatios(rows(1 / 8, units), restriction, form, orientation), expected);
+    expectStop(restriction, rows(8, tooFar), restriction, form, orientation);
+  });
+
+  test.each(['env', 'multi'])('one DMU with values too far apart (%s)', (form) => {
+    // the units are the same, but D1's own scales are 2 ** 50 times apart
+    const rows = ratioRows([1, 1]);
+    rows.D1 = { A: 2 ** 27, B: 2 ** -23, O: 3 };
+    // D0 and D3 are solved first (pyDEA's code order). Their HiGHS models are disposed too
+    let solved = 0;
+    const created = vi.spyOn(highs, 'createModel');
+    expectStop('A/B <= 1', rows, 'A/B <= 1', form, 'input', {}, { control: { onDmuSolved: () => void solved++ } });
+    expect(solved).toBe(2);
+    expect(created).toHaveBeenCalled();
+    // B is worth at least as much as A, so the others can't compete with D1
+    rows.D1.B = 2 ** -22;
+    expectScores(runRatios(rows, 'A/B <= 1', form, 'input'), [0.75, 1, 0.75, 1]);
+  });
+
+  test.each(
+    inEachForm<[Units, Units, string, number[]]>([
+      [FAR, TOO_FAR, 'A/B >= 1', ONLY_A],
+      [FAR_REVERSED, TOO_FAR_REVERSED, 'A/B <= 1', ONLY_B],
+    ]),
+  )('with a gap (%s, %s, units %j and %j, %s, scores %j)', (form, orientation, units, tooFar, restriction, expected) => {
+    // D2 has no value for A, so its restriction is relaxed, and put back for
+    // the DMUs after it. Its score is 5 / 4 over 6 / 2
+    const gap: [number | null, number, number][] = [[null, 4, 5]];
+    const options = { missing: 'yes' };
+    expectScores(runRatios(ratioRows(units, gap), restriction, form, orientation, options), [...expected.slice(0, 2), 5 / 12, ...expected.slice(2)]);
+    expectStop(restriction, ratioRows(tooFar, gap), restriction, form, orientation, options);
+  });
+
+  test.each(['env', 'multi'])('a zero and a large unit (%s)', (form) => {
+    // D1 has no B, so it can only use A, and B is worth at least twice as much
+    // as A. The others have no use for A
+    const rows = ratioRows([1, 1e9]);
+    rows.D1!.B = 0;
+    expectScores(runRatios(rows, 'A/B <= 0.5', form, 'input'), [0, 1, 0, 0]);
+  });
+
+  test.each(['input', 'output'])('two phase (%s)', (orientation) => {
+    // B is worth almost nothing, so D4, which is D2 with more B, has score 1
+    // too, and the second phase must solve every DMU
+    const rows = (units: Units) => {
+      const data = ratioRows(units);
+      data.D4 = { ...data.D2!, B: data.D2!.B! * 1.25 };
+      return data;
+    };
+    const options = { MAXIMIZE_SLACKS: 'yes' };
+    // closer to the limit, slacks can be too large for the solver
+    const result = runRatios(rows([2 ** 20, 2 ** -20]), 'A/B >= 1', 'env', orientation, options);
+    expectNear(result.scores.D4!, 1, 1e-6);
+    expect(result.second!.dmus.map((d) => d.status)).toEqual(Array(5).fill('optimal'));
+    expectStop('A/B >= 1', rows(TOO_FAR), 'A/B >= 1', 'env', orientation, options);
+  });
+
+  test('a model made without the texts of its restrictions describes them', () => {
+    const spec: ModelSpec = {
+      ...sizesSpec('env'),
+      inputs: ['A', 'B'],
+      outputs: ['O'],
+      priceRatioBounds: [{ key: { kind: 'ratio', numerator: 'A', denominator: 'B' }, lower: null, upper: 5 }],
+    };
+    const ctx = createContext(highs, dataOf(ratioRows([1e12, 1e-4])));
+    expect(() => runModel(ctx, spec, ctx.codeOrder)).toThrow('Price ratio restriction <A/B <= 5> can\'t be used');
   });
 });
 

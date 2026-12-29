@@ -206,12 +206,20 @@ test.each([
 });
 
 test.each([
-  ['a price ratio of 1e16', { DEA_FORM: 'env', PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1e16' }, data.values, 'constraints'],
+  ['an absolute bound of 9e19', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0', ABS_WEIGHT_RESTRICTIONS: 'O1 >= 9e19' }, data.values, 'constraints'],
   ['a multiplier tolerance of 1e25', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '1e25' }, data.values, 'variables'],
 ] as const)('values HiGHS refuses stop the run: %s', (_, parameters, values, what) => {
   // pyDEA: "HiGHS: cannot add the <what>, check for very large coefficients"
   expect(messageOf({ ...parameters }, values.map((r) => [...r]))).toBe(
     `The solver cannot accept the linear program: check the data and the weight restrictions for very large values (1e15 or more) or values very close to 0. (HiGHS: cannot add the ${what}, check for very large coefficients)`,
+  );
+});
+
+test.each(['env', 'multi'])('a price ratio of 1e16 stops the run (%s)', (form) => {
+  // pyDEA 0b63c19 gives the same message (tests/scaling.test.ts covers the limits)
+  expect(messageOf({ DEA_FORM: form, MULTIPLIER_MODEL_TOLERANCE: '0', PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1e16' })).toBe(
+    "Price ratio restriction <O1/I1 >= 1e16> can't be used, because the units of O1 and I1 are too far apart for this bound. " +
+      'Give one of them in other units (for example in thousands instead of units) and change the bound to match.',
   );
 });
 

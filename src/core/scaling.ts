@@ -11,7 +11,9 @@
  *
  * - an absolute bound on the weight of A, multiplied by a;
  * - a virtual bound as it is;
- * - a bound on the price ratio A/B, multiplied by a / b;
+ * - a bound on the price ratio A/B, multiplied by a / b (the whole restriction
+ *   is then multiplied by a number that keeps its coefficients in the solver's
+ *   range, see ratioMultiplier);
  * - the multiplier tolerance of A's weight, multiplied by a;
  * - the slack of A in the second phase of two phase counted a times (all then
  *   divided by the same number), so that the sum of slacks in the user's units
@@ -31,6 +33,9 @@
  * and nothing else keeps them.
  */
 import type { DeaContext, ModelSpec } from './models.ts';
+import { DeaError, pyRepr } from './params.ts';
+import { formatG } from './pyformat.ts';
+import { isSet, ratioTextKey } from './restrictions.ts';
 import type { Bound } from './restrictions.ts';
 
 /**
@@ -67,6 +72,18 @@ export const SMALLEST_UNSCALED_VALUE = 1e-9;
  * about 1e-8 or more after scaling.
  */
 export const LARGEST_OWN_SCALE_RATIO = 2 ** 26;
+
+/**
+ * A price ratio restriction is used as it is if its converted bound is at most
+ * this and at least 1 / this. The larger coefficient of any other is about this.
+ */
+export const LARGEST_RATIO_COEFFICIENT = 2 ** 20;
+
+/**
+ * The smaller coefficient of a price ratio restriction is never below this,
+ * because HiGHS takes matrix entries of 1e-9 or less as 0.
+ */
+export const SMALLEST_RATIO_COEFFICIENT = 2 ** -29;
 
 /** The scale of each input and output. */
 export type Scales = ReadonlyMap<string, number>;
@@ -229,6 +246,72 @@ export function scaleSpec(spec: ModelSpec, scales: Scales): ModelSpec {
     return { key, lower: times(bound.lower, factor), upper: times(bound.upper, factor) };
   };
   return { ...spec, absBounds: spec.absBounds.map(scaled), priceRatioBounds: spec.priceRatioBounds.map(scaled) };
+}
+
+/**
+ * The number that a price ratio restriction is multiplied by (pyDEA's
+ * get_ratio_multiplier): a power of 2, or 1 for bounds that need no change. A
+ * restriction A/B <= bound has the coefficients 1 and bound. If the units of A
+ * and B are very different, the converted bound can be so large that HiGHS
+ * refuses it, or so small that HiGHS takes it as 0, which would change the
+ * restriction. Multiplying both coefficients by the same power of 2 changes
+ * nothing else. It is null if one of them would be below
+ * SMALLEST_RATIO_COEFFICIENT.
+ */
+export function ratioMultiplier(bound: number): number | null {
+  const size = Math.abs(bound);
+  if (size === 0 || (size >= 1 / LARGEST_RATIO_COEFFICIENT && size <= LARGEST_RATIO_COEFFICIENT)) return 1;
+  if (!Number.isFinite(size)) return null;
+  const multiplier = LARGEST_RATIO_COEFFICIENT / Math.max(1, nearestPowerOfTwo(size));
+  return multiplier * Math.min(1, size) < SMALLEST_RATIO_COEFFICIENT ? null : multiplier;
+}
+
+/**
+ * A price ratio restriction on the weights of scaled data:
+ * multiplier * wA >= bound * wB for a lower bound, and <= for an upper bound.
+ */
+export interface RatioRestriction {
+  numerator: string;
+  denominator: string;
+  isLower: boolean;
+  multiplier: number;
+  /** The converted bound, times the multiplier. */
+  bound: number;
+  /** The position of its bound in priceRatioBounds. */
+  position: number;
+}
+
+/**
+ * The price ratio restrictions of a specification in the user's units,
+ * converted for scaled data (pyDEA's get_ratio_coefficients), in the order in
+ * which the models add them. Throws pyDEA's message if the scales of A and B
+ * are too far apart for a bound.
+ */
+export function ratioRestrictions(spec: ModelSpec, scales: Scales): RatioRestriction[] {
+  const scaled = scaleSpec(spec, scales).priceRatioBounds;
+  return spec.priceRatioBounds.flatMap((original, position) => {
+    const { key } = original;
+    if (key.kind !== 'ratio') throw new DeaError(pyRepr(key.category));
+    const { numerator, denominator } = key;
+    return (['lower', 'upper'] as const).flatMap((side) => {
+      const old = original[side];
+      const bound = scaled[position]![side];
+      if (!isSet(old) || !isSet(bound)) return [];
+      const isLower = side === 'lower';
+      const multiplier = ratioMultiplier(bound);
+      // a bound can also become 0 only because it is so small
+      if (multiplier === null || (bound === 0 && old !== 0)) {
+        const text =
+          spec.priceRatioTexts?.get(ratioTextKey(numerator, denominator, isLower, old)) ??
+          `${numerator}/${denominator} ${isLower ? '>=' : '<='} ${formatG(old)}`;
+        throw new DeaError(
+          `Price ratio restriction <${text}> can't be used, because the units of ${numerator} and ${denominator} are too far apart for this bound. ` +
+            'Give one of them in other units (for example in thousands instead of units) and change the bound to match.',
+        );
+      }
+      return [{ numerator, denominator, isLower, multiplier, bound: multiplier * bound, position }];
+    });
+  });
 }
 
 /** A bound times a factor. A bound that is not set or is 0 stays as it is. */

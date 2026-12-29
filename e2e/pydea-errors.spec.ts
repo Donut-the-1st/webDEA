@@ -51,6 +51,7 @@ const EXPECTED: Record<string, Expected> = {
   error_bad_orientation: { warning: radioDefault('ORIENTATION') },
   error_bad_rts: { warning: radioDefault('RETURN_TO_SCALE') },
   error_empty_rts: { warning: radioDefault('RETURN_TO_SCALE') },
+  error_categorical_is_input: { warning: 'Category: <Nurses> cannot be chosen as a categorical variable' },
   error_categorical_unknown: { warning: 'Category: <Beds> cannot be chosen as a categorical variable' },
   error_constraint_category: unusable('Absolute', 'Beds <= 1', 'There is no column called Beds.'),
   error_constraint_syntax: unusable('Absolute', 'Doctors = 1', 'Unexpected constraint type, supported types >= and <='),

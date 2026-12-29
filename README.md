@@ -69,6 +69,8 @@ An empty cell means "not recorded". With dummy values, a DMU with a gap is score
 
 Not everything can be combined. SBM does not work with the multiplier form, two phase, super efficiency or weight restrictions.
 
+Scores do not depend on the units of the data. The bounds of absolute weight restrictions and price ratios, and the multiplier tolerance, are in the units of the data, so convert them if you change the units. Two phase maximises the sum of the slacks in those units, so its peers and targets can depend on them.
+
 The [pyDEA user guide](https://araith.github.io/pyDEA/) explains the models in more detail. webDEA looks a bit different to pyDEA, but the options mean the same thing.
 
 ## Results

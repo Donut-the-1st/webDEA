@@ -218,8 +218,8 @@ test.each([
 test.each(['env', 'multi'])('a price ratio of 1e16 stops the run (%s)', (form) => {
   // pyDEA 0b63c19 gives the same message (tests/scaling.test.ts covers the limits)
   expect(messageOf({ DEA_FORM: form, MULTIPLIER_MODEL_TOLERANCE: '0', PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1e16' })).toBe(
-    "Price ratio restriction <O1/I1 >= 1e16> can't be used, because the units of O1 and I1 are too far apart for this bound. " +
-      'Give one of them in other units (for example in thousands instead of units) and change the bound to match.',
+    "Price ratio restriction <O1/I1 >= 1e16> can't be used, because its bound is far too large or far too small for the values of O1 and I1. " +
+      'Check that the bound is in the units of the data, then correct it or remove the restriction.',
   );
 });
 

@@ -936,8 +936,8 @@ describe('price ratios of columns in very different units', () => {
       message = (error as DeaError).message;
     }
     expect(message).toBe(
-      `Price ratio restriction <${restriction}> can't be used, because the units of A and B are too far apart for this bound. ` +
-        'Give one of them in other units (for example in thousands instead of units) and change the bound to match.',
+      `Price ratio restriction <${restriction}> can't be used, because its bound is far too large or far too small for the values of A and B. ` +
+        'Check that the bound is in the units of the data, then correct it or remove the restriction.',
     );
     for (const { value } of created.mock.results) expect(value.disposed).toBe(true);
   }

@@ -284,8 +284,8 @@ export interface RatioRestriction {
 /**
  * The price ratio restrictions of a specification in the user's units,
  * converted for scaled data (pyDEA's get_ratio_coefficients), in the order in
- * which the models add them. Throws pyDEA's message if the scales of A and B
- * are too far apart for a bound.
+ * which the models add them. Throws pyDEA's message if a bound is
+ * far too large or far too small for the values of A and B.
  */
 export function ratioRestrictions(spec: ModelSpec, scales: Scales): RatioRestriction[] {
   const scaled = scaleSpec(spec, scales).priceRatioBounds;
@@ -305,8 +305,8 @@ export function ratioRestrictions(spec: ModelSpec, scales: Scales): RatioRestric
           spec.priceRatioTexts?.get(ratioTextKey(numerator, denominator, isLower, old)) ??
           `${numerator}/${denominator} ${isLower ? '>=' : '<='} ${formatG(old)}`;
         throw new DeaError(
-          `Price ratio restriction <${text}> can't be used, because the units of ${numerator} and ${denominator} are too far apart for this bound. ` +
-            'Give one of them in other units (for example in thousands instead of units) and change the bound to match.',
+          `Price ratio restriction <${text}> can't be used, because its bound is far too large or far too small for the values of ${numerator} and ${denominator}. ` +
+            'Check that the bound is in the units of the data, then correct it or remove the restriction.',
         );
       }
       return [{ numerator, denominator, isLower, multiplier, bound: multiplier * bound, position }];

@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { makeParameters, parameterItems } from '../src/core/params.ts';
-import { boundsOf, checkRestriction, chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, readRestriction, renameCategories, restrictionCategories, restrictionProblem } from '../src/core/restrictions.ts';
+import { boundsOf, furtherRatioBounds, checkRestriction, chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, readRestriction, renameCategories, restrictionCategories, restrictionProblem } from '../src/core/restrictions.ts';
 import type { Restriction, RestrictionKind } from '../src/core/restrictions.ts';
 
 const NAMES = new Set(['I1', 'I2', 'I3', 'O1', 'Cost/unit']);
@@ -228,4 +228,21 @@ test('chosenCategories: the inputs and outputs, once there are both', () => {
 test('parameterItems keeps the order and repeated items', () => {
   expect(parameterItems('c <= 1;; a <= 1 ; b <= 1; a <= 1;')).toEqual(['c <= 1', 'a <= 1', 'b <= 1', 'a <= 1']);
   expect(parameterItems('')).toEqual([]);
+});
+
+test('furtherRatioBounds: every other bound on a ratio with a weakly disposable denominator, in the order typed', () => {
+  const ratio = (categories: string[], isLower: boolean, bound: number) => ({ kind: RATIO, categories, isLower, bound }) as const;
+  const I1_I2 = ['I1', 'I2'];
+  const restrictions = [
+    ...([[false, 7], [false, 5], [true, 1], [false, 7], [true, 2], [false, 6], [true, 2]] as const).map(([isLower, bound]) => ratio(I1_I2, isLower, bound)),
+    ratio(['I2', 'O1'], false, 3),
+  ];
+  const key = { kind: 'ratio', numerator: 'I1', denominator: 'I2' };
+  expect(furtherRatioBounds(restrictions, new Set(['I2', 'O1']))).toEqual([
+    { key, lower: null, upper: 7 },
+    { key, lower: 1, upper: null },
+    { key, lower: null, upper: 6 },
+  ]);
+  // the weight of I2 can't be negative
+  expect(furtherRatioBounds(restrictions, new Set(['I1', 'O1']))).toEqual([]);
 });

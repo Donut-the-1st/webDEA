@@ -16,7 +16,7 @@ import { createContext, isEfficient, runModel } from './models.ts';
 import type { DeaContext, DmuStatus, ModelOrientation, ModelRun, ModelSolution, ModelSpec, RunControl } from './models.ts';
 import { DeaError, isOn, parameterList, parseReturnsToScale, pyFloat, pyRepr, pyStrip } from './params.ts';
 import type { Parameters, ReturnsToScale } from './params.ts';
-import { createBounds, describeRestrictionProblems } from './restrictions.ts';
+import { createBounds, createRatioBounds, describeRestrictionProblems } from './restrictions.ts';
 import type { RestrictionKind } from './restrictions.ts';
 import { formatFloat } from './pyformat.ts';
 import { describeBadCells } from './bad-cells.ts';
@@ -286,7 +286,7 @@ function createSpec(
   const bounds = (kind: RestrictionKind) => createBounds(parameterList(params[kind]), categorySet, kind);
   const absBounds = bounds('ABS_WEIGHT_RESTRICTIONS');
   const virtualBounds = bounds('VIRTUAL_WEIGHT_RESTRICTIONS');
-  const priceRatioBounds = bounds('PRICE_RATIO_RESTRICTIONS');
+  const priceRatioBounds = createRatioBounds(parameterList(params.PRICE_RATIO_RESTRICTIONS), categorySet, weak);
   const twoPhase = isOn(params.MAXIMIZE_SLACKS);
   if (twoPhase && form === 'multi') throw new DeaError("Two phase model doesn't work with multiplier model");
   // the second phase does not take these restrictions into account

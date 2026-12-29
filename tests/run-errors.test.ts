@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { DeaError, makeParameters, runDea } from '../src/core/index.ts';
-import type { DeaData } from '../src/core/index.ts';
+import type { DeaData, SourceData } from '../src/core/index.ts';
 import { createBounds } from '../src/core/restrictions.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
@@ -521,4 +521,104 @@ describe('a categorical variable that is also an input or output', () => {
   test('a name that is only part of an input is another name', () => {
     expect(messageOf({ DEA_FORM: 'env', CATEGORICAL_CATEGORY: 'I' })).toBe('Category <I> does not exist');
   });
+});
+
+describe('several bounds on a price ratio with a weakly disposable denominator', () => {
+  // with I2 weakly disposable, its weight can be negative. A larger upper bound
+  // or a smaller lower bound on I3/I2 is then the stricter one
+  const ratioData: SourceData = {
+    dmus: ['A', 'B', 'C'],
+    categories: ['I1', 'I2', 'I3', 'O1'],
+    values: [[1, 1, 1, 3], [2, 6, 6, 3], [3, 5, 2, 5]],
+  };
+  const run = (DEA_FORM: string, restrictions: string, parameters: Record<string, string> = {}, source: SourceData = ratioData) =>
+    runDea(
+      highs,
+      source,
+      makeParameters({
+        INPUT_CATEGORIES: 'I1;I2;I3',
+        OUTPUT_CATEGORIES: 'O1',
+        RETURN_TO_SCALE: 'CRS',
+        ORIENTATION: 'input',
+        MULTIPLIER_MODEL_TOLERANCE: '0',
+        WEAKLY_DISPOSAL_CATEGORIES: 'I2',
+        DEA_FORM,
+        PRICE_RATIO_RESTRICTIONS: restrictions,
+        ...parameters,
+      }),
+    ).models;
+  const scores = (...args: Parameters<typeof run>) => Object.fromEntries(run(...args)[0]!.dmus.map((d) => [d.name, d.efficiency]));
+  /** The bounds the LP is built from, in order. */
+  const bounds = (...args: Parameters<typeof run>) =>
+    run(...args)[0]!.spec.priceRatioBounds.map(({ key, lower, upper }) => [key.kind === 'ratio' ? `${key.numerator}/${key.denominator}` : key.category, lower, upper]);
+  const nearScores = (expected: Record<string, number>) => Object.fromEntries(Object.entries(expected).map(([name, value]) => [name, expect.closeTo(value, 9)]));
+
+  describe.each(FORMS)('%s form', (form) => {
+    test.each(['I3/I2 <= 0; I3/I2 <= 0.5', 'I3/I2 <= 0.5; I3/I2 <= 0'])('every upper bound is used: %s', (restrictions) => {
+      // 0.5 keeps the weight of I2 from being negative, then 0 leaves out I3.
+      // The best weight of I2 is 0, so the scores compare O1 / I1 with A's
+      expect(scores(form, restrictions)).toEqual(nearScores({ A: 1, B: 1 / 2, C: 5 / 9 }));
+      // with 0 alone, I2 has a negative weight
+      expect(scores(form, 'I3/I2 <= 0')).toEqual(nearScores({ A: 1, B: 1, C: 2 / 3 }));
+    });
+
+    test.each(['I3/I2 >= -0.5; I3/I2 >= -2', 'I3/I2 >= -2; I3/I2 >= -0.5'])('every lower bound is used: %s', (restrictions) => {
+      // -2 keeps the sum s of the weights of I2 and I3 from being negative. B
+      // has 2 * w1 + 6 * s for the same output as A's w1 + s: 1 / 2 at most
+      expect(scores(form, restrictions)).toEqual(nearScores({ A: 1, B: 1 / 2, C: 1 }));
+      expect(scores(form, 'I3/I2 >= -0.5')).toEqual(nearScores({ A: 1, B: 1, C: 1 }));
+    });
+
+    test.each([
+      ['I3/I2 <= 0.5; I3/I2 <= 0.50; 0.5 >= I3/I2', 'I3/I2 <= 0.5'],
+      ['I3/I2 >= -2; -2.0 <= I3/I2', 'I3/I2 >= -2'],
+    ])('equal bounds give one constraint: %s', (repeated, single) => {
+      expect(bounds(form, repeated)).toEqual(bounds(form, single));
+      expect(run(form, repeated)[0]!.dmus).toEqual(run(form, single)[0]!.dmus);
+    });
+
+    test.each(['', 'I1', 'I3', 'I1;I3;O1'])('only the stricter is used if the denominator is not weakly disposable: <%s>', (WEAKLY_DISPOSAL_CATEGORIES) => {
+      const repeated = 'I3/I2 <= 0.5; I3/I2 <= 0; I3/I2 >= -2; I3/I2 >= -0.5';
+      expect(bounds(form, repeated, { WEAKLY_DISPOSAL_CATEGORIES })).toEqual([['I3/I2', -0.5, 0]]);
+      expect(run(form, repeated, { WEAKLY_DISPOSAL_CATEGORIES })[0]!.dmus).toEqual(run(form, 'I3/I2 <= 0; I3/I2 >= -0.5', { WEAKLY_DISPOSAL_CATEGORIES })[0]!.dmus);
+    });
+
+    test('the further bounds come after the first ones, in the order typed', () => {
+      expect(bounds(form, 'I3/I2 <= 0.5; I1/I2 <= 9; I3/I2 <= 0; I1/I2 <= 4; I3/I2 <= 3; I1/I2 <= 7')).toEqual([
+        ['I3/I2', null, 0],
+        ['I1/I2', null, 4],
+        ['I3/I2', null, 0.5],
+        ['I1/I2', null, 9],
+        ['I3/I2', null, 3],
+        ['I1/I2', null, 7],
+      ]);
+    });
+
+    test('every bound is relaxed for a missing value', () => {
+      // D has no I3, so its own LP has no restriction left
+      const source: SourceData = { ...ratioData, dmus: [...ratioData.dmus, 'D'], values: [...ratioData.values, [2, 3, null, 4]] };
+      const options = { MISSING_VALUES: 'dummy values' };
+      const restricted = scores(form, 'I3/I2 <= 0; I3/I2 <= 0.5', options, source);
+      // D is no peer of the others
+      expect(restricted).toEqual(nearScores({ A: 1, B: 1 / 2, C: 5 / 9, D: scores(form, '', options, source).D! }));
+    });
+
+    test('peel the onion', () => {
+      // A alone is efficient, then C (5 / 3 against B's 3 / 2 for O1 / I1)
+      const { dmus } = run(form, 'I3/I2 <= 0; I3/I2 <= 0.5', { PEEL_THE_ONION: 'yes' })[0]!;
+      expect(dmus.map((d) => d.onionRank)).toEqual([1, 3, 2]);
+      // with 0 alone, B is efficient in the first tier
+      expect(run(form, 'I3/I2 <= 0', { PEEL_THE_ONION: 'yes' })[0]!.dmus[1]!.onionRank).toBe(1);
+    });
+  });
+
+  test.each<Record<string, string>>([{ MAXIMIZE_SLACKS: 'yes' }, { USE_SUPER_EFFICIENCY: 'yes' }, { MAXIMIZE_SLACKS: 'yes', USE_SUPER_EFFICIENCY: 'yes' }])(
+    'with two phase and super efficiency: %j',
+    (options) => {
+      // without itself, A is compared with C and B by I2 alone: 3 / 1 against
+      // C's 5 / 5, the larger one
+      const A = 'USE_SUPER_EFFICIENCY' in options ? 3 : 1;
+      expect(scores('env', 'I3/I2 <= 0; I3/I2 <= 0.5', options)).toEqual(nearScores({ A, B: 1 / 2, C: 5 / 9 }));
+    },
+  );
 });

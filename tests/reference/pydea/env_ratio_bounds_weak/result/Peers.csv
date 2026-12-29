@@ -1,0 +1,22 @@
+﻿
+"input orientation, CRS"
+DMU,Peer,Lambda,Classification
+A,A,1.000000,CRS
+B,A,1.000000,CRS
+C,A,1.666667,DRS
+"output orientation, CRS"
+DMU,Peer,Lambda,Classification
+A,A,1.000000,CRS
+B,A,2.000000,DRS
+C,A,3.000000,DRS
+"input orientation, VRS"
+DMU,Peer,Lambda,Classification
+A,A,1.000000,CRS
+B,A,1.000000,CRS
+C,C,1.000000,DRS
+"output orientation, VRS"
+DMU,Peer,Lambda,Classification
+A,A,1.000000,CRS
+B,A,0.500000,DRS
+,C,0.500000
+C,C,1.000000,DRS

@@ -4,7 +4,7 @@
  * Parameters.change_category_name).
  */
 import { describe, expect, test } from 'vitest';
-import { categoryNameProblem, DeaError, makeParameters, renameCategory } from '../src/core/index.ts';
+import { categoryNameProblem, DeaError, makeParameters, renameCategories, renameCategory } from '../src/core/index.ts';
 import { dataFileBytes, dataToCsv, readDataFile, xlsxSheetNames } from '../src/io/index.ts';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
@@ -126,5 +126,32 @@ describe('category names', () => {
       CATEGORICAL_CATEGORY: 'Labour',
     });
     expect(renameCategory(params, 'X', 'Y')).toEqual(params);
+  });
+
+  test('categories renamed at once can swap names, and names that contain each other are told apart', () => {
+    const params = makeParameters({
+      INPUT_CATEGORIES: 'I1; I10; I100',
+      OUTPUT_CATEGORIES: 'O1',
+      ABS_WEIGHT_RESTRICTIONS: 'I1 <= 7; I10 <= 8; 0.5 <= I100',
+      PRICE_RATIO_RESTRICTIONS: 'I1/O1 >= 2; I10 / I1 <= 5; I100/I10 >= 1',
+    });
+    expect(renameCategories(params, [['I1', 'O1'], ['O1', 'I1']])).toEqual({
+      ...params,
+      INPUT_CATEGORIES: 'O1; I10; I100',
+      OUTPUT_CATEGORIES: 'I1',
+      ABS_WEIGHT_RESTRICTIONS: 'O1 <= 7; I10 <= 8; 0.5 <= I100',
+      PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 2; I10/O1 <= 5; I100/I10 >= 1',
+    });
+    expect(renameCategories(params, [['I1', 'I10'], ['I10', 'I1']])).toEqual({
+      ...params,
+      INPUT_CATEGORIES: 'I10; I1; I100',
+      ABS_WEIGHT_RESTRICTIONS: 'I10 <= 7; I1 <= 8; 0.5 <= I100',
+      PRICE_RATIO_RESTRICTIONS: 'I10/O1 >= 2; I1/I10 <= 5; I100/I1 >= 1',
+    });
+  });
+
+  test('a category called I1/I2 is not the price ratio of I1 and I2', () => {
+    const params = makeParameters({ INPUT_CATEGORIES: 'I1; I2; I1/I2', PRICE_RATIO_RESTRICTIONS: 'I1/I2 >= 3' });
+    expect(renameCategories(params, [['I1/I2', 'O1/I2']])).toEqual({ ...params, INPUT_CATEGORIES: 'I1; I2; O1/I2' });
   });
 });

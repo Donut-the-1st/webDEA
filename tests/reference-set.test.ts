@@ -8,7 +8,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 const ROOT = path.join(import.meta.dirname, 'reference');
-const PYDEA_COMMIT = 'cb63a06cdf631156ef94c218ed1c671abb6c756d';
+const PYDEA_COMMIT = 'bb93e1fe45e85723c8e6815076eff51cc62e40b9';
 const PARAMETER_NAMES = [
   'DATA_FILE', 'INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'DEA_FORM', 'RETURN_TO_SCALE', 'ORIENTATION',
   'NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES', 'USE_SUPER_EFFICIENCY',

@@ -1,6 +1,6 @@
 ﻿
-Run date and time:,Fri Dec 25 00:18:52 2026
-Calculation time:,0.144902 seconds
+Run date and time:,Fri Dec 25 03:38:20 2026
+Calculation time:,0.164277 seconds
 Parameter name,Value
 DATA_FILE,DEA_example2_data.csv
 INPUT_CATEGORIES,I1; I2; I3

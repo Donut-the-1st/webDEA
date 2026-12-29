@@ -62,7 +62,7 @@ test('an xlsx number cell keeps its type as a DMU name', async () => {
 
 describe('reading errors', () => {
   test('a text cell: pyDEA\'s message, with the row', async () => {
-    expect(loadReference('error_text_cell').errors).toEqual(['DMU <B> has <abc> for category <I1>, which is not a number']);
+    expect(loadReference('error_text_cell').errors).toEqual(['DMU <B> has <abc> for category <I1>, which is not a number. Correct it, or stop using I1.']);
     const table = await readCase('error_text_cell');
     expect(() => tableToData(table)).toThrow(new DeaError('DMU <B> (row 3) has <abc> for category <I1>, which is not a number'));
   });
@@ -87,7 +87,7 @@ describe('reading errors', () => {
     const { data } = tableToData(await readCase('error_nan_cell'));
     expect(data.values[1]![0]).toBeNaN();
     const reference = loadReference('error_nan_cell');
-    const message = 'Some of the input data is not correct: DMU <B> has the value nan for category <I1>. Values must be finite numbers';
+    const message = 'DMU <B> has the value nan for category <I1>. Values must be finite numbers. Correct it, or stop using I1.';
     expect(reference.errors).toEqual([message]);
     expect(() => runDea(highs, data, makeParameters(reference.parameters))).toThrow(new DeaError(message));
   });

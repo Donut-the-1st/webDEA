@@ -34,7 +34,9 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0 auto; padding: 0.75rem 1.25rem 5rem; max-width: 110rem; }
+body { margin: 0 auto; padding: 0.75rem 1.25rem calc(var(--run-bar-height, 4rem) + 1rem); max-width: 110rem; }
+/* focused controls are scrolled clear of the run bar */
+html { scroll-padding-bottom: var(--run-bar-height, 4rem); }
 h1 { margin: 0; font-size: 1.6rem; }
 h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
 .tagline, .muted { color: var(--muted); }
@@ -137,6 +139,15 @@ table.sheet td.num { text-align: right; }
   padding: 0.6rem 1.25rem; background: var(--panel); border-top: 1px solid var(--border); z-index: 5;
 }
 .run-bar progress { width: 14rem; }
+.run-error {
+  flex-basis: 100%; display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  background: var(--invalid-bg); color: var(--invalid-text); border-left: 5px solid var(--invalid-text); border-radius: 6px;
+}
+.run-error-text { flex: 1; max-height: max(3rem, 20vh); overflow: auto; overflow-wrap: anywhere; }
+.run-error .close { padding: 0 0.5rem; }
+.run-error .close::before { content: '×'; }
+/* empty, it takes no room, but stays in the page so that an error put in it is announced */
+.run-error:empty { position: absolute; visibility: hidden; }
 .warning { color: var(--invalid-text); font-weight: 600; }
 
 .messages { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }

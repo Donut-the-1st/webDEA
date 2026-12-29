@@ -18,6 +18,7 @@ import { DeaError, isOn, parameterList, parseReturnsToScale, pyFloat, pyRepr, py
 import type { Parameters, ReturnsToScale } from './params.ts';
 import { createBounds } from './restrictions.ts';
 import { formatFloat } from './pyformat.ts';
+import { describeBadCells } from './bad-cells.ts';
 
 export type SolutionType = 'Solution' | 'SolutionWithVRS' | 'SolutionWithSuperEfficiency';
 
@@ -482,10 +483,17 @@ export function runDea(highs: Highs, data: SourceData, params: Parameters, optio
 }
 
 function runAll(highs: Highs, source: SourceData, params: Parameters, options: RunOptions): RunOutcome {
+  // of all the DMUs: pyDEA checks the names, then the values of the used
+  // categories, before it leaves DMUs out
+  checkUniqueDmuNames(source, 'Some DMUs have the same name');
+  const bad = describeBadCells(
+    source.categories,
+    source.dmus.map((name, d) => [name, ...(source.values[d] ?? [])]),
+    [...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), params.CATEGORICAL_CATEGORY],
+  );
+  if (bad) throw new DeaError(bad);
   const prepared = prepareData(source, params);
   const { data } = prepared;
-  // of all the DMUs: pyDEA checks the names before it leaves DMUs out
-  checkUniqueDmuNames(source, 'Some DMUs have the same name');
   validateData(data);
   const { inputs, outputs } = inputAndOutputCategories(params, data, options);
   const plans = buildModels(params, data, inputs, outputs);

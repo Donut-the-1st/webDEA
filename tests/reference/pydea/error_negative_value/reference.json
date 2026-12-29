@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA cb63a06cdf631156ef94c218ed1c671abb6c756d",
+ "source": "pyDEA bb93e1fe45e85723c8e6815076eff51cc62e40b9",
  "pythonHashSeed": "0",
  "case": "error_negative_value",
  "parameters": {
@@ -32,7 +32,7 @@
   ]
  },
  "errors": [
-  "Some of the input data is not correct: DMU <B> has the value -1.0 for category <I1>. Values must not be negative"
+  "DMU <B> has the value -1.0 for category <I1>. Values must not be negative. Correct it, or stop using I1."
  ],
  "warnings": [],
  "crash": null

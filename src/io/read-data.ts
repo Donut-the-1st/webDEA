@@ -14,6 +14,7 @@
  */
 import readXlsxFile, { readSheet, SheetNotFoundError } from 'read-excel-file/universal-single-thread';
 import { DeaError, isPyFloat, pyFloat, pyStrip } from '../core/params.ts';
+import { shownText } from '../core/bad-cells.ts';
 import type { SourceData } from '../core/data.ts';
 import { unzipSync } from 'fflate';
 import { decodeText, readPythonCsv } from './text.ts';
@@ -199,19 +200,6 @@ function cellName(cell: string | number | boolean | Date): Name {
   return typeof cell === 'number' ? cell : nameText(cell);
 }
 
-/** A longer title is cut short where it is shown. */
-const MAX_TITLE_LENGTH = 80;
-
-/** A title as it is shown: a date without a time of midnight, on one line, cut short if long. */
-function titleText(title: Name): string {
-  const line = nameText(title)
-    .split(/[\s\u001c-\u001f\u0085]+/)
-    .filter(Boolean)
-    .join(' ');
-  const characters = [...line];
-  return characters.length > MAX_TITLE_LENGTH ? `${pyStrip(characters.slice(0, MAX_TITLE_LENGTH - 1).join(''))}\u2026` : line;
-}
-
 /**
  * pyDEA's find_title: a title is suspected when the first non-empty row has
  * one filled cell and a later row has at least three. The first row below it
@@ -228,7 +216,7 @@ function findTitle(grid: Cell[][]): TitleGuess | undefined {
   // a date at midnight is a date without a time
   const value = title.cells[0]!;
   const date = grid[title.line - 1]!.some((cell) => cell instanceof Date) ? nameText(value).replace(/ 00:00:00$/, '') : value;
-  return { title: titleText(date), titleRow: title.line, headingRow: headings.line, headings: headings.cells.map(nameText) };
+  return { title: shownText(nameText(date)), titleRow: title.line, headingRow: headings.line, headings: headings.cells.map(nameText) };
 }
 
 /** The rows from `headingRow` on: those above it are left empty, so that every row keeps its number. */
@@ -580,6 +568,8 @@ export interface InputData {
   /** DMU names in file order, with their type from the file. */
   dmuNames: Name[];
 }
+
+export { describeBadCells, shownText } from '../core/bad-cells.ts';
 
 function describeValue(value: RawValue): string {
   if (value instanceof Date) return 'a date';

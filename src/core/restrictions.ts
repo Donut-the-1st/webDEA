@@ -101,7 +101,7 @@ export function createBounds(constraints: readonly string[], categories: Readonl
   return [...result.values()];
 }
 
-/** Python's truth value of a bound: None and 0 are false (pyDEA skips them). */
+/** Whether a bound is given (not pyDEA's None). A bound of 0 is one. */
 export function isSet(bound: number | null): bound is number {
-  return bound !== null && bound !== 0;
+  return bound !== null;
 }

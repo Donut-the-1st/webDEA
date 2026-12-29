@@ -856,6 +856,7 @@ test('missing values: a column with empty cells can be chosen, and both options 
   await expect(alerts.filter({ hasText: '1 DMU(s) left out because of missing values: B (no value for I1)' })).toBeVisible();
   await page.getByRole('tab', { name: 'EfficiencyScores' }).click();
   await expect(page.locator('#solution-view').getByRole('cell', { name: 'B', exact: true })).toHaveCount(0);
+  await expect(page.locator('#solution-view')).not.toContainText('Missing values');
 
   await page.getByRole('tab', { name: 'Parameters', exact: true }).first().click();
   await leaveOut.focus();
@@ -865,6 +866,9 @@ test('missing values: a column with empty cells can be chosen, and both options 
   await expect(alerts.filter({ hasText: '1 missing value(s) replaced by dummy values' })).toBeVisible();
   await expect(alerts.filter({ hasText: 'left out because' })).toHaveCount(0);
   await expect(page.locator('#solution-view').getByRole('cell', { name: 'B', exact: true })).toHaveCount(1);
+  // the last column of the scores says which DMUs lack which values
+  await expect(page.locator('#solution-view').getByRole('cell', { name: 'Missing values', exact: true })).toBeVisible();
+  await expect(page.locator('#solution-view').getByRole('row', { name: /^B / }).getByRole('cell').last()).toHaveText('No value for I1');
 });
 
 test('the boxes to select rows and columns show with the Remove buttons', async ({ page }) => {

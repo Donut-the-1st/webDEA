@@ -1,0 +1,25 @@
+﻿
+"input orientation, CRS"
+DMU,Efficiency
+A,0.865000
+B,0.990000
+C,1.000000
+D,Infeasible
+"output orientation, CRS"
+DMU,Efficiency
+A,0.869565
+B,0.990099
+C,1.000000
+D,0.201342
+"input orientation, VRS"
+DMU,Efficiency
+A,1.000000
+B,0.990000
+C,1.000000
+D,Infeasible
+"output orientation, VRS"
+DMU,Efficiency
+A,1.000000
+B,0.990099
+C,1.000000
+D,0.403587

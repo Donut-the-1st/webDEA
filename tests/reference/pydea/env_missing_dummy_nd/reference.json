@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA 10c496cc6c005f09c6dbdaceeae91b66618901af",
+ "source": "pyDEA db450207808d74cf555696bdb28d5c7b7f7d944d",
  "pythonHashSeed": "0",
  "case": "env_missing_dummy_nd",
  "parameters": {
@@ -288,11 +288,11 @@
      },
      "inputDuals": {
       "I1": 1.0,
-      "I2": 0.5
+      "I2": -0.0
      },
      "outputDuals": {
-      "O1": 0.5,
-      "O2": -0.0
+      "O1": -0.0,
+      "O2": 0.125
      },
      "efficient": true,
      "rtsClassification": "CRS"
@@ -310,7 +310,7 @@
      },
      "outputDuals": {
       "O1": -0.0,
-      "O2": 0.06249999999999999
+      "O2": 0.0625
      },
      "efficient": false,
      "rtsClassification": "IRS"
@@ -462,17 +462,17 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "G": 1.0
+      "G": 1.0000000000000002
      },
      "inputDuals": {
       "I1": 1.0,
-      "I2": 1.625
+      "I2": -0.0
      },
      "outputDuals": {
-      "O1": 0.12499999999999989,
-      "O2": 1.75
+      "O1": -0.0,
+      "O2": -0.0
      },
-     "vrsDual": -2.7499999999999996,
+     "vrsDual": 0.9999999999999996,
      "efficient": true,
      "rtsClassification": "CRS"
     },
@@ -481,7 +481,7 @@
      "status": 1,
      "efficiency": 0.5,
      "lambdas": {
-      "F": 0.8333333333333334,
+      "F": 0.8333333333333333,
       "G": 0.1666666666666667
      },
      "inputDuals": {
@@ -492,7 +492,7 @@
       "O1": -0.0,
       "O2": -0.0
      },
-     "vrsDual": 0.4999999999999999,
+     "vrsDual": 0.5,
      "efficient": false,
      "rtsClassification": "IRS"
     },

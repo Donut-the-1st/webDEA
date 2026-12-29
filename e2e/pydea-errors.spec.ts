@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { caseDataPath } from '../tests/io-reference.ts';
-import { REFERENCE_ROOT, referenceCases } from '../tests/reference.ts';
+import { isErrorCase, REFERENCE_ROOT, referenceCases } from '../tests/reference.ts';
 
 interface Expected {
   /** The warning shown when the parameters are loaded, besides the tolerance warning. */
@@ -39,6 +39,9 @@ const leftOut = (line: string, why: string) => `The weight restriction <${line}>
 const bad = (message: string) => ({ warning: message, error: message });
 
 const EXPECTED: Record<string, Expected> = {
+  env_virtual_negative_two_phase_free: {
+    error: "Two phase can't be used with absolute or virtual weight restrictions, because its peers and targets would be wrong. Turn off two phase, or remove the restrictions.",
+  },
   error_bad_form: { warning: radioDefault('DEA_FORM') },
   error_bad_model_type: { warning: radioDefault('MODEL_TYPE') },
   error_bad_orientation: { warning: radioDefault('ORIENTATION') },
@@ -76,7 +79,7 @@ const EXPECTED: Record<string, Expected> = {
 const TOLERANCE_WARNING = 'Value: <> is not valid as a multiplier model tolerance';
 
 test('every error case has an expected outcome', () => {
-  expect(Object.keys(EXPECTED).sort()).toEqual(referenceCases().filter((c) => c.startsWith('error_')).sort());
+  expect(Object.keys(EXPECTED).sort()).toEqual(referenceCases().filter(isErrorCase).sort());
 });
 
 for (const [name, expected] of Object.entries(EXPECTED)) {

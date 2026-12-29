@@ -6,9 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { isErrorCase } from './reference.ts';
 
 const ROOT = path.join(import.meta.dirname, 'reference');
-const PYDEA_COMMIT = '3a25655fcfaf4413f4554c15c91021a4f29d8794';
+const PYDEA_COMMIT = '22778828c83c55825a09a3167236058fb8a75146';
 const PARAMETER_NAMES = [
   'DATA_FILE', 'INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'DEA_FORM', 'RETURN_TO_SCALE', 'ORIENTATION',
   'NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES', 'USE_SUPER_EFFICIENCY',
@@ -69,7 +70,7 @@ describe.each(cases)('%s', (name) => {
     expect(Object.keys(reference.parameters)).toEqual(PARAMETER_NAMES);
   });
 
-  if (name.startsWith('error_')) {
+  if (isErrorCase(name)) {
     test('pyDEA rejected it and solved nothing', () => {
       expect(reference.errors.length + (reference.crash ? 1 : 0)).toBe(1);
       expect(reference.models).toBeUndefined();

@@ -13,7 +13,7 @@ import { DeaError, makeParameters, prepareData, runDea } from '../src/core/index
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { dataToCsv, decimalMark, decodeText, describeBlankHeadings, describeLeftOutRows, describeNameProblems, describeTitle, detectFileFormat, fileExtension, readCsvData, readDataFile, readPythonCsv, nameText, readXlsxData, solutionSheets, tableToData, xlsxSheetNames } from '../src/io/index.ts';
-import { loadReference, num, referenceCases } from './reference.ts';
+import { isErrorCase, loadReference, num, referenceCases } from './reference.ts';
 import { caseDataPath } from './io-reference.ts';
 import { cellKind, gridFromTable, gridToSave } from '../src/ui/grid.ts';
 
@@ -27,7 +27,7 @@ async function readCase(name: string) {
   return readDataFile(file, fs.readFileSync(file));
 }
 
-describe.each(referenceCases().filter((c) => !c.startsWith('error_')))('%s', (name) => {
+describe.each(referenceCases().filter((c) => !isErrorCase(c)))('%s', (name) => {
   test('reads the data pyDEA read, with the same types of names', async () => {
     const reference = loadReference(name);
     const input = tableToData(await readCase(name));

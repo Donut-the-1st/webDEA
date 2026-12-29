@@ -22,11 +22,11 @@ import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
 import { baseName, readDataFile, readParametersFile, sheetsToXlsx, sheetToCsv, solutionSheets, tableToData } from '../src/io/index.ts';
 import { caseDataPath, pydeaCsvFiles, pydeaXlsx } from '../tests/io-reference.ts';
-import { loadReference, REFERENCE_ROOT, referenceCases, referenceData } from '../tests/reference.ts';
+import { isErrorCase, loadReference, REFERENCE_ROOT, referenceCases, referenceData } from '../tests/reference.ts';
 import { compareCsv, compareXlsx, decodeCsv, trimRows } from './compare-output.ts';
 import type { Sheet } from './compare-output.ts';
 
-const solvedCases = referenceCases().filter((c) => !c.startsWith('error_'));
+const solvedCases = referenceCases().filter((c) => !isErrorCase(c));
 const caseFile = (name: string) => path.join(REFERENCE_ROOT, 'cases', `${name}.txt`);
 
 let highs: Highs | undefined;

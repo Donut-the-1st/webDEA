@@ -27,6 +27,7 @@ import {
   loadReference,
   num,
   readSmallCsv,
+  isErrorCase,
   referenceCases,
   referenceData,
   STATUS,
@@ -42,8 +43,8 @@ beforeAll(async () => {
 });
 
 const cases = referenceCases();
-const solvedCases = cases.filter((c) => !c.startsWith('error_'));
-const errorCases = cases.filter((c) => c.startsWith('error_'));
+const solvedCases = cases.filter((c) => !isErrorCase(c));
+const errorCases = cases.filter(isErrorCase);
 
 /**
  * Cases whose lambdas and duals webDEA must reproduce bit for bit: LPs whose

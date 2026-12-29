@@ -210,23 +210,31 @@ export function categoryNameProblem(name: string, index: number, categories: rea
 /**
  * The category in a weight restriction (pyDEA's
  * find_category_name_in_restrictions): the side of `<=` or `>=` that is not
- * a number. Returns its text and position, or null if neither side is a
- * category.
+ * a number. If both are, as with a column headed by a number, it is the side
+ * that is in `categories`; if both are, the one a run restricts, on the left of
+ * `<=` or the right of `>=` (parseConstraint in restrictions.ts). Returns its
+ * text and position, or null if there is no category.
  */
-function restrictionCategory(constraint: string): { name: string; start: number } | null {
+function restrictionCategory(constraint: string, categories: ReadonlySet<string>): { name: string; start: number } | null {
   const match = /<=|>=/.exec(constraint);
   if (!match) return null;
   const left = constraint.slice(0, match.index);
   const right = constraint.slice(match.index + 2);
-  const side = isPyFloat(left) ? { text: right, offset: match.index + 2 } : { text: left, offset: 0 };
+  const isCategory = (side: string) => categories.has(pyStrip(side));
+  let onRight = isPyFloat(left);
+  if (onRight && isPyFloat(right)) onRight = match[0] === '<=' ? !isCategory(left) : isCategory(right) || !isCategory(left);
+  const side = onRight ? { text: right, offset: match.index + 2 } : { text: left, offset: 0 };
   const name = pyStrip(side.text);
   if (!name) return null;
   return { name, start: side.offset + side.text.indexOf(name) };
 }
 
-/** The categories that a weight restriction names: both of a price ratio, and none if it can't be read. */
-export function restrictionCategories(kind: ParameterName, constraint: string): string[] {
-  const found = restrictionCategory(constraint);
+/**
+ * The categories that a weight restriction names: both of a price ratio, and
+ * none if it can't be read. `categories` are the names the data has.
+ */
+export function restrictionCategories(kind: ParameterName, constraint: string, categories: readonly string[]): string[] {
+  const found = restrictionCategory(constraint, new Set(categories));
   if (!found) return [];
   return kind === 'PRICE_RATIO_RESTRICTIONS' ? found.name.split('/').map(pyStrip) : [found.name];
 }
@@ -242,12 +250,19 @@ export function renameCategory(params: Parameters, oldName: string, newName: str
  * parameter that names categories, also inside weight restrictions and in
  * either part of a price ratio. List values are written back joined by
  * '; ', in their order (pyDEA uses set order, see docs/differences.md).
+ * `categories` are the names the data has, besides the old ones in `renames`:
+ * they tell a category called by a number from the bound of its restriction.
  */
-export function renameCategories(params: Parameters, renames: readonly (readonly [string, string])[]): Parameters {
+export function renameCategories(
+  params: Parameters,
+  renames: readonly (readonly [string, string])[],
+  categories: readonly string[] = [],
+): Parameters {
   const result = { ...params };
   const newNames = new Map<string, string>();
   for (const [old, name] of renames) if (old !== name && !newNames.has(old)) newNames.set(old, name);
   if (!newNames.size) return result;
+  const known = new Set([...categories, ...newNames.keys()]);
   for (const name of CATEGORY_AND_DATA_PARAMETERS) {
     if (name === 'DATA_FILE' || name === 'OUTPUT_FILE') continue;
     if (name === 'CATEGORICAL_CATEGORY') {
@@ -263,7 +278,7 @@ export function renameCategories(params: Parameters, renames: readonly (readonly
         changed = true;
         return newName;
       }
-      const found = restrictionCategory(item);
+      const found = restrictionCategory(item, known);
       if (!found) return item;
       let replacement: string | undefined;
       if (name === 'PRICE_RATIO_RESTRICTIONS') {

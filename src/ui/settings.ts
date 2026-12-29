@@ -8,7 +8,7 @@
 import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, restrictionCategories, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { createBounds } from '../core/restrictions.ts';
-import { letterOf } from './grid.ts';
+import { categoryNames, letterOf } from './grid.ts';
 import type { Grid } from './grid.ts';
 
 /** The parameters pyDEA's GUI starts with. */
@@ -323,8 +323,9 @@ export function leaveOutRestrictions(restrictions: Restrictions, taken: readonly
   const texts = { ...restrictions.texts };
   const lines = restrictions.lines && { ...restrictions.lines };
   const leftOut = new Map<string, string[]>();
+  const categories = categoryNames(grid);
   for (const { name: kind } of taken.length ? RESTRICTION_KINDS : []) {
-    const nameTaken = (restriction: string) => restrictionCategories(kind, restriction).find((c) => taken.includes(c));
+    const nameTaken = (restriction: string) => restrictionCategories(kind, restriction, categories).find((c) => taken.includes(c));
     const items = parameterList(params[kind]);
     const kept = items.filter((item) => nameTaken(item) === undefined);
     if (kept.length < items.length) params[kind] = kept.join('; ');

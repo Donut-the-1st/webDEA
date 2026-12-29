@@ -800,6 +800,17 @@ describe('chosen columns', () => {
       expect(namesTaken(g, ['input', null, 'input'], [['Z', 'A'], ['Y', 'C']], 0)).toEqual(['C']);
     });
 
+    test('of a restriction between two number headings, only the one that a run restricts counts', () => {
+      const g = load('DMU,1,2,O1\nA,5,10,1\nB,8,5,1\n');
+      claimNames(g, []);
+      const texts = { ABS_WEIGHT_RESTRICTIONS: '1 <= 2\n2 <= 1\n1 <= 0.5', VIRTUAL_WEIGHT_RESTRICTIONS: '2 >= 1', PRICE_RATIO_RESTRICTIONS: '1/2 <= 3\n2/O1 <= 1' };
+      const left = leaveOutRestrictions({ params: makeParameters({}), texts, lines: null }, ['1'], g);
+      expect(left.texts).toEqual({ ABS_WEIGHT_RESTRICTIONS: '2 <= 1', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '2/O1 <= 1' });
+      expect(left.messages).toEqual([
+        'The weight restrictions <1 <= 2>, <1 <= 0.5>, <2 >= 1>, <1/2 <= 3> were left out, because column B is now called 1. Write them again if they are meant for this column.',
+      ]);
+    });
+
     test('the errors shown in the weights editor stay with their lines', () => {
       const lines = { ABS_WEIGHT_RESTRICTIONS: [{ text: 'I3 <= 1' }, { text: 'bad', error: 'E' }], VIRTUAL_WEIGHT_RESTRICTIONS: [], PRICE_RATIO_RESTRICTIONS: [] };
       const texts = { ABS_WEIGHT_RESTRICTIONS: 'I3 <= 1\nbad', VIRTUAL_WEIGHT_RESTRICTIONS: '', PRICE_RATIO_RESTRICTIONS: '' };
@@ -858,9 +869,53 @@ describe('chosen columns', () => {
     });
   });
 
-  test('a heading that is a number is a name only for a column a parameters file claims', () => {
-    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+  test.each(['7', '2.5', '1e3', '007', '-3', 'nan'])('a column of a loaded file whose heading is the number %s can be chosen, as in pyDEA', (heading) => {
+    const g = load(`DMU,I1,${heading},O\nA,5,10,1\n`);
+    expect(names(g)).toEqual(['I1', heading, 'O']);
+    expect(columnProblem(g, 1)).toBeNull();
+    claimNames(g, ['input', 'input', 'output']);
+    expect(chosenColumnProblem(g, ['input', 'input', 'output'])).toBeNull();
+    expect(gridToInput(g).data.categories).toEqual(['I1', heading, 'O']);
+  });
+
+  test('a typed heading that is a number is no name, also after a value is edited', () => {
+    const g = load('DMU,I1,X,O\nA,5,10,1\n');
+    const none: Use[] = [null, null, null];
+    g.categories[1] = '7';
+    claimNames(g, none);
     expect(columnProblem(g, 1)).toBe('A category name cannot be a number');
+    setCell(g, 0, 1, '4');
+    claimNames(g, none, [1]);
+    expect(columnProblem(g, 1)).toBe('A category name cannot be a number');
+    expect(names(g)).toEqual(['I1', '', 'O']);
+    // nor one typed in a table that is not loaded
+    const typed = emptyGrid(1, 1);
+    typed.categories[0] = '7';
+    setCell(typed, 0, 0, '4');
+    claimNames(typed, [null]);
+    expect(columnProblem(typed, 0)).toBe('A category name cannot be a number');
+  });
+
+  test('a loaded number heading that is deleted and typed again is still a name, and one with ; is none', () => {
+    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+    for (const heading of ['', '7', '70', '7']) {
+      g.categories[1] = heading;
+      claimNames(g, [null, null, null]);
+      expect(columnProblem(g, 1) === null).toBe(heading === '7');
+    }
+    expect(columnProblem(load('DMU,I1,a;b,O\nA,5,10,1\n'), 1)).toBe('A category name cannot contain ";"');
+  });
+
+  test('of two columns with one loaded number heading the first that can be used has the name', () => {
+    const g = load('DMU,7,7,O\nA,1,2,3\n');
+    expect(names(g)).toEqual(['7', '', 'O']);
+    expect(names(load('DMU,7,7,O\nA,x,2,3\n'))).toEqual(['', '7', 'O']);
+    expect(columnProblem(g, 1)).not.toBeNull();
+  });
+
+  test('a loaded heading that is a number stays a name while its column can be used', () => {
+    const g = load('DMU,I1,7,O\nA,5,10,1\n');
+    expect(columnProblem(g, 1)).toBeNull();
     expect(claimColumn(g, '7')).toBe(1);
     const roles: Use[] = [null, 'input', null];
     claimNames(g, roles);

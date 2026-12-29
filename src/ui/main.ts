@@ -229,11 +229,12 @@ function renameEverywhere(renames: readonly [string, string][], ticked?: number)
   state.weightTexts = left.texts;
   state.weightLines = left.lines;
   if (left.messages.length) showMessage('warning', el('div', {}, ...left.messages.map((line) => el('div', {}, line))));
-  state.params = renameCategories(state.params, renames);
+  const categories = categoryNames(state.grid);
+  state.params = renameCategories(state.params, renames, categories);
   for (const { name: kind } of RESTRICTION_KINDS) {
     state.weightTexts[kind] = state.weightTexts[kind]
       .split('\n')
-      .map((line) => (pyStrip(line) ? renameCategories(makeParameters({ [kind]: line }), renames)[kind] : line))
+      .map((line) => (pyStrip(line) ? renameCategories(makeParameters({ [kind]: line }), renames, categories)[kind] : line))
       .join('\n');
   }
   renderWeights();

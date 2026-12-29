@@ -19,6 +19,9 @@ let highs: Highs;
 beforeAll(async () => {
   highs = await createHighs();
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** A value is null if it is missing. */
 type Rows = Record<string, Record<string, number | null>>;
@@ -757,10 +760,6 @@ function sizesSpec(form: 'env' | 'multi'): ModelSpec {
 }
 
 describe('an LP for each DMU', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   test.each(['env', 'multi'] as const)('is created for its DMU (%s)', (form) => {
     // not for another DMU first, so the update for the DMU changes no value
     const changes: string[] = [];

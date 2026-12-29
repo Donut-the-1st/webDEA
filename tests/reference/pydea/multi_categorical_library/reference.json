@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "multi_categorical_library",
  "parameters": {
@@ -1209,7 +1209,7 @@
       "Regist": 0.0,
       "Borrow": 0.0
      },
-     "vrsDual": 1.0,
+     "vrsDual": 0.9999999999999998,
      "efficient": true,
      "rtsClassification": "IRS"
     },
@@ -1221,15 +1221,15 @@
       "L2": 1.0
      },
      "inputDuals": {
-      "Books": 0.0010599561270467261,
-      "Staff": 0.014240942292419255,
-      "Area": 0.04630611430027736
+      "Books": 0.0002998931937377313,
+      "Staff": 0.0091272120375296,
+      "Area": 0.13528666039804219
      },
      "outputDuals": {
-      "Regist": 0.011730795939374282,
-      "Borrow": 0.0009796619643260365
+      "Regist": 0.032633985896329876,
+      "Borrow": 0.0
      },
-     "vrsDual": 0.47932022246364336,
+     "vrsDual": 0.40912905136105127,
      "efficient": true,
      "rtsClassification": "IRS"
     },
@@ -1258,18 +1258,18 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "L4": 1.0000000000000058
+      "L4": 1.0000000000000044
      },
      "inputDuals": {
       "Books": 0.0,
-      "Staff": 0.0034431821613581538,
-      "Area": 0.13200357181268074
+      "Staff": 0.0034431821613581733,
+      "Area": 0.13200357181268046
      },
      "outputDuals": {
-      "Regist": 0.01546696619942208,
-      "Borrow": 0.0003004181547513391
+      "Regist": 0.015466966199422045,
+      "Borrow": 0.00030041815475134043
      },
-     "vrsDual": 0.26874662969047913,
+     "vrsDual": 0.2687466296904791,
      "efficient": true,
      "rtsClassification": "CRS"
     },
@@ -1278,18 +1278,18 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "L5": 1.0000000000000027
+      "L5": 1.0000000000000013
      },
      "inputDuals": {
-      "Books": 0.0005803757675461771,
-      "Staff": 0.011438496707126105,
-      "Area": 0.0
+      "Books": 0.00013162613845152016,
+      "Staff": 0.004006025146335454,
+      "Area": 0.059378675688682124
      },
      "outputDuals": {
-      "Regist": 0.0117501507981412,
+      "Regist": 0.014323384576615946,
       "Borrow": 0.0
      },
-     "vrsDual": 0.32696311243326925,
+     "vrsDual": 0.17957085483601462,
      "efficient": true,
      "rtsClassification": "CRS"
     },
@@ -1298,18 +1298,18 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "L6": 0.9999999999999997
+      "L6": 1.0
      },
      "inputDuals": {
-      "Books": 0.00039778517729800565,
-      "Staff": 0.005344405876933984,
-      "Area": 0.017377970103573535
+      "Books": 0.0001168061750436368,
+      "Staff": 0.0035549814039742013,
+      "Area": 0.05269315098008674
      },
      "outputDuals": {
-      "Regist": 0.004402386687071876,
-      "Borrow": 0.00036765201712388174
+      "Regist": 0.012710695502852533,
+      "Borrow": 0.0
      },
-     "vrsDual": 0.17988148264821133,
+     "vrsDual": 0.15935273152784202,
      "efficient": true,
      "rtsClassification": "CRS"
     },

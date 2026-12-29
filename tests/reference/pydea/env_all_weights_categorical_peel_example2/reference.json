@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_all_weights_categorical_peel_example2",
  "parameters": {
@@ -187,7 +187,7 @@
      },
      "outputDuals": {
       "O1": 0.05101814260340015,
-      "O2": 0.021980461811722904
+      "O2": 0.021980461811722907
      },
      "efficient": false,
      "onionRank": 2

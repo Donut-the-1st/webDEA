@@ -1,0 +1,102 @@
+{
+ "format": 3,
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
+ "pythonHashSeed": "0",
+ "case": "env_virtual_money",
+ "parameters": {
+  "DATA_FILE": "../data/virtual_money.csv",
+  "INPUT_CATEGORIES": "I1",
+  "OUTPUT_CATEGORIES": "O1;O2",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS",
+  "ORIENTATION": "input",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "I1 >= 0.16; O1 >= 0.3",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "virtual_money.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "D1",
+   "D2"
+  ],
+  "categories": [
+   "I1",
+   "O1",
+   "O2"
+  ],
+  "values": [
+   [
+    4000000.0,
+    200.0,
+    4000000.0
+   ],
+   [
+    4000000.0,
+    800.0,
+    6000000.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1"
+  ],
+  "outputs": [
+   "O1",
+   "O2"
+  ]
+ },
+ "models": [
+  {
+   "model": "input orientation, CRS",
+   "measure": "radial",
+   "orientation": "input",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "D1",
+     "status": -2
+    },
+    {
+     "name": "D2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D2": 1.0
+     },
+     "inputDuals": {
+      "I1": 2.5e-07
+     },
+     "outputDuals": {
+      "O1": 0.00125,
+      "O2": -0.0
+     },
+     "efficient": true
+    }
+   ]
+  }
+ ]
+}

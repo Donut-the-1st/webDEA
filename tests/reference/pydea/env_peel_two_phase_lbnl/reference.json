@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_peel_two_phase_lbnl",
  "parameters": {
@@ -207,14 +207,14 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "734": 1.0000000000000222
+      "734": 1.00000000000001
      },
      "inputDuals": {
-      "Energy": 0.22506180801892128,
-      "Price": 0.002536144254541548
+      "Energy": 0.22506180801891906,
+      "Price": 0.002536144254541549
      },
      "outputDuals": {
-      "Capacity": 0.08333333333333362
+      "Capacity": 0.08333333333333345
      },
      "efficient": true,
      "rtsClassification": "CRS",
@@ -650,11 +650,11 @@
       "734": 1.0
      },
      "inputDuals": {
-      "Energy": 0.22506180801892128,
-      "Price": 0.002536144254541548
+      "Energy": 0.22506180801891906,
+      "Price": 0.002536144254541549
      },
      "outputDuals": {
-      "Capacity": 0.08333333333333362
+      "Capacity": 0.08333333333333345
      },
      "efficient": true
     },
@@ -1042,16 +1042,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "734": 1.0000000000000293
+      "734": 1.0000000000000029
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763048
+      "Energy": 0.6354855109303515,
+      "Price": 0.0006481952211489576
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.010606253177427527
      },
-     "vrsDual": 1.0000000000000004,
+     "vrsDual": 0.8727249618708706,
      "efficient": true,
      "rtsClassification": "CRS",
      "onionRank": 1
@@ -1061,16 +1061,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "59": 0.9999999999999998
+      "59": 1.0
      },
      "inputDuals": {
       "Energy": 1.0050251256281406,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.03768844221105515
+      "Capacity": 0.03768844221105547
      },
-     "vrsDual": 0.5477386934673376,
+     "vrsDual": 0.5477386934673341,
      "efficient": true,
      "rtsClassification": "IRS",
      "onionRank": 1
@@ -1080,16 +1080,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "60": 1.0
+      "59": 1.0000000000000009
      },
      "inputDuals": {
       "Energy": 1.0050251256281406,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.03768844221105522
+      "Capacity": 0.03768844221105666
      },
-     "vrsDual": 0.5477386934673376,
+     "vrsDual": 0.5477386934673198,
      "efficient": true,
      "rtsClassification": "IRS",
      "onionRank": 1
@@ -1099,16 +1099,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "670": 1.0
+      "670": 1.0000000000000004
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763032
+      "Energy": 0.6473234404831153,
+      "Price": 0.0005735777320736504
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.005645643677125372
      },
-     "vrsDual": 1.0,
+     "vrsDual": 0.9266066321973696,
      "efficient": true,
      "rtsClassification": "IRS",
      "onionRank": 1
@@ -1118,16 +1118,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "250": 1.0000000000000002
+      "250": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6222852804639761,
-      "Price": 0.000634730986073255
+      "Energy": 0.6222852804639729,
+      "Price": 0.0006347309860732665
      },
      "outputDuals": {
-      "Capacity": 0.010385941330943699
+      "Capacity": 0.010385941330944086
      },
-     "vrsDual": 0.8545968213667882,
+     "vrsDual": 0.8545968213667834,
      "efficient": true,
      "rtsClassification": "CRS",
      "onionRank": 1
@@ -1251,16 +1251,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "98": 0.9999999999999992
+      "98": 1.0
      },
      "inputDuals": {
       "Energy": 0.8992805755395683,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.0377697841726398
+      "Capacity": 0.03776978417266177
      },
-     "vrsDual": 0.43345323741033326,
+     "vrsDual": 0.43345323741007036,
      "efficient": true,
      "rtsClassification": "CRS",
      "onionRank": 1
@@ -1270,7 +1270,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "134": 1.0
+      "98": 1.0
      },
      "inputDuals": {
       "Energy": 0.8992805755395683,
@@ -1327,16 +1327,17 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "87": 0.5500000000000002,
+      "91": 0.4499999999999999
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651386
+      "Capacity": 0.07717842323651392
      },
-     "vrsDual": -0.23485477178422176,
+     "vrsDual": -0.23485477178422265,
      "efficient": true,
      "rtsClassification": "DRS",
      "onionRank": 1
@@ -1346,7 +1347,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "87": 0.5,
+      "91": 0.5
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -1365,7 +1367,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "87": 0.050000000000000044,
+      "91": 0.95
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -1384,7 +1387,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -1403,16 +1406,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651447
+      "Capacity": 0.07717842323651425
      },
-     "vrsDual": -0.23485477178423153,
+     "vrsDual": -0.23485477178422798,
      "efficient": true,
      "rtsClassification": "DRS",
      "onionRank": 1
@@ -1422,7 +1425,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -1441,7 +1444,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -1460,7 +1463,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -1493,13 +1496,13 @@
       "734": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763048
+      "Energy": 0.6354855109303515,
+      "Price": 0.0006481952211489576
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.010606253177427527
      },
-     "vrsDual": 1.0000000000000004,
+     "vrsDual": 0.8727249618708706,
      "efficient": true
     },
     {
@@ -1514,9 +1517,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.03768844221105515
+      "Capacity": 0.03768844221105547
      },
-     "vrsDual": 0.5477386934673376,
+     "vrsDual": 0.5477386934673341,
      "efficient": true
     },
     {
@@ -1531,9 +1534,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.03768844221105522
+      "Capacity": 0.03768844221105666
      },
-     "vrsDual": 0.5477386934673376,
+     "vrsDual": 0.5477386934673198,
      "efficient": true
     },
     {
@@ -1544,13 +1547,13 @@
       "670": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763032
+      "Energy": 0.6473234404831153,
+      "Price": 0.0005735777320736504
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.005645643677125372
      },
-     "vrsDual": 1.0,
+     "vrsDual": 0.9266066321973696,
      "efficient": true
     },
     {
@@ -1561,13 +1564,13 @@
       "250": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6222852804639761,
-      "Price": 0.000634730986073255
+      "Energy": 0.6222852804639729,
+      "Price": 0.0006347309860732665
      },
      "outputDuals": {
-      "Capacity": 0.010385941330943699
+      "Capacity": 0.010385941330944086
      },
-     "vrsDual": 0.8545968213667882,
+     "vrsDual": 0.8545968213667834,
      "efficient": true
     },
     {
@@ -1684,9 +1687,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.0377697841726398
+      "Capacity": 0.03776978417266177
      },
-     "vrsDual": 0.43345323741033326,
+     "vrsDual": 0.43345323741007036,
      "efficient": true
     },
     {
@@ -1752,9 +1755,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651386
+      "Capacity": 0.07717842323651392
      },
-     "vrsDual": -0.23485477178422176,
+     "vrsDual": -0.23485477178422265,
      "efficient": true
     },
     {
@@ -1820,9 +1823,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651447
+      "Capacity": 0.07717842323651425
      },
-     "vrsDual": -0.23485477178423153,
+     "vrsDual": -0.23485477178422798,
      "efficient": true
     },
     {
@@ -1892,14 +1895,14 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "734": 1.000000000000007
+      "734": 0.9999999999999946
      },
      "inputDuals": {
       "Energy": 0.22506180801891773,
-      "Price": 0.0025361442545415573
+      "Price": 0.002536144254541547
      },
      "outputDuals": {
-      "Capacity": 0.08333333333333352
+      "Capacity": 0.08333333333333329
      },
      "vrsDual": -0.0,
      "efficient": true,
@@ -1929,15 +1932,15 @@
      "status": 1,
      "efficiency": 0.8964213189379688,
      "lambdas": {
-      "87": 0.12398651996178167,
+      "87": 0.1239865199617816,
       "98": 0.6677477120407662
      },
      "inputDuals": {
-      "Energy": 0.9808099904464248,
-      "Price": 1.572719288890809e-05
+      "Energy": 0.9808099904464223,
+      "Price": 1.5727192888909808e-05
      },
      "outputDuals": {
-      "Capacity": 0.07470177657816407
+      "Capacity": 0.07470177657816197
      },
      "vrsDual": -0.0,
      "efficient": false,
@@ -2170,16 +2173,17 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "87": 0.5500000000000071,
+      "91": 0.44999999999999507
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651397
+      "Capacity": 0.07717842323651404
      },
-     "vrsDual": -0.23485477178422356,
+     "vrsDual": -0.23485477178422462,
      "efficient": true,
      "onionRank": 1
     },
@@ -2188,7 +2192,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "87": 0.5,
+      "91": 0.5
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -2206,7 +2211,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "87": 0.050000000000000044,
+      "91": 0.95
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -2224,7 +2230,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -2242,16 +2248,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651447
+      "Capacity": 0.07717842323651425
      },
-     "vrsDual": -0.23485477178423153,
+     "vrsDual": -0.23485477178422798,
      "efficient": true,
      "onionRank": 1
     },
@@ -2260,7 +2266,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -2278,7 +2284,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -2296,7 +2302,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "87": 1.0
+      "91": 1.0
      },
      "inputDuals": {
       "Energy": 0.8298755186721991,
@@ -2329,10 +2335,10 @@
      },
      "inputDuals": {
       "Energy": 0.22506180801891773,
-      "Price": 0.0025361442545415573
+      "Price": 0.002536144254541547
      },
      "outputDuals": {
-      "Capacity": 0.08333333333333352
+      "Capacity": 0.08333333333333329
      },
      "vrsDual": -0.0,
      "efficient": true
@@ -2364,11 +2370,11 @@
       "98": 0.6677420865990726
      },
      "inputDuals": {
-      "Energy": 0.9808099904464248,
-      "Price": 1.572719288890809e-05
+      "Energy": 0.9808099904464223,
+      "Price": 1.5727192888909808e-05
      },
      "outputDuals": {
-      "Capacity": 0.07470177657816407
+      "Capacity": 0.07470177657816197
      },
      "vrsDual": -0.0,
      "efficient": false
@@ -2595,9 +2601,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651397
+      "Capacity": 0.07717842323651404
      },
-     "vrsDual": -0.23485477178422356,
+     "vrsDual": -0.23485477178422462,
      "efficient": true
     },
     {
@@ -2663,9 +2669,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.07717842323651447
+      "Capacity": 0.07717842323651425
      },
-     "vrsDual": -0.23485477178423153,
+     "vrsDual": -0.23485477178422798,
      "efficient": true
     },
     {
@@ -2735,16 +2741,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "734": 1.0000000000000293
+      "734": 1.0000000000000029
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763048
+      "Energy": 0.6354855109303515,
+      "Price": 0.0006481952211489576
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.010606253177427527
      },
-     "vrsDual": 1.0000000000000004,
+     "vrsDual": 0.8727249618708706,
      "efficient": true,
      "onionRank": 1
     },
@@ -2753,16 +2759,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "59": 0.9999999999999998
+      "59": 1.0
      },
      "inputDuals": {
       "Energy": 1.0050251256281406,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.03768844221105515
+      "Capacity": 0.03768844221105547
      },
-     "vrsDual": 0.5477386934673376,
+     "vrsDual": 0.5477386934673341,
      "efficient": true,
      "onionRank": 1
     },
@@ -2771,16 +2777,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "60": 1.0000000000000002
+      "59": 1.0000000000000004
      },
      "inputDuals": {
       "Energy": 1.0050251256281406,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.037688442211055294
+      "Capacity": 0.037688442211055564
      },
-     "vrsDual": 0.5477386934673363,
+     "vrsDual": 0.5477386934673324,
      "efficient": true,
      "onionRank": 1
     },
@@ -2789,16 +2795,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "670": 1.0
+      "670": 1.0000000000000004
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763032
+      "Energy": 0.6473234404831153,
+      "Price": 0.0005735777320736504
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.005645643677125372
      },
-     "vrsDual": 1.0,
+     "vrsDual": 0.9266066321973696,
      "efficient": true,
      "onionRank": 1
     },
@@ -2807,16 +2813,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "250": 1.0000000000000002
+      "250": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6222852804639761,
-      "Price": 0.000634730986073255
+      "Energy": 0.6222852804639729,
+      "Price": 0.0006347309860732665
      },
      "outputDuals": {
-      "Capacity": 0.010385941330943699
+      "Capacity": 0.010385941330944086
      },
-     "vrsDual": 0.8545968213667882,
+     "vrsDual": 0.8545968213667834,
      "efficient": true,
      "onionRank": 1
     },
@@ -2933,16 +2939,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "98": 0.9999999999999992
+      "98": 1.0
      },
      "inputDuals": {
       "Energy": 0.8992805755395683,
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.0377697841726398
+      "Capacity": 0.03776978417266177
      },
-     "vrsDual": 0.43345323741033326,
+     "vrsDual": 0.43345323741007036,
      "efficient": true,
      "onionRank": 1
     },
@@ -2951,7 +2957,7 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "134": 1.0
+      "98": 1.0
      },
      "inputDuals": {
       "Energy": 0.8992805755395683,
@@ -3171,13 +3177,13 @@
       "734": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763048
+      "Energy": 0.6354855109303515,
+      "Price": 0.0006481952211489576
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.010606253177427527
      },
-     "vrsDual": 1.0000000000000004,
+     "vrsDual": 0.8727249618708706,
      "efficient": true
     },
     {
@@ -3192,9 +3198,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.03768844221105515
+      "Capacity": 0.03768844221105547
      },
-     "vrsDual": 0.5477386934673376,
+     "vrsDual": 0.5477386934673341,
      "efficient": true
     },
     {
@@ -3209,9 +3215,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.037688442211055294
+      "Capacity": 0.037688442211055564
      },
-     "vrsDual": 0.5477386934673363,
+     "vrsDual": 0.5477386934673324,
      "efficient": true
     },
     {
@@ -3222,13 +3228,13 @@
       "670": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6616231822070149,
-      "Price": 0.0005279619332763032
+      "Energy": 0.6473234404831153,
+      "Price": 0.0005735777320736504
      },
      "outputDuals": {
-      "Capacity": -0.0
+      "Capacity": 0.005645643677125372
      },
-     "vrsDual": 1.0,
+     "vrsDual": 0.9266066321973696,
      "efficient": true
     },
     {
@@ -3239,13 +3245,13 @@
       "250": 1.0
      },
      "inputDuals": {
-      "Energy": 0.6222852804639761,
-      "Price": 0.000634730986073255
+      "Energy": 0.6222852804639729,
+      "Price": 0.0006347309860732665
      },
      "outputDuals": {
-      "Capacity": 0.010385941330943699
+      "Capacity": 0.010385941330944086
      },
-     "vrsDual": 0.8545968213667882,
+     "vrsDual": 0.8545968213667834,
      "efficient": true
     },
     {
@@ -3362,9 +3368,9 @@
       "Price": -0.0
      },
      "outputDuals": {
-      "Capacity": 0.0377697841726398
+      "Capacity": 0.03776978417266177
      },
-     "vrsDual": 0.43345323741033326,
+     "vrsDual": 0.43345323741007036,
      "efficient": true
     },
     {

@@ -206,13 +206,20 @@ test.each([
 });
 
 test.each([
-  ['a data value of 1e16', { DEA_FORM: 'env' }, [[2, 3], [1, 1e16], [3, 5]], 'constraints'],
+  ['a price ratio of 1e16', { DEA_FORM: 'env', PRICE_RATIO_RESTRICTIONS: 'O1/I1 >= 1e16' }, data.values, 'constraints'],
   ['a multiplier tolerance of 1e25', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '1e25' }, data.values, 'variables'],
 ] as const)('values HiGHS refuses stop the run: %s', (_, parameters, values, what) => {
   // pyDEA: "HiGHS: cannot add the <what>, check for very large coefficients"
   expect(messageOf({ ...parameters }, values.map((r) => [...r]))).toBe(
     `The solver cannot accept the linear program: check the data and the weight restrictions for very large values (1e15 or more) or values very close to 0. (HiGHS: cannot add the ${what}, check for very large coefficients)`,
   );
+});
+
+test('a data value of 1e16 is solved', () => {
+  // the models divide it by its scale (scaling.ts). pyDEA gives the same scores
+  const dmus = dmusOf({ DEA_FORM: 'env' }, [[2, 3], [1, 1e16], [3, 5]]);
+  expect(dmus.map(([status]) => status)).toEqual(['optimal', 'optimal', 'optimal']);
+  expect(dmus.map(([, score]) => score)).toEqual([expect.closeTo(0, 9), 1, expect.closeTo(0, 9)]);
 });
 
 test('a bound just below 1e20 is solved', () => {
@@ -232,27 +239,33 @@ test('a negligible value is judged among the DMUs of the model, as pyDEA does', 
   expect(isNegligibleValue(ctx, 2, 'I1', [])).toBe(false);
 });
 
-test('a DMU with no valid score also gets the virtual restriction warning', () => {
-  // pyDEA b3d7870 explains virtual restrictions for every status but optimal:
-  // B's output (1e-6) is negligible next to A's, and VRS with y >= 0.5 lets
-  // outputs come from no inputs, so B's LP value is negative. pyDEA's CLI
+const VIRTUAL_Y_WARNING = 'Virtual weight restriction y >= 0.5 cannot be met: the value of y is 0 or close to 0 for this DMU';
+
+test.each([
+  // scaled by 1024, B's y is an entry that HiGHS drops
+  ['infeasible', [1000, 1e-6, 500], []],
+  // scaled by 1, B's y is negligible (at most 1e-9 of A's) but just above what
+  // HiGHS drops. VRS with y >= 0.5 lets outputs come from no inputs, so B's LP
+  // value is negative
+  [
+    'negativeScore',
+    [1.4, 1.3e-9, 0.7],
+    [
+      'weights returned by the solver are inconsistent (objective gap 0, worst violation 0, cancellation ratio 1.08e+09) and no consistent optimal solution could be selected',
+      'the optimal value of the LP is -5.38462e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
+    ],
+  ],
+] as const)('a DMU with no valid score also gets the virtual restriction warning (%s)', (status, y, warnings) => {
+  // pyDEA explains virtual restrictions for every status but optimal, and
   // gives the same statuses, scores and warnings
   const dmus = runDea(
     highs,
-    { dmus: ['A', 'B', 'C'], categories: ['x', 'y'], values: [[1, 1000], [4, 1e-6], [2, 500]] },
+    { dmus: ['A', 'B', 'C'], categories: ['x', 'y'], values: [[1, y[0]], [4, y[1]], [2, y[2]]] },
     makeParameters({ INPUT_CATEGORIES: 'x', OUTPUT_CATEGORIES: 'y', RETURN_TO_SCALE: 'VRS', ORIENTATION: 'input', DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0', VIRTUAL_WEIGHT_RESTRICTIONS: 'y >= 0.5' }),
   ).models[0]!.dmus;
   expect(dmus.map((d) => [d.status, d.efficiency, d.warnings ?? []])).toEqual([
     ['optimal', 1, []],
-    [
-      'negativeScore',
-      undefined,
-      [
-        'weights returned by the solver are inconsistent (objective gap 0, worst violation 0, cancellation ratio 1e+09) and no consistent optimal solution could be selected',
-        'the optimal value of the LP is -5e+08, which is not a valid efficiency score: the weight restrictions are inconsistent with the data (they let outputs be produced from no inputs) and need reviewing',
-        'Virtual weight restriction y >= 0.5 cannot be met: the value of y is 0 or close to 0 for this DMU',
-      ],
-    ],
+    [status, undefined, [...warnings, VIRTUAL_Y_WARNING]],
     ['optimal', 0, []],
   ]);
 });

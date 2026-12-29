@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_missing_leave_out_numeric",
  "parameters": {
@@ -231,16 +231,16 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "1": 1.0
+      "1": 1.0000000000000002
      },
      "inputDuals": {
-      "7": 0.09090909090909091,
-      "Staff": 0.27272727272727276
+      "7": 0.09090909090909116,
+      "Staff": 0.27272727272727265
      },
      "outputDuals": {
       "Output": -0.0
      },
-     "vrsDual": 1.0,
+     "vrsDual": 1.000000000000001,
      "efficient": true,
      "rtsClassification": "IRS"
     },

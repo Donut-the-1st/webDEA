@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA f927d42a5501655248f93535b1cb69531beb7149",
+ "source": "pyDEA d043db9eaba210d3cd7a58c850aace6bca5e341f",
  "pythonHashSeed": "0",
  "case": "env_abs_harish",
  "parameters": {
@@ -744,11 +744,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "E2": 0.3333333333333334,
-      "D1": 0.6666666666666666
+      "C1": 0.0909090909090909,
+      "D1": 0.9090909090909092
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.06666666666666665
+      "Expenditure/sealed km (NZD)": 0.06666666666666667
      },
      "outputDuals": {
       "VkT (km)": 0.26666666666666666,
@@ -757,7 +757,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.8666666666666667,
+     "vrsDual": 0.8666666666666668,
      "efficient": true
     },
     {
@@ -765,11 +765,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "E2": 0.6666666666666669,
-      "D1": 0.3333333333333332
+      "C1": 0.1818181818181818,
+      "D1": 0.8181818181818181
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.062499999999999986
+      "Expenditure/sealed km (NZD)": 0.06250000000000003
      },
      "outputDuals": {
       "VkT (km)": 0.25,
@@ -778,7 +778,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.8125,
+     "vrsDual": 0.8124999999999999,
      "efficient": true
     },
     {
@@ -786,10 +786,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "E2": 1.0
+      "C1": 0.2727272727272734,
+      "D1": 0.7272727272727267
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.05882352941176472
+      "Expenditure/sealed km (NZD)": 0.058823529411764705
      },
      "outputDuals": {
       "VkT (km)": 0.23529411764705882,
@@ -798,7 +799,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.764705882352941,
+     "vrsDual": 0.7647058823529416,
      "efficient": true
     },
     {
@@ -806,11 +807,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.125,
-      "E2": 0.875
+      "C1": 0.3636363636363642,
+      "D1": 0.6363636363636359
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.055555555555555566
+      "Expenditure/sealed km (NZD)": 0.0555555555555556
      },
      "outputDuals": {
       "VkT (km)": 0.2222222222222222,
@@ -819,7 +820,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.7222222222222221,
+     "vrsDual": 0.7222222222222219,
      "efficient": true
     },
     {
@@ -827,11 +828,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.25000000000000006,
-      "E2": 0.7499999999999999
+      "C1": 0.4545454545454553,
+      "D1": 0.5454545454545447
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.05263157894736843
+      "Expenditure/sealed km (NZD)": 0.052631578947368404
      },
      "outputDuals": {
       "VkT (km)": 0.21052631578947367,
@@ -840,7 +841,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.6842105263157893,
+     "vrsDual": 0.6842105263157903,
      "efficient": true
     },
     {
@@ -848,8 +849,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.375,
-      "E2": 0.625
+      "C1": 0.5454545454545452,
+      "D1": 0.4545454545454546
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.05
@@ -861,7 +862,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.65,
+     "vrsDual": 0.6500000000000004,
      "efficient": true
     },
     {
@@ -869,11 +870,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.5,
-      "E2": 0.5
+      "C1": 0.6363636363636375,
+      "D1": 0.3636363636363627
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.047619047619047616
+      "Expenditure/sealed km (NZD)": 0.04761904761904763
      },
      "outputDuals": {
       "VkT (km)": 0.19047619047619047,
@@ -882,7 +883,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.6190476190476191,
+     "vrsDual": 0.6190476190476195,
      "efficient": true
     },
     {
@@ -890,11 +891,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.625,
-      "E2": 0.37499999999999994
+      "C1": 0.7272727272727272,
+      "D1": 0.27272727272727276
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.045454545454545484
+      "Expenditure/sealed km (NZD)": 0.04545454545454547
      },
      "outputDuals": {
       "VkT (km)": 0.18181818181818182,
@@ -903,7 +904,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.5909090909090907,
+     "vrsDual": 0.5909090909090909,
      "efficient": true
     },
     {
@@ -911,11 +912,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.75,
-      "E2": 0.25000000000000006
+      "C1": 0.8181818181818182,
+      "D1": 0.1818181818181819
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.04347826086956523
+      "Expenditure/sealed km (NZD)": 0.043478260869565216
      },
      "outputDuals": {
       "VkT (km)": 0.17391304347826086,
@@ -924,7 +925,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.5652173913043477,
+     "vrsDual": 0.5652173913043479,
      "efficient": true
     },
     {
@@ -932,8 +933,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C1": 0.875,
-      "E2": 0.12500000000000003
+      "C1": 0.9090909090909091,
+      "D1": 0.09090909090909095
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.04166666666666666
@@ -956,7 +957,7 @@
       "C1": 1.0
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.039999999999999994
+      "Expenditure/sealed km (NZD)": 0.03999999999999999
      },
      "outputDuals": {
       "VkT (km)": 0.16,
@@ -965,7 +966,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.52,
+     "vrsDual": 0.5200000000000001,
      "efficient": true
     },
     {
@@ -973,11 +974,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.016666666666666666,
-      "C1": 0.9833333333333334
+      "D8": 0.05263157894736838,
+      "C1": 0.9473684210526317
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.03846153846153848
+      "Expenditure/sealed km (NZD)": 0.03846153846153847
      },
      "outputDuals": {
       "VkT (km)": 0.15384615384615385,
@@ -986,7 +987,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.49999999999999983,
+     "vrsDual": 0.5,
      "efficient": true
     },
     {
@@ -994,8 +995,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.033333333333333305,
-      "C1": 0.9666666666666668
+      "D8": 0.10526315789473677,
+      "C1": 0.8947368421052634
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.037037037037037035
@@ -1007,7 +1008,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.4814814814814815,
+     "vrsDual": 0.48148148148148145,
      "efficient": true
     },
     {
@@ -1015,11 +1016,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.05,
-      "C1": 0.9500000000000001
+      "D8": 0.15789473684210528,
+      "C1": 0.8421052631578947
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.03571428571428572
+      "Expenditure/sealed km (NZD)": 0.035714285714285705
      },
      "outputDuals": {
       "VkT (km)": 0.14285714285714285,
@@ -1028,7 +1029,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.46428571428571425,
+     "vrsDual": 0.4642857142857144,
      "efficient": true
     },
     {
@@ -1036,11 +1037,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.06666666666666665,
-      "C1": 0.9333333333333335
+      "D8": 0.21052631578947367,
+      "C1": 0.7894736842105262
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.03448275862068965
+      "Expenditure/sealed km (NZD)": 0.034482758620689655
      },
      "outputDuals": {
       "VkT (km)": 0.13793103448275862,
@@ -1049,7 +1050,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.4482758620689656,
+     "vrsDual": 0.4482758620689655,
      "efficient": true
     },
     {
@@ -1057,11 +1058,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.0833333333333333,
-      "C1": 0.916666666666667
+      "D8": 0.26315789473684204,
+      "C1": 0.7368421052631581
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.03333333333333334
+      "Expenditure/sealed km (NZD)": 0.03333333333333333
      },
      "outputDuals": {
       "VkT (km)": 0.13333333333333333,
@@ -1070,7 +1071,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.4333333333333333,
+     "vrsDual": 0.4333333333333334,
      "efficient": true
     },
     {
@@ -1078,11 +1079,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.09999999999999974,
-      "C1": 0.9000000000000018
+      "D8": 0.31578947368420934,
+      "C1": 0.6842105263157928
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.032258064516129004
+      "Expenditure/sealed km (NZD)": 0.03225806451612906
      },
      "outputDuals": {
       "VkT (km)": 0.12903225806451613,
@@ -1091,7 +1092,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.4193548387096778,
+     "vrsDual": 0.41935483870967744,
      "efficient": true
     },
     {
@@ -1099,11 +1100,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.11666666666666665,
-      "C1": 0.8833333333333334
+      "D8": 0.368421052631579,
+      "C1": 0.6315789473684209
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.03125000000000001
+      "Expenditure/sealed km (NZD)": 0.031249999999999986
      },
      "outputDuals": {
       "VkT (km)": 0.125,
@@ -1112,7 +1113,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.40625,
+     "vrsDual": 0.4062500000000003,
      "efficient": true
     },
     {
@@ -1120,8 +1121,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.1333333333333333,
-      "C1": 0.8666666666666668
+      "D8": 0.42105263157894735,
+      "C1": 0.5789473684210527
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.030303030303030304
@@ -1133,7 +1134,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.39393939393939403,
+     "vrsDual": 0.393939393939394,
      "efficient": true
     },
     {
@@ -1141,11 +1142,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.15,
-      "C1": 0.8500000000000001
+      "D8": 0.4736842105263159,
+      "C1": 0.526315789473684
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.029411764705882366
+      "Expenditure/sealed km (NZD)": 0.029411764705882353
      },
      "outputDuals": {
       "VkT (km)": 0.11764705882352941,
@@ -1154,7 +1155,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.38235294117647045,
+     "vrsDual": 0.38235294117647056,
      "efficient": true
     },
     {
@@ -1162,11 +1163,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.16666666666666666,
-      "C1": 0.8333333333333334
+      "D8": 0.5263157894736843,
+      "C1": 0.47368421052631565
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.028571428571428574
+      "Expenditure/sealed km (NZD)": 0.02857142857142856
      },
      "outputDuals": {
       "VkT (km)": 0.11428571428571428,
@@ -1175,7 +1176,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.37142857142857144,
+     "vrsDual": 0.3714285714285716,
      "efficient": true
     },
     {
@@ -1183,11 +1184,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.18333333333333332,
-      "C1": 0.8166666666666669
+      "D8": 0.5789473684210527,
+      "C1": 0.4210526315789472
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.02777777777777779
+      "Expenditure/sealed km (NZD)": 0.02777777777777777
      },
      "outputDuals": {
       "VkT (km)": 0.1111111111111111,
@@ -1196,7 +1197,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.36111111111111105,
+     "vrsDual": 0.3611111111111112,
      "efficient": true
     },
     {
@@ -1204,8 +1205,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.2,
-      "C1": 0.7999999999999999
+      "D8": 0.6315789473684211,
+      "C1": 0.36842105263157876
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.02702702702702702
@@ -1225,8 +1226,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.21666666666666662,
-      "C1": 0.7833333333333337
+      "D8": 0.6842105263157894,
+      "C1": 0.3157894736842106
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.026315789473684213
@@ -1246,8 +1247,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.2333333333333333,
-      "C1": 0.7666666666666669
+      "D8": 0.736842105263158,
+      "C1": 0.26315789473684187
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.02564102564102564
@@ -1267,11 +1268,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.25,
-      "C1": 0.75
+      "D8": 0.7894736842105264,
+      "C1": 0.21052631578947345
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.025
+      "Expenditure/sealed km (NZD)": 0.024999999999999994
      },
      "outputDuals": {
       "VkT (km)": 0.1,
@@ -1280,7 +1281,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.325,
+     "vrsDual": 0.3250000000000001,
      "efficient": true
     },
     {
@@ -1288,11 +1289,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.2666666666666666,
-      "C1": 0.7333333333333337
+      "D8": 0.8421052631578947,
+      "C1": 0.1578947368421053
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.02439024390243903
+      "Expenditure/sealed km (NZD)": 0.024390243902439025
      },
      "outputDuals": {
       "VkT (km)": 0.0975609756097561,
@@ -1301,7 +1302,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.31707317073170727,
+     "vrsDual": 0.3170731707317073,
      "efficient": true
     },
     {
@@ -1309,11 +1310,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.2833333333333333,
-      "C1": 0.7166666666666668
+      "D8": 0.8947368421052633,
+      "C1": 0.10526315789473657
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.02380952380952381
+      "Expenditure/sealed km (NZD)": 0.0238095238095238
      },
      "outputDuals": {
       "VkT (km)": 0.09523809523809523,
@@ -1322,7 +1323,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.3095238095238095,
+     "vrsDual": 0.3095238095238096,
      "efficient": true
     },
     {
@@ -1330,11 +1331,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.3,
-      "C1": 0.7000000000000002
+      "D8": 0.9473684210526317,
+      "C1": 0.05263157894736784
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.02325581395348838
+      "Expenditure/sealed km (NZD)": 0.023255813953488372
      },
      "outputDuals": {
       "VkT (km)": 0.09302325581395349,
@@ -1343,7 +1344,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.3023255813953488,
+     "vrsDual": 0.3023255813953489,
      "efficient": true
     },
     {
@@ -1351,11 +1352,10 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.3166666666666666,
-      "C1": 0.6833333333333339
+      "D8": 1.0
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.022727272727272728
+      "Expenditure/sealed km (NZD)": 0.02272727272727272
      },
      "outputDuals": {
       "VkT (km)": 0.09090909090909091,
@@ -1364,7 +1364,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.2954545454545455,
+     "vrsDual": 0.29545454545454564,
      "efficient": true
     },
     {
@@ -1372,11 +1372,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.3333333333333333,
-      "C1": 0.6666666666666666
+      "C10": 0.024390243902439157,
+      "D8": 0.9756097560975607
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.02222222222222223
+      "Expenditure/sealed km (NZD)": 0.02222222222222222
      },
      "outputDuals": {
       "VkT (km)": 0.08888888888888889,
@@ -1385,7 +1385,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.28888888888888886,
+     "vrsDual": 0.288888888888889,
      "efficient": true
     },
     {
@@ -1393,11 +1393,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.35,
-      "C1": 0.65
+      "C10": 0.048780487804878314,
+      "D8": 0.9512195121951212
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.02173913043478261
+      "Expenditure/sealed km (NZD)": 0.0217391304347826
      },
      "outputDuals": {
       "VkT (km)": 0.08695652173913043,
@@ -1406,7 +1406,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.2826086956521739,
+     "vrsDual": 0.28260869565217417,
      "efficient": true
     },
     {
@@ -1414,11 +1414,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.3666666666666666,
-      "C1": 0.6333333333333337
+      "C10": 0.07317073170731704,
+      "D8": 0.926829268292683
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.021276595744680857
+      "Expenditure/sealed km (NZD)": 0.02127659574468085
      },
      "outputDuals": {
       "VkT (km)": 0.0851063829787234,
@@ -1427,7 +1427,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.276595744680851,
+     "vrsDual": 0.27659574468085113,
      "efficient": true
     },
     {
@@ -1435,11 +1435,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.3833333333333333,
-      "C1": 0.6166666666666668
+      "C10": 0.09756097560975613,
+      "D8": 0.9024390243902438
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.020833333333333332
+      "Expenditure/sealed km (NZD)": 0.02083333333333333
      },
      "outputDuals": {
       "VkT (km)": 0.08333333333333333,
@@ -1448,7 +1448,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.27083333333333326,
+     "vrsDual": 0.2708333333333334,
      "efficient": true
     },
     {
@@ -1456,11 +1456,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.4,
-      "C1": 0.6
+      "C10": 0.12195121951219513,
+      "D8": 0.8780487804878049
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.020408163265306124
+      "Expenditure/sealed km (NZD)": 0.020408163265306128
      },
      "outputDuals": {
       "VkT (km)": 0.08163265306122448,
@@ -1469,7 +1469,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.26530612244897955,
+     "vrsDual": 0.26530612244897933,
      "efficient": true
     },
     {
@@ -1477,8 +1477,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.41666666666666663,
-      "C1": 0.5833333333333336
+      "C10": 0.14634146341463414,
+      "D8": 0.853658536585366
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.019999999999999997
@@ -1490,7 +1490,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.26,
+     "vrsDual": 0.2600000000000001,
      "efficient": true
     },
     {
@@ -1498,11 +1498,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.4333333333333333,
-      "C1": 0.566666666666667
+      "C10": 0.17073170731707318,
+      "D8": 0.8292682926829268
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.0196078431372549
+      "Expenditure/sealed km (NZD)": 0.019607843137254905
      },
      "outputDuals": {
       "VkT (km)": 0.0784313725490196,
@@ -1511,7 +1511,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.25490196078431376,
+     "vrsDual": 0.25490196078431365,
      "efficient": true
     },
     {
@@ -1519,8 +1519,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.45,
-      "C1": 0.5500000000000002
+      "C10": 0.19512195121951217,
+      "D8": 0.8048780487804879
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.019230769230769232
@@ -1532,7 +1532,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.25000000000000006,
+     "vrsDual": 0.2500000000000001,
      "efficient": true
     },
     {
@@ -1540,11 +1540,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.4666666666666666,
-      "C1": 0.5333333333333338
+      "C10": 0.21951219512195122,
+      "D8": 0.7804878048780488
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.018867924528301886
+      "Expenditure/sealed km (NZD)": 0.01886792452830189
      },
      "outputDuals": {
       "VkT (km)": 0.07547169811320754,
@@ -1553,7 +1553,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.24528301886792453,
+     "vrsDual": 0.2452830188679244,
      "efficient": true
     },
     {
@@ -1561,11 +1561,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.4833333333333333,
-      "C1": 0.5166666666666669
+      "C10": 0.2439024390243902,
+      "D8": 0.7560975609756099
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.018518518518518517
+      "Expenditure/sealed km (NZD)": 0.018518518518518514
      },
      "outputDuals": {
       "VkT (km)": 0.07407407407407407,
@@ -1574,7 +1574,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.24074074074074076,
+     "vrsDual": 0.2407407407407408,
      "efficient": true
     },
     {
@@ -1582,11 +1582,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.5,
-      "C1": 0.5
+      "C10": 0.2682926829268292,
+      "D8": 0.7317073170731709
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.01818181818181818
+      "Expenditure/sealed km (NZD)": 0.018181818181818184
      },
      "outputDuals": {
       "VkT (km)": 0.07272727272727272,
@@ -1595,7 +1595,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.23636363636363641,
+     "vrsDual": 0.2363636363636362,
      "efficient": true
     },
     {
@@ -1603,11 +1603,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.5166666666666666,
-      "C1": 0.48333333333333367
+      "C10": 0.2926829268292683,
+      "D8": 0.7073170731707317
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.01785714285714286
+      "Expenditure/sealed km (NZD)": 0.017857142857142863
      },
      "outputDuals": {
       "VkT (km)": 0.07142857142857142,
@@ -1616,7 +1616,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.23214285714285712,
+     "vrsDual": 0.2321428571428571,
      "efficient": true
     },
     {
@@ -1624,11 +1624,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.5333333333333333,
-      "C1": 0.4666666666666668
+      "C10": 0.31707317073170727,
+      "D8": 0.6829268292682928
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.01754385964912281
+      "Expenditure/sealed km (NZD)": 0.017543859649122806
      },
      "outputDuals": {
       "VkT (km)": 0.07017543859649122,
@@ -1637,7 +1637,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.22807017543859645,
+     "vrsDual": 0.22807017543859656,
      "efficient": true
     },
     {
@@ -1645,11 +1645,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.55,
-      "C1": 0.4499999999999999
+      "C10": 0.34146341463414637,
+      "D8": 0.6585365853658537
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.017241379310344824
+      "Expenditure/sealed km (NZD)": 0.017241379310344827
      },
      "outputDuals": {
       "VkT (km)": 0.06896551724137931,
@@ -1658,7 +1658,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.2241379310344828,
+     "vrsDual": 0.22413793103448276,
      "efficient": true
     },
     {
@@ -1666,8 +1666,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.5666666666666667,
-      "C1": 0.43333333333333357
+      "C10": 0.3658536585365853,
+      "D8": 0.6341463414634148
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.016949152542372885
@@ -1679,7 +1679,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.22033898305084745,
+     "vrsDual": 0.22033898305084737,
      "efficient": true
     },
     {
@@ -1687,8 +1687,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.5833333333333333,
-      "C1": 0.41666666666666724
+      "C10": 0.3902439024390244,
+      "D8": 0.6097560975609756
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.01666666666666667
@@ -1700,7 +1700,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.21666666666666665,
+     "vrsDual": 0.21666666666666656,
      "efficient": true
     },
     {
@@ -1708,11 +1708,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.6,
-      "C1": 0.40000000000000036
+      "C10": 0.4146341463414634,
+      "D8": 0.5853658536585367
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.016393442622950824
+      "Expenditure/sealed km (NZD)": 0.016393442622950817
      },
      "outputDuals": {
       "VkT (km)": 0.06557377049180328,
@@ -1721,7 +1721,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.21311475409836067,
+     "vrsDual": 0.21311475409836073,
      "efficient": true
     },
     {
@@ -1729,11 +1729,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.6166666666666666,
-      "C1": 0.383333333333334
+      "C10": 0.4390243902439024,
+      "D8": 0.5609756097560977
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.01612903225806452
+      "Expenditure/sealed km (NZD)": 0.016129032258064516
      },
      "outputDuals": {
       "VkT (km)": 0.06451612903225806,
@@ -1742,7 +1742,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.20967741935483866,
+     "vrsDual": 0.20967741935483877,
      "efficient": true
     },
     {
@@ -1750,8 +1750,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.6333333333333332,
-      "C1": 0.36666666666666775
+      "C10": 0.4634146341463414,
+      "D8": 0.5365853658536586
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.015873015873015872
@@ -1763,7 +1763,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.20634920634920637,
+     "vrsDual": 0.2063492063492064,
      "efficient": true
     },
     {
@@ -1771,11 +1771,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.65,
-      "C1": 0.34999999999999964
+      "C10": 0.4878048780487804,
+      "D8": 0.5121951219512196
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.015625000000000003
+      "Expenditure/sealed km (NZD)": 0.015625
      },
      "outputDuals": {
       "VkT (km)": 0.0625,
@@ -1784,7 +1784,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.203125,
+     "vrsDual": 0.20312500000000003,
      "efficient": true
     },
     {
@@ -1792,8 +1792,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.6666666666666666,
-      "C1": 0.3333333333333333
+      "C10": 0.5121951219512195,
+      "D8": 0.48780487804878053
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.015384615384615385
@@ -1805,7 +1805,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.20000000000000004,
+     "vrsDual": 0.20000000000000007,
      "efficient": true
     },
     {
@@ -1813,8 +1813,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.6833333333333332,
-      "C1": 0.31666666666666704
+      "C10": 0.5365853658536582,
+      "D8": 0.4634146341463422
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.015151515151515152
@@ -1826,7 +1826,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.19696969696969702,
+     "vrsDual": 0.19696969696969718,
      "efficient": true
     },
     {
@@ -1834,11 +1834,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.7,
-      "C1": 0.3000000000000001
+      "C10": 0.5609756097560976,
+      "D8": 0.43902439024390244
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.01492537313432836
+      "Expenditure/sealed km (NZD)": 0.014925373134328356
      },
      "outputDuals": {
       "VkT (km)": 0.05970149253731343,
@@ -1847,7 +1847,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.19402985074626863,
+     "vrsDual": 0.19402985074626874,
      "efficient": true
     },
     {
@@ -1855,11 +1855,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.7166666666666666,
-      "C1": 0.2833333333333338
+      "C10": 0.5853658536585366,
+      "D8": 0.4146341463414635
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.014705882352941183
+      "Expenditure/sealed km (NZD)": 0.014705882352941176
      },
      "outputDuals": {
       "VkT (km)": 0.058823529411764705,
@@ -1868,7 +1868,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.19117647058823523,
+     "vrsDual": 0.1911764705882354,
      "efficient": true
     },
     {
@@ -1876,8 +1876,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.7333333333333332,
-      "C1": 0.2666666666666675
+      "C10": 0.6097560975609756,
+      "D8": 0.39024390243902457
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.014492753623188404
@@ -1889,7 +1889,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.18840579710144928,
+     "vrsDual": 0.18840579710144933,
      "efficient": true
     },
     {
@@ -1897,11 +1897,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.75,
-      "C1": 0.25
+      "C10": 0.6341463414634146,
+      "D8": 0.36585365853658547
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.014285714285714287
+      "Expenditure/sealed km (NZD)": 0.014285714285714284
      },
      "outputDuals": {
       "VkT (km)": 0.05714285714285714,
@@ -1910,7 +1910,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.18571428571428572,
+     "vrsDual": 0.18571428571428583,
      "efficient": true
     },
     {
@@ -1918,8 +1918,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.7666666666666666,
-      "C1": 0.2333333333333337
+      "C10": 0.6585365853658536,
+      "D8": 0.34146341463414653
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.01408450704225352
@@ -1931,7 +1931,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.18309859154929584,
+     "vrsDual": 0.18309859154929595,
      "efficient": true
     },
     {
@@ -1939,11 +1939,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.7833333333333332,
-      "C1": 0.21666666666666737
+      "C10": 0.6829268292682927,
+      "D8": 0.3170731707317074
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.013888888888888888
+      "Expenditure/sealed km (NZD)": 0.013888888888888892
      },
      "outputDuals": {
       "VkT (km)": 0.05555555555555555,
@@ -1952,7 +1952,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.18055555555555558,
+     "vrsDual": 0.18055555555555536,
      "efficient": true
     },
     {
@@ -1960,11 +1960,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.8,
-      "C1": 0.19999999999999987
+      "C10": 0.7073170731707317,
+      "D8": 0.29268292682926844
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.013698630136986304
+      "Expenditure/sealed km (NZD)": 0.0136986301369863
      },
      "outputDuals": {
       "VkT (km)": 0.0547945205479452,
@@ -1973,7 +1973,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.17808219178082188,
+     "vrsDual": 0.17808219178082196,
      "efficient": true
     },
     {
@@ -1981,11 +1981,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.8166666666666667,
-      "C1": 0.18333333333333357
+      "C10": 0.7317073170731707,
+      "D8": 0.2682926829268293
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.01351351351351351
+      "Expenditure/sealed km (NZD)": 0.013513513513513514
      },
      "outputDuals": {
       "VkT (km)": 0.05405405405405406,
@@ -1994,7 +1994,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.1756756756756757,
+     "vrsDual": 0.17567567567567566,
      "efficient": true
     },
     {
@@ -2002,11 +2002,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.8333333333333333,
-      "C1": 0.16666666666666727
+      "C10": 0.7560975609756098,
+      "D8": 0.24390243902439035
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.013333333333333336
+      "Expenditure/sealed km (NZD)": 0.01333333333333333
      },
      "outputDuals": {
       "VkT (km)": 0.05333333333333334,
@@ -2015,7 +2015,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.17333333333333334,
+     "vrsDual": 0.1733333333333334,
      "efficient": true
     },
     {
@@ -2023,8 +2023,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.85,
-      "C1": 0.15000000000000036
+      "C10": 0.7804878048780487,
+      "D8": 0.2195121951219516
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.013157894736842106
@@ -2044,11 +2044,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.8666666666666666,
-      "C1": 0.13333333333333405
+      "C10": 0.8048780487804877,
+      "D8": 0.19512195121951229
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.012987012987012988
+      "Expenditure/sealed km (NZD)": 0.012987012987012986
      },
      "outputDuals": {
       "VkT (km)": 0.05194805194805195,
@@ -2057,7 +2057,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.16883116883116883,
+     "vrsDual": 0.16883116883116894,
      "efficient": true
     },
     {
@@ -2065,8 +2065,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.8833333333333332,
-      "C1": 0.11666666666666774
+      "C10": 0.8292682926829268,
+      "D8": 0.17073170731707335
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.01282051282051282
@@ -2078,7 +2078,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.16666666666666666,
+     "vrsDual": 0.16666666666666674,
      "efficient": true
     },
     {
@@ -2086,11 +2086,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.9,
-      "C1": 0.10000000000000024
+      "C10": 0.8536585365853658,
+      "D8": 0.14634146341463422
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.012658227848101264
+      "Expenditure/sealed km (NZD)": 0.012658227848101267
      },
      "outputDuals": {
       "VkT (km)": 0.05063291139240506,
@@ -2099,7 +2099,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.1645569620253165,
+     "vrsDual": 0.1645569620253164,
      "efficient": true
     },
     {
@@ -2107,11 +2107,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.9166666666666666,
-      "C1": 0.08333333333333333
+      "C10": 0.8780487804878048,
+      "D8": 0.12195121951219529
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.0125
+      "Expenditure/sealed km (NZD)": 0.012499999999999999
      },
      "outputDuals": {
       "VkT (km)": 0.05,
@@ -2120,7 +2120,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.1625,
+     "vrsDual": 0.16250000000000006,
      "efficient": true
     },
     {
@@ -2128,8 +2128,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.9333333333333332,
-      "C1": 0.06666666666666761
+      "C10": 0.9024390243902438,
+      "D8": 0.09756097560975614
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.01234567901234568
@@ -2141,7 +2141,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.1604938271604938,
+     "vrsDual": 0.16049382716049373,
      "efficient": true
     },
     {
@@ -2149,11 +2149,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.95,
-      "C1": 0.05000000000000071
+      "C10": 0.926829268292683,
+      "D8": 0.07317073170731721
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.012195121951219514
+      "Expenditure/sealed km (NZD)": 0.012195121951219513
      },
      "outputDuals": {
       "VkT (km)": 0.04878048780487805,
@@ -2162,7 +2162,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.15853658536585363,
+     "vrsDual": 0.1585365853658537,
      "efficient": true
     },
     {
@@ -2170,11 +2170,11 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.9666666666666666,
-      "C1": 0.033333333333333805
+      "C10": 0.9512195121951219,
+      "D8": 0.04878048780487807
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.012048192771084338
+      "Expenditure/sealed km (NZD)": 0.01204819277108434
      },
      "outputDuals": {
       "VkT (km)": 0.04819277108433735,
@@ -2183,7 +2183,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.15662650602409642,
+     "vrsDual": 0.1566265060240964,
      "efficient": true
     },
     {
@@ -2191,8 +2191,8 @@
      "status": 1,
      "efficiency": 1.0,
      "lambdas": {
-      "C10": 0.9833333333333332,
-      "C1": 0.01666666666666809
+      "C10": 0.9756097560975608,
+      "D8": 0.024390243902439133
      },
      "inputDuals": {
       "Expenditure/sealed km (NZD)": 0.011904761904761906
@@ -2204,7 +2204,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.15476190476190474,
+     "vrsDual": 0.15476190476190463,
      "efficient": true
     },
     {
@@ -2215,7 +2215,7 @@
       "C10": 1.0
      },
      "inputDuals": {
-      "Expenditure/sealed km (NZD)": 0.011764705882352943
+      "Expenditure/sealed km (NZD)": 0.011764705882352941
      },
      "outputDuals": {
       "VkT (km)": 0.047058823529411764,
@@ -2224,7 +2224,7 @@
       "Urban Roads (%)": 0.0,
       "PII": 0.0
      },
-     "vrsDual": 0.15294117647058822,
+     "vrsDual": 0.1529411764705882,
      "efficient": true
     }
    ]

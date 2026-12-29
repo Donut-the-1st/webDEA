@@ -1,0 +1,387 @@
+{
+ "format": 3,
+ "source": "pyDEA 344b8789b1e83884cd3f0b0c3da9b5434290b456",
+ "pythonHashSeed": "0",
+ "case": "sbm_sizes",
+ "parameters": {
+  "DATA_FILE": "../data/sizes.csv",
+  "INPUT_CATEGORIES": "I1;I2",
+  "OUTPUT_CATEGORIES": "O1;O2",
+  "DEA_FORM": "env",
+  "RETURN_TO_SCALE": "CRS;VRS",
+  "ORIENTATION": "non",
+  "NON_DISCRETIONARY_CATEGORIES": "",
+  "WEAKLY_DISPOSAL_CATEGORIES": "",
+  "USE_SUPER_EFFICIENCY": "",
+  "ABS_WEIGHT_RESTRICTIONS": "",
+  "VIRTUAL_WEIGHT_RESTRICTIONS": "",
+  "PRICE_RATIO_RESTRICTIONS": "",
+  "MAXIMIZE_SLACKS": "",
+  "MULTIPLIER_MODEL_TOLERANCE": "",
+  "OUTPUT_FILE": "",
+  "CATEGORICAL_CATEGORY": "",
+  "PEEL_THE_ONION": "",
+  "MODEL_TYPE": "SBM",
+  "MISSING_VALUES": ""
+ },
+ "overrides": {
+  "DATA_FILE": "sizes.csv",
+  "OUTPUT_FILE": [
+   "result.xlsx",
+   "result.csv"
+  ]
+ },
+ "errors": [],
+ "warnings": [],
+ "crash": null,
+ "data": {
+  "dmus": [
+   "D0",
+   "D1",
+   "D2",
+   "D3",
+   "D4",
+   "D5",
+   "D6"
+  ],
+  "categories": [
+   "I1",
+   "I2",
+   "O1",
+   "O2"
+  ],
+  "values": [
+   [
+    470669000.0,
+    1384320000.0,
+    415296000.0,
+    1190510000.0
+   ],
+   [
+    124.844,
+    139.751,
+    52.1738,
+    68.9439
+   ],
+   [
+    546.62,
+    1661.72,
+    918.321,
+    1049.51
+   ],
+   [
+    768.007,
+    3040.03,
+    928.008,
+    3040.03
+   ],
+   [
+    99.4569,
+    92.0348,
+    95.0036,
+    138.052
+   ],
+   [
+    103.335,
+    107.414,
+    70.703,
+    92.4578
+   ],
+   [
+    0.0,
+    95.5,
+    40.2,
+    0.0
+   ]
+  ]
+ },
+ "leftOutDmus": [],
+ "pyDEACategoryOrder": {
+  "inputs": [
+   "I1",
+   "I2"
+  ],
+  "outputs": [
+   "O1",
+   "O2"
+  ]
+ },
+ "models": [
+  {
+   "model": "SBM non-oriented, CRS",
+   "measure": "SBM",
+   "orientation": "non",
+   "returnsToScale": "CRS",
+   "phase": 1,
+   "solutionType": "Solution",
+   "dmus": [
+    {
+     "name": "D0",
+     "status": 1,
+     "efficiency": 0.7834440345121833,
+     "lambdas": {
+      "D2": 387409.9975163806,
+      "D4": 942392.7266218598,
+      "D3": 215070.28970470102
+     },
+     "inputDuals": {
+      "I1": 1.0760004191469028e-09,
+      "I2": 4.265354466476574e-10
+     },
+     "outputDuals": {
+      "O1": 9.432357096049363e-10,
+      "O2": 4.1043217447886233e-10
+     },
+     "efficient": false
+    },
+    {
+     "name": "D1",
+     "status": 1,
+     "efficiency": 0.3806179854582268,
+     "lambdas": {
+      "D4": 1.2552573024093854
+     },
+     "inputDuals": {
+      "I1": 0.004004998237800776,
+      "I2": 0.003577791929932523
+     },
+     "outputDuals": {
+      "O1": 0.00364759693043469,
+      "O2": 0.0027603456249082723
+     },
+     "efficient": false
+    },
+    {
+     "name": "D2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D2": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.001248977070248417,
+      "I2": 0.0004951048187634199
+     },
+     "outputDuals": {
+      "O1": 0.0010948692511384796,
+      "O2": 0.00047641280216481965
+     },
+     "efficient": true
+    },
+    {
+     "name": "D3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D3": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.0006510357327472276,
+      "I2": 0.00022690188655214374
+     },
+     "outputDuals": {
+      "O1": 0.0005387884587201833,
+      "O2": 0.00022690188655214374
+     },
+     "efficient": true
+    },
+    {
+     "name": "D4",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D4": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.005027303284136143,
+      "I2": 0.00543272762042184
+     },
+     "outputDuals": {
+      "O1": 0.005262958456311129,
+      "O2": 0.003621823660649611
+     },
+     "efficient": true
+    },
+    {
+     "name": "D5",
+     "status": 1,
+     "efficiency": 0.6413110989885962,
+     "lambdas": {
+      "D4": 1.0389927697324168
+     },
+     "inputDuals": {
+      "I1": 0.00483863163497363,
+      "I2": 0.004654886700057721
+     },
+     "outputDuals": {
+      "O1": 0.004535246729195339,
+      "O2": 0.0034681286975711953
+     },
+     "efficient": false
+    },
+    {
+     "name": "D6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D6": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.014072009569921464,
+      "I2": 0.010471204188481676
+     },
+     "outputDuals": {
+      "O1": 0.02487562189054726,
+      "O2": -0.0
+     },
+     "efficient": true,
+     "warnings": [
+      "SBM: I1 is zero and is left out of the average of slack ratios of this DMU",
+      "SBM: O2 is zero and is left out of the average of slack ratios of this DMU"
+     ]
+    }
+   ]
+  },
+  {
+   "model": "SBM non-oriented, VRS",
+   "measure": "SBM",
+   "orientation": "non",
+   "returnsToScale": "VRS",
+   "phase": 1,
+   "solutionType": "SolutionWithVRS",
+   "rtsLabel": "VRS",
+   "dmus": [
+    {
+     "name": "D0",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D0": 1.0
+     },
+     "inputDuals": {
+      "I1": 1.0623176797282167e-09,
+      "I2": 3.611881645862228e-10
+     },
+     "outputDuals": {
+      "O1": 1.2039605486207427e-09,
+      "O2": 4.199884756720366e-10
+     },
+     "vrsDual": -4.801723162596164e-07,
+     "efficient": true
+    },
+    {
+     "name": "D1",
+     "status": 1,
+     "efficiency": 0.3806179854582268,
+     "lambdas": {
+      "D4": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.004004998237800776,
+      "I2": 0.003577791929932523
+     },
+     "outputDuals": {
+      "O1": 0.00364759693043469,
+      "O2": 0.0027603456249082723
+     },
+     "vrsDual": -0.0,
+     "efficient": false
+    },
+    {
+     "name": "D2",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D2": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.0009147122315319601,
+      "I2": 0.0005482310467595875
+     },
+     "outputDuals": {
+      "O1": 0.001014609259446283,
+      "O2": 0.00047641280216481976
+     },
+     "vrsDual": -0.020730494722628334,
+     "efficient": true
+    },
+    {
+     "name": "D3",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D3": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.0006510357327472276,
+      "I2": 0.00016447206113097567
+     },
+     "outputDuals": {
+      "O1": 0.0005387884587201834,
+      "O2": 0.00018367315603135011
+     },
+     "vrsDual": -0.0583719045299852,
+     "efficient": true
+    },
+    {
+     "name": "D4",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D4": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.005027303284136143,
+      "I2": 0.00543272762042184
+     },
+     "outputDuals": {
+      "O1": 0.005262958456311129,
+      "O2": 0.003621823660649611
+     },
+     "vrsDual": -0.0,
+     "efficient": true
+    },
+    {
+     "name": "D5",
+     "status": 1,
+     "efficiency": 0.6413110989885962,
+     "lambdas": {
+      "D4": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.00483863163497363,
+      "I2": 0.004654886700057721
+     },
+     "outputDuals": {
+      "O1": 0.004535246729195339,
+      "O2": 0.0034681286975711953
+     },
+     "vrsDual": -0.0,
+     "efficient": false
+    },
+    {
+     "name": "D6",
+     "status": 1,
+     "efficiency": 1.0,
+     "lambdas": {
+      "D6": 1.0
+     },
+     "inputDuals": {
+      "I1": 0.014072009569921464,
+      "I2": 0.010471204188481676
+     },
+     "outputDuals": {
+      "O1": 0.02487562189054726,
+      "O2": -0.0
+     },
+     "vrsDual": -0.0,
+     "efficient": true,
+     "warnings": [
+      "SBM: I1 is zero and is left out of the average of slack ratios of this DMU",
+      "SBM: O2 is zero and is left out of the average of slack ratios of this DMU"
+     ]
+    }
+   ]
+  }
+ ]
+}

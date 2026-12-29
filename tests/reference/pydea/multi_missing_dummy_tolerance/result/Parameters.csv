@@ -1,6 +1,6 @@
 ﻿
-Run date and time:,Tue Dec 29 21:29:53 2026
-Calculation time:,0.028421 seconds
+Run date and time:,Tue Dec 29 22:28:55 2026
+Calculation time:,0.026524 seconds
 Parameter name,Value
 DATA_FILE,missing_tolerance.csv
 INPUT_CATEGORIES,I1;I2

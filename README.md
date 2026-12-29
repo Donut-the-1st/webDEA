@@ -44,6 +44,13 @@ Every value in a category you use must be a number that is zero or more. The tab
 
 Empty cells are treated as missing values. By default a DMU with a missing value in a category you use is left out of the run, and webDEA will tell you which ones were left out. The **Missing values** option can keep them in instead.
 
+An empty cell means "not recorded". With dummy values, a DMU with a gap is scored without the missing value, so its score is not fully comparable with the others:
+
+- A missing output counts as 0. A missing input is left out while that DMU is scored, and weight restrictions on a missing value do not apply to it.
+- A DMU that lacks an input is not a peer of a DMU that has it. This can raise the score of a DMU with complete data.
+- Neither an empty cell nor a 0 is a full answer for an input that a DMU really does not have. With an empty cell, the DMU gets no credit for doing without the input. With a 0, only DMUs that also have a 0 can be its peers, so it can be efficient whatever its other values are.
+- Kuosmanen (2009) uses a large number for a missing input instead, so scores can differ from the article. In its Example 2, DMU E, which lacks the same input as DMU A, gets 0.25 here and 0.44 in Table 2. DMU D, which has no gap, gets 0.67 here and 0.64 in Table 2, where A is one of its peers.
+
 ## Options
 
 | Option | Choices |
@@ -55,7 +62,7 @@ Empty cells are treated as missing values. By default a DMU with a missing value
 | Inputs and outputs | Non-discretionary and weakly disposable categories |
 | Categorical variable | Only compares a DMU with others at the same level or a lower (less favourable) one |
 | Weight restrictions | Absolute, virtual and price ratio, in the **Weights editor** tab, for example `Staff <= 0.02` or `Staff/Beds <= 5`. **Run** stops on a restriction it can't use. |
-| Missing values | Leave out any DMU with a missing value, or keep it by using dummy values, which scores the DMU without the missing value ([Kuosmanen 2009](https://doi.org/10.1057/jors.2008.132)). Dummy values can't be used for weakly disposable categories or the categorical variable. |
+| Missing values | Leave out any DMU with a missing value, or keep it by using dummy values, which scores the DMU without the missing value (after [Kuosmanen 2009](https://doi.org/10.1057/jors.2008.132)). Dummy values can't be used for weakly disposable categories or the categorical variable. |
 | Two phase | Maximises the slacks in a second step (envelopment form only). Can't be used with absolute or virtual weight restrictions. With price ratios it can be Unbounded; the Targets sheet then explains it. |
 | Super efficiency | Leaves each DMU out of its own comparison, so that the efficient DMUs can be ranked (scores can be above 1) |
 | Peel the onion | Sorts the DMUs into tiers, by removing the efficient ones and solving again with what is left |

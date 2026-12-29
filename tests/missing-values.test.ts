@@ -1,8 +1,8 @@
 /**
  * The missing values option checked on its own: the data step, and the
- * scores with dummy values against the definition of Kuosmanen's model
- * ("Data envelopment analysis with missing data", JORS 60, 2009). These are
- * pyDEA's own checks (tests/test_missing_values.py); the reference cases
+ * scores with dummy values against the definition: a missing output counts as
+ * 0, and a missing input is left out of the model of the DMU that lacks it
+ * (missing-inputs.ts). These are pyDEA's own checks (tests/test_missing_values.py); the reference cases
  * *_missing_* compare whole runs with pyDEA's.
  */
 import { beforeAll, describe, expect, test } from 'vitest';
@@ -37,6 +37,10 @@ function run(rows: Rows, inputs: string[], outputs: string[], options: Record<st
     }),
   );
 }
+
+/** The scores of the first model by DMU; null for a DMU without a valid score. */
+const scoresByName = (...args: Parameters<typeof run>) => Object.fromEntries(run(...args).models[0]!.dmus.map((d) => [d.name, d.efficiency ?? null]));
+const near = (scores: Record<string, number>) => Object.fromEntries(Object.entries(scores).map(([name, score]) => [name, expect.closeTo(score, 9)]));
 
 const sets = (inputs: string[], outputs: string[], excluded: string[] = [], nonDiscretionary: string[] = []) => ({
   inputs: new Set(inputs),
@@ -169,7 +173,8 @@ const COMPLETE: Rows = {
 const INPUTS = ['I1', 'I2'];
 const OUTPUTS = ['O1', 'O2'];
 
-describe('Theorem 1 of Kuosmanen (2009): the only DMU with gaps gets its score without those categories', () => {
+// Theorem 1 of Kuosmanen (2009) when only E has gaps. It also holds when F has the same gaps
+describe('a DMU with gaps gets its score without those categories', () => {
   const restrictions = ['PRICE_RATIO_RESTRICTIONS', 'ABS_WEIGHT_RESTRICTIONS', 'VIRTUAL_WEIGHT_RESTRICTIONS'];
   const options: Record<string, string>[] = [
     { DEA_FORM: 'env', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' },
@@ -187,36 +192,41 @@ describe('Theorem 1 of Kuosmanen (2009): the only DMU with gaps gets its score w
   ];
   describe.each(options)('$DEA_FORM $RETURN_TO_SCALE $ORIENTATION $MODEL_TYPE', (option) => {
     test.each([[['I1']], [['O2']], [['I1', 'O1']], [['I2', 'O2']]])('without %j', (gaps) => {
-      const rows = structuredClone(COMPLETE);
-      for (const c of gaps) rows.E![c] = null;
-      const scoreOfE = (outcome: RunOutcome) => {
-        const e = outcome.models[0]!.dmus.find((d) => d.name === 'E')!;
-        return e.status === 'optimal' ? e.efficiency! : e.status;
+      const scoreOf = (name: string, outcome: RunOutcome) => {
+        const d = outcome.models[0]!.dmus.find((e) => e.name === name)!;
+        return d.status === 'optimal' ? d.efficiency! : d.status;
       };
-      const got = scoreOfE(run(rows, INPUTS, OUTPUTS, option));
       const reduced = { ...option };
       for (const name of restrictions) {
         if (reduced[name]) reduced[name] = reduced[name].split(';').map((r) => r.trim()).filter((r) => !gaps.some((c) => r.includes(c))).join(';');
       }
       const without = (categories: string[]) => categories.filter((c) => !gaps.includes(c));
-      const want = scoreOfE(run(COMPLETE, without(INPUTS), without(OUTPUTS), reduced));
-      if (typeof want === 'string') expect(typeof got).toBe('string');
-      else expect(Math.abs((got as number) - want)).toBeLessThanOrEqual(1e-9);
+      const outcomeWithout = run(COMPLETE, without(INPUTS), without(OUTPUTS), reduced);
+      for (const incomplete of option.USE_SUPER_EFFICIENCY ? [['E']] : [['E'], ['E', 'F']]) {
+        const rows = structuredClone(COMPLETE);
+        for (const name of incomplete) for (const c of gaps) rows[name]![c] = null;
+        const outcome = run(rows, INPUTS, OUTPUTS, option);
+        for (const name of incomplete) {
+          const got = scoreOf(name, outcome);
+          const want = scoreOf(name, outcomeWithout);
+          if (typeof want === 'string') expect(typeof got).toBe('string');
+          else expect(Math.abs((got as number) - want)).toBeLessThanOrEqual(1e-9);
+        }
+      }
     });
   });
 });
 
 /**
- * An independent multiplier LP of Kuosmanen's model in the limit of a very
- * large dummy input, written from the definition: a DMU with no value for an
- * input that the DMU has gives no constraint; the weight of an input the DMU
- * has no value for counts 1 for every DMU with no value for it and 0 for the
- * others; a missing output is 0. I1/I2 >= ratio is left out if the DMU has
- * no value for either. Returns null if the LP has no optimal solution.
+ * An independent multiplier LP with missing values, written from the
+ * definition: a DMU with no value for an input that the DMU has gives no
+ * constraint; an input the DMU has no value for counts 0 for every DMU, so it
+ * is left out; a missing output is 0. I1/I2 >= ratio is left out if the DMU
+ * has no value for either. Returns null if the LP has no optimal solution.
  */
 function limitScore(rows: Rows, dmu: string, rts: 'CRS' | 'VRS', orientation: 'input' | 'output', ratio?: number): number | null {
   const own = rows[dmu]!;
-  const x = (other: Row, c: string): number => (own[c] === null ? (other[c] === null ? 1 : 0) : other[c]!);
+  const x = (other: Row, c: string): number => (own[c] === null ? 0 : other[c]!);
   // columns: v (inputs), u (outputs), w
   const inputPart = (other: Row, sign: number) => INPUTS.map((c) => sign * x(other, c));
   const outputPart = (other: Row, sign: number) => OUTPUTS.map((c) => sign * (other[c] ?? 0));
@@ -275,8 +285,7 @@ function randomRows(seed: number, count: number, spread: number, gapShare: numbe
 }
 
 describe('scores agree with an independent LP of the limit model', () => {
-  // with seed 7, I1 spans five orders of magnitude, where no finite dummy
-  // value is both large enough and safe for the solver
+  // with seed 7, I1 spans five orders of magnitude
   const cases = [[3, 2], [7, 5]].flatMap(([seed, spread]) =>
     (['CRS', 'VRS'] as const).flatMap((rts) =>
       (['input', 'output'] as const).flatMap((orientation) => ['env', 'multi'].map((form) => ({ seed: seed!, spread: spread!, rts, orientation, form }))),
@@ -302,6 +311,50 @@ test.each(['env', 'multi'])('a DMU without an input is no peer of the DMUs that 
   const h = dmus.find((d) => d.name === 'H')!;
   expect(Object.keys(h.lambdas!)).toContain('G');
   expect(h.efficiency).toBeCloseTo(limitScore(rows, 'H', 'CRS', 'input')!, 12);
+});
+
+test.each(['env', 'multi'])('a gap shared with another DMU does not count (%s form)', (form) => {
+  const rows: Rows = { D1: { I1: 1, I2: null, O1: 10 }, D2: { I1: 2, I2: null, O1: 4 }, D3: { I1: 1, I2: 5, O1: 1 } };
+  expect(scoresByName(rows, ['I1', 'I2'], ['O1'], { DEA_FORM: form, RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' })).toEqual(
+    near({ D1: 1, D2: 0.2, D3: 1 }),
+  );
+});
+
+test.each(['env', 'multi'])('example 2 of Kuosmanen (%s form)', (form) => {
+  const rows: Rows = {
+    A: { x1: 10, x2: null, y: 1 }, B: { x1: 20, x2: 20, y: 1 }, C: { x1: 50, x2: 10, y: 1 },
+    D: { x1: 30, x2: 40, y: 1 }, E: { x1: 40, x2: null, y: 1 },
+  };
+  expect(scoresByName(rows, ['x1', 'x2'], ['y'], { DEA_FORM: form, RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input' })).toEqual(
+    near({ A: 1, B: 1, C: 1, D: 2 / 3, E: 0.25 }),
+  );
+});
+
+test.each([40, 90, 200])('score of a DMU with a gap with a tolerance, the largest I1 being %d', (value) => {
+  const rows: Rows = {
+    A: { I1: 2, I2: 5, O1: 3, O2: 1 }, B: { I1: null, I2: 2, O1: 4, O2: 2 },
+    C: { I1: 3, I2: 2, O1: 5, O2: 2 }, D: { I1: value, I2: 30, O1: 20, O2: 9 },
+  };
+  const { dmus } = run(rows, INPUTS, OUTPUTS, {
+    DEA_FORM: 'multi', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', MULTIPLIER_MODEL_TOLERANCE: '0.01',
+  }).models[0]!;
+  const [b, c] = ['B', 'C'].map((name) => dmus.find((d) => d.name === name)!);
+  expect(b!.efficiency).toBeCloseTo(0.99, 9);
+  expect(b!.inputDuals!.I1).toBe(0);
+  // C comes after B: its weight has its lower bound again
+  expect(c!.inputDuals!.I1).toBeGreaterThanOrEqual(0.01 - 1e-9);
+});
+
+test('non-discretionary weight after a DMU with a gap', () => {
+  // the lower bound of a non-discretionary weight is 0, not the tolerance,
+  // also after B, which has no value for I2. D is compared with C on I1 and
+  // O1, 1 to 2; any weight of I2 would lower its score
+  const rows: Rows = { A: { I1: 2, I2: 5, O1: 3 }, B: { I1: 4, I2: null, O1: 4 }, C: { I1: 3, I2: 50, O1: 6 }, D: { I1: 4, I2: 60, O1: 4 } };
+  const d = run(rows, INPUTS, ['O1'], {
+    DEA_FORM: 'multi', RETURN_TO_SCALE: 'CRS', ORIENTATION: 'input', NON_DISCRETIONARY_CATEGORIES: 'I2', MULTIPLIER_MODEL_TOLERANCE: '0.01',
+  }).models[0]!.dmus.find((e) => e.name === 'D')!;
+  expect(d.efficiency).toBeCloseTo(0.5, 9);
+  expect(d.inputDuals!.I2).toBeCloseTo(0, 9);
 });
 
 test.each(['env', 'multi'])('super efficiency with a virtual restriction on an input only one DMU has (%s form)', (form) => {

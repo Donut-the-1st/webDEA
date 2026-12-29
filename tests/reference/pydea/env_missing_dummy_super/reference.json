@@ -1,6 +1,6 @@
 {
  "format": 3,
- "source": "pyDEA 10c496cc6c005f09c6dbdaceeae91b66618901af",
+ "source": "pyDEA db450207808d74cf555696bdb28d5c7b7f7d944d",
  "pythonHashSeed": "0",
  "case": "env_missing_dummy_super",
  "parameters": {
@@ -336,18 +336,17 @@
     {
      "name": "H",
      "status": 1,
-     "efficiency": 0.3,
+     "efficiency": 0.1875,
      "lambdas": {
-      "F": 0.30000000000000004,
-      "G": 0.3
+      "G": 0.375
      },
      "inputDuals": {
-      "I1": 0.2,
-      "I2": 0.08571428571428572
+      "I1": 0.5,
+      "I2": -0.0
      },
      "outputDuals": {
       "O1": -0.0,
-      "O2": 0.1
+      "O2": 0.0625
      },
      "efficient": false,
      "rtsClassification": "IRS"
@@ -375,8 +374,7 @@
      "status": 1,
      "efficiency": 1.3333333333333333,
      "lambdas": {
-      "C": 1.3333333333333333,
-      "K": 0.2666666666666667
+      "C": 2.0
      },
      "inputDuals": {
       "I1": -0.0,
@@ -552,14 +550,13 @@
     {
      "name": "H",
      "status": 1,
-     "efficiency": 0.3,
+     "efficiency": 0.1875,
      "lambdas": {
-      "F": 1.0,
-      "G": 1.0
+      "G": 2.0
      },
      "inputDuals": {
-      "I1": 0.6666666666666666,
-      "I2": 0.2857142857142857
+      "I1": 2.6666666666666665,
+      "I2": 0.0
      },
      "outputDuals": {
       "O1": 0.0,
@@ -592,8 +589,7 @@
      "status": 1,
      "efficiency": 1.3333333333333333,
      "lambdas": {
-      "C": 1.0,
-      "K": 0.2
+      "C": 1.5
      },
      "inputDuals": {
       "I1": 0.0,
@@ -778,8 +774,8 @@
      "status": 1,
      "efficiency": 1.3333333333333333,
      "lambdas": {
-      "M": 0.5,
-      "K": 0.5
+      "C": 0.33333333333333326,
+      "K": 0.6666666666666667
      },
      "inputDuals": {
       "I1": -0.0,
@@ -944,13 +940,13 @@
      },
      "inputDuals": {
       "I1": 0.0,
-      "I2": 0.14285714285714288
+      "I2": 0.0
      },
      "outputDuals": {
       "O1": 0.0,
       "O2": 0.3333333333333333
      },
-     "vrsDual": 1.6666666666666665,
+     "vrsDual": 2.6666666666666665,
      "efficient": false,
      "rtsClassification": "DRS"
     },
@@ -979,8 +975,7 @@
      "status": 1,
      "efficiency": 1.3333333333333333,
      "lambdas": {
-      "B": 0.6666666666666667,
-      "K": 0.3333333333333333
+      "M": 1.0
      },
      "inputDuals": {
       "I1": 0.0,

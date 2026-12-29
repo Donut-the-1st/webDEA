@@ -914,7 +914,7 @@ describe('price ratios of columns in very different units', () => {
   const inEachForm = <T extends readonly unknown[]>(cases: readonly T[]) => cases.flatMap((c) => FORMS.map((f) => [...f, ...c] as const));
 
   function ratioRows([aUnit, bUnit]: Units, extra: [number | null, number | null, number][] = []): Rows {
-    const values: [number | null, number | null, number][] = [[4, 2, 3], [5, 3, 5], ...extra, [2, 6, 4], [7, 2, 6]];
+    const values: [number | null, number | null, number][] = [...extra, [4, 2, 3], [5, 3, 5], [2, 6, 4], [7, 2, 6]];
     return Object.fromEntries(
       values.map(([a, b, O], d) => [`D${d}`, { A: a === null ? null : a * aUnit, B: b === null ? null : b * bUnit, O }]),
     );
@@ -1023,11 +1023,11 @@ describe('price ratios of columns in very different units', () => {
       [FAR_REVERSED, TOO_FAR_REVERSED, 'A/B <= 1', ONLY_B],
     ]),
   )('with a gap (%s, %s, units %j and %j, %s, scores %j)', (form, orientation, units, tooFar, restriction, expected) => {
-    // D2 has no value for A, so its restriction is relaxed, and put back for
-    // the DMUs after it. Its score is 5 / 4 over 6 / 2
+    // D0, which is solved first, has no value for A, so its restriction is
+    // relaxed, and put back for the other DMUs. Its score is 5 / 4 over 6 / 2
     const gap: [number | null, number, number][] = [[null, 4, 5]];
     const options = { missing: 'yes' };
-    expectScores(runRatios(ratioRows(units, gap), restriction, form, orientation, options), [...expected.slice(0, 2), 5 / 12, ...expected.slice(2)]);
+    expectScores(runRatios(ratioRows(units, gap), restriction, form, orientation, options), [5 / 12, ...expected]);
     expectStop(restriction, ratioRows(tooFar, gap), restriction, form, orientation, options);
   });
 

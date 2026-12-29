@@ -1,6 +1,6 @@
 # Reference set
 
-pyDEA's results for webDEA's tests. Generated from pyDEA `344b878`
+pyDEA's results for webDEA's tests. Generated from pyDEA `0b63c19`
 (`b3d7870` with names written as typed, text files read and written as UTF-8,
 missing or repeated DMU names reported with their rows, a run stopped by
 a chosen category that can't be used, a price ratio that leaves no valid
@@ -11,8 +11,8 @@ a run stopped by a categorical variable that is also an input or output,
 every bound on a price ratio with a weakly disposable denominator used,
 a missing input left out of the model of the DMU that lacks it, the DMUs
 with dummy values marked on the EfficiencyScores sheet, each input and
-output scaled before solving, and each DMU scaled by itself when sizes differ
-greatly,
+output scaled before solving, each DMU scaled by itself when sizes differ
+greatly, and price ratio bounds kept between very different units,
 not yet in `master`), `PYTHONHASHSEED=0`, Windows, Python 3.14.7,
 PuLP 4.3.1, highspy 1.16.1, openpyxl 3.1.5. pyDEA writes `\r\n` line ends
 on Windows; the csv and json files here have them changed to `\n`, as webDEA
@@ -43,7 +43,7 @@ writes. The csv files start with the UTF-8 byte order mark.
   object keys (lambdas, duals) they are spelled the way JavaScript's
   `String()` spells the value, so a float name `1.0` is the key `"1"`.
 - `*.json` in this folder: the phase 1 fixtures, written by
-  `scripts/make_fixtures.py` in the older format, from pyDEA `d043db9`. `344b878` doesn't
+  `scripts/make_fixtures.py` in the older format, from pyDEA `d043db9`. `0b63c19` doesn't
   change their results.
 
 Case names start with the form or measure (`env`, `multi`, `sbm`) or with

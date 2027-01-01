@@ -23,6 +23,7 @@ import type { Highs } from '../src/solver/index.ts';
 import { baseName, readDataFile, readParametersFile, sheetsToXlsx, sheetToCsv, solutionSheets, tableToData } from '../src/io/index.ts';
 import { caseDataPath, pydeaCsvFiles, pydeaXlsx } from '../tests/io-reference.ts';
 import { isErrorCase, loadReference, REFERENCE_ROOT, referenceCases, referenceData } from '../tests/reference.ts';
+import { efficiencyTable, screenText } from '../src/ui/screen-tables.ts';
 import { compareCsv, compareXlsx, decodeCsv, trimRows } from './compare-output.ts';
 import type { Sheet } from './compare-output.ts';
 
@@ -108,5 +109,13 @@ for (const name of solvedCases) {
       if (sheet.name === 'Parameters') continue;
       expect(gotCsv.get(sheet.name), `${sheet.name}.csv as webDEA's core writes it`).toBe(`\uFEFF${sheetToCsv(sheet)}`);
     }
+
+    // the scores on the screen are those of the files (tests/screen-tables.test.ts compares every tab)
+    const scores = efficiencyTable(sheets);
+    const shown = await page.locator('#solution-view table.sheet tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].map((c) => c.textContent)));
+    expect(shown).toEqual([
+      ...scores.headings.map((row) => row.map((h) => h.text)),
+      ...scores.rows.slice(0, 200).map((row) => row.map((cell) => (cell ? screenText(cell) : ''))),
+    ]);
   });
 }

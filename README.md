@@ -19,8 +19,8 @@ Once the page has loaded webDEA will work without an internet connection.
 If you do not have any data handy, there are some examples built in.
 
 1. Open webDEA and choose **Hospitals (14 DMUs)** under **Example data**. This also chooses the inputs and outputs for you.
-2. Press **Run**. The **Solution** tab will open and show the efficiency scores.
-3. Have a look through the other sheets, then press **Save solution** if you want to keep the results.
+2. Press **Run**. The **Solution** tab will open and show the efficiency scores. If you have run more than one model, their scores are side by side, and the other tabs have a **Model** choice above the table.
+3. Have a look through the other tabs, then press **Save solution** if you want to keep the results.
 
 ## Using your own data
 
@@ -78,18 +78,18 @@ The [pyDEA user guide](https://araith.github.io/pyDEA/) explains the models in m
 
 ## Results
 
-The solution is split into the following sheets:
+The solution is split into the following sheets. On the page each one has its own tab. The first tab shows the scores of all models side by side, and the others show one model at a time. The saved file has every model on each sheet, one below the other.
 
-| Sheet | What it shows |
-| --- | --- |
-| EfficiencyScores | The efficiency score of each DMU. If dummy values were used for missing values, a last column says which values a DMU lacks. |
-| Peers | The efficient DMUs each DMU is compared with, and their weights (lambdas). If CRS and VRS are both run with the radial measure, this also shows the returns to scale of each DMU. |
-| PeerCount | How often each efficient DMU is a peer |
-| InputOutputWeights | The weight of each input and output |
-| WeightedData | Each weight multiplied by the DMU's data (not included for SBM) |
-| Targets | The input and output values that would make each DMU efficient |
-| OnionRank | The tier of each DMU (only included for peel the onion) |
-| Parameters | The options used for the run, along with any DMUs that were left out and any dummy values that were used |
+| Sheet | Tab on the page | What it shows |
+| --- | --- | --- |
+| EfficiencyScores | Efficiency | The efficiency score of each DMU. If dummy values were used for missing values, a last column says which values a DMU lacks. |
+| Peers | Peers | The efficient DMUs each DMU is compared with, and their weights (lambdas). If CRS and VRS are both run with the radial measure, this also shows the returns to scale of each DMU. |
+| PeerCount | Peer count | How often each efficient DMU is a peer |
+| InputOutputWeights | Weights | The weight of each input and output |
+| WeightedData | Weighted data | Each weight multiplied by the DMU's data (not included for SBM) |
+| Targets | Targets | The input and output values that would make each DMU efficient |
+| OnionRank | Onion rank | The tier of each DMU (only included for peel the onion) |
+| Parameters | Parameters | The options used for the run, along with any DMUs that were left out and any dummy values that were used |
 
 If you save as csv there are two styles to pick from. **Safe for spreadsheets** is the default, and is the one to use if the files will be opened in a spreadsheet. **pyDEA format** writes the files in the same way as pyDEA.
 

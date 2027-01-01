@@ -60,7 +60,7 @@ test('a reference case loaded with its data matches pyDEA', async ({ page }) => 
 
   await runAndWait(page);
   await expect(page.getByRole('tab', { name: 'Solution*' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toBeVisible();
   await expect(page.locator('#solution-data-file')).toHaveText('Data from file: DEA_example2_data.csv');
 
   const downloading = page.waitForEvent('download');
@@ -319,7 +319,7 @@ test('a chosen column that takes the name of another column does not get its wei
   await expect(absolute).toHaveValue('I1 <= 7');
   await runAndWait(page);
   await expect(scoreOfB(page)).toHaveText('1.000000');
-  await expect(page.locator('#solution-view tr', { has: page.getByRole('cell', { name: 'C', exact: true }) }).first().getByRole('cell').nth(1)).toHaveText('0.887097');
+  await expect(scoreOf(page, 'C')).toHaveText('0.887097');
   await page.locator('#tab-params').click();
   const saved = await saveParameters(page);
   expect(saved).toContain('<INPUT_CATEGORIES> {I1; I3}');
@@ -400,7 +400,9 @@ async function chooseTwoInputs(page: Page): Promise<void> {
   await page.locator('input[name="rts"][value="VRS"]').uncheck();
 }
 
-const scoreOfB = (page: Page) => page.locator('#solution-view tr', { has: page.getByRole('cell', { name: 'B', exact: true }) }).first().getByRole('cell').nth(1);
+/** A DMU's score on the Efficiency tab: the cell in its row, in the column of the first model. */
+const scoreOf = (page: Page, dmu: string) => page.locator('#solution-view tr', { has: page.getByRole('rowheader', { name: dmu, exact: true }) }).getByRole('cell').first();
+const scoreOfB = (page: Page) => scoreOf(page, 'B');
 
 test('a chosen column with a bad value stays chosen and stops the run; unticked, the run leaves it out', async ({ page }) => {
   await chooseTwoInputs(page);
@@ -416,7 +418,7 @@ test('a chosen column with a bad value stays chosen and stops the run; unticked,
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const message = 'DMU <A> has <8,5> for category <I2>, which is not a number. Correct it, or stop using I2.';
   await expect(page.locator('#run-error')).toHaveText(`Error: ${message}`);
-  await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toHaveCount(0);
 
   // unticked with the keyboard, the list becomes unavailable and the focus moves to the heading
   await useAs.focus();
@@ -674,7 +676,7 @@ test('a loaded column with a number heading is chosen by hand, and solves as in 
   await runAndWait(page);
   // pyDEA d285e2f with the same columns ticked: 1.0, 1.0, 0.964912
   await expect(scoreOfB(page)).toHaveText('1.000000');
-  await expect(page.locator('#solution-view tr', { has: page.getByRole('cell', { name: 'C', exact: true }) }).first().getByRole('cell').nth(1)).toHaveText('0.964912');
+  await expect(scoreOf(page, 'C')).toHaveText('0.964912');
 
   await page.getByRole('tab', { name: 'Data', exact: true }).click();
   await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Not used');
@@ -854,8 +856,8 @@ test('missing values: a column with empty cells can be chosen, and both options 
   };
   await run();
   await expect(alerts.filter({ hasText: '1 DMU(s) left out because of missing values: B (no value for I1)' })).toBeVisible();
-  await page.getByRole('tab', { name: 'EfficiencyScores' }).click();
-  await expect(page.locator('#solution-view').getByRole('cell', { name: 'B', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Efficiency', exact: true }).click();
+  await expect(page.locator('#solution-view').getByRole('rowheader', { name: 'B', exact: true })).toHaveCount(0);
   await expect(page.locator('#solution-view')).not.toContainText('Missing values');
 
   await page.getByRole('tab', { name: 'Parameters', exact: true }).first().click();
@@ -865,9 +867,9 @@ test('missing values: a column with empty cells can be chosen, and both options 
   await run();
   await expect(alerts.filter({ hasText: '1 missing value(s) replaced by dummy values' })).toBeVisible();
   await expect(alerts.filter({ hasText: 'left out because' })).toHaveCount(0);
-  await expect(page.locator('#solution-view').getByRole('cell', { name: 'B', exact: true })).toHaveCount(1);
+  await expect(page.locator('#solution-view').getByRole('rowheader', { name: 'B', exact: true })).toHaveCount(1);
   // the last column of the scores says which DMUs lack which values
-  await expect(page.locator('#solution-view').getByRole('cell', { name: 'Missing values', exact: true })).toBeVisible();
+  await expect(page.locator('#solution-view').getByRole('columnheader', { name: 'Missing values', exact: true })).toBeVisible();
   await expect(page.locator('#solution-view').getByRole('row', { name: /^B / }).getByRole('cell').last()).toHaveText('No value for I1');
 });
 
@@ -972,7 +974,7 @@ test('a run stops when weight restrictions cannot be used, names each, and keeps
     ].join('\n'),
   );
   await expect(page.locator('#status')).toHaveText('The run stopped with an error.');
-  await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toHaveCount(0);
   await expect(absolute).toHaveValue(typed);
   await expect(errors).toHaveText(marked);
   await expect(page.locator('#weights-warning')).toHaveText(NOTICE);
@@ -1525,10 +1527,10 @@ test('the Solution tab shows names as they are', async ({ page }) => {
   await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
   await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
   await runAndWait(page);
-  await page.getByRole('tab', { name: 'EfficiencyScores' }).click();
+  await page.getByRole('tab', { name: 'Efficiency', exact: true }).click();
   const solution = page.locator('#solution-view');
-  await expect(solution.getByRole('cell', { name: 'Smith, John', exact: true })).toHaveCount(1);
-  await expect(solution.getByRole('cell', { name: '-North', exact: true })).toHaveCount(1);
+  await expect(solution.getByRole('rowheader', { name: 'Smith, John', exact: true })).toHaveCount(1);
+  await expect(solution.getByRole('rowheader', { name: '-North', exact: true })).toHaveCount(1);
 });
 
 /**
@@ -2555,4 +2557,136 @@ test('saving after a title in merged cells is left out keeps the headings and me
   await expect(headerInput(page, 0)).toHaveValue('I');
   await expect(cellInput(page, 0, 0)).toHaveValue('2');
   await expect(cellInput(page, 1, 1)).toHaveValue('3');
+});
+
+/** Opens the example Hospitals with these options, and solves it. */
+async function solveHospitals(page: Page, options: { rts: string[]; orientation?: string; twoPhase?: boolean; peel?: boolean }): Promise<void> {
+  await open(page);
+  await page.locator('#sample').selectOption('page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  for (const value of ['CRS', 'VRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).setChecked(options.rts.includes(value));
+  if (options.orientation) await page.locator(`input[name="orientation"][value="${options.orientation}"]`).check();
+  if (options.twoPhase) await page.locator('input[value="MAXIMIZE_SLACKS"]').check();
+  if (options.peel) await page.locator('input[value="PEEL_THE_ONION"]').check();
+  await runAndWait(page);
+}
+
+const solutionTab = (page: Page, name: string) => page.locator('#solution-view').getByRole('tab', { name, exact: true });
+const modelChoice = (page: Page) => page.locator('#solution-view').getByRole('group', { name: 'Model', exact: true });
+/** The open table's box, which is a region named after its tab and model. */
+const tableBox = (page: Page) => page.locator('#solution-view').getByRole('region');
+
+test('the scores of all models are side by side, with headings for screen readers', async ({ page }) => {
+  await solveHospitals(page, { rts: ['CRS', 'VRS'] });
+  await expect(page.locator('#solution-view').getByRole('tab')).toHaveText(['Efficiency', 'Peers', 'Peer count', 'Weights', 'Weighted data', 'Targets', 'Parameters']);
+  await expect(solutionTab(page, 'Efficiency')).toHaveAttribute('aria-selected', 'true');
+  await expect(modelChoice(page)).toHaveCount(0);
+  const box = page.getByRole('region', { name: 'Efficiency', exact: true });
+  await expect(box.locator('th[scope="colgroup"]')).toHaveText(['Input orientation']);
+  await expect(box.locator('th[scope="col"]')).toHaveText(['DMU', 'CRS', 'VRS', 'Returns to scale']);
+  const row = box.getByRole('row', { name: /^H4 / });
+  await expect(row.getByRole('rowheader')).toHaveText('H4');
+  await expect(row.getByRole('cell')).toHaveText(['0.701828', '0.851160', 'IRS']);
+});
+
+test('the model chosen on one tab is shown on the others', async ({ page }) => {
+  await solveHospitals(page, { rts: ['CRS', 'VRS'], twoPhase: true, peel: true });
+  await solutionTab(page, 'Peers').click();
+  const models = modelChoice(page).getByRole('radio');
+  const label = (rts: string) => `Input orientation, ${rts}`;
+  await expect(models).toHaveCount(4);
+  await expect(page.getByRole('radio', { name: label('CRS'), exact: true })).toBeChecked();
+  await expect(tableBox(page)).toHaveAccessibleName(`Peers: ${label('CRS')}`);
+  // with the keyboard, the focus stays on the choice
+  await models.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  const vrs = page.getByRole('radio', { name: label('VRS'), exact: true });
+  await expect(vrs).toBeFocused();
+  await expect(tableBox(page)).toHaveAccessibleName(`Peers: ${label('VRS')}`);
+  await solutionTab(page, 'Targets').click();
+  await expect(vrs).toBeChecked();
+  await expect(tableBox(page)).toHaveAccessibleName(`Targets: ${label('VRS')}`);
+
+  // second phases have no onion ranks: that tab shows its first model, and the choice stays
+  await page.getByRole('radio', { name: label('VRS second phase') }).check();
+  await solutionTab(page, 'Onion rank').click();
+  await expect(models).toHaveCount(2);
+  await expect(tableBox(page)).toHaveAccessibleName(`Onion rank: ${label('CRS')}`);
+  await solutionTab(page, 'Parameters').click();
+  await expect(modelChoice(page)).toHaveCount(0);
+  await solutionTab(page, 'Peers').click();
+  await expect(tableBox(page)).toHaveAccessibleName(`Peers: ${label('VRS second phase')}`);
+
+  // saving doesn't change what is shown
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save solution' }).click();
+  await downloading;
+  await expect(page.locator('#solution-status')).toHaveText('Solution saved');
+  await expect(tableBox(page)).toHaveAccessibleName(`Peers: ${label('VRS second phase')}`);
+});
+
+test('there is no choice of a model when there is only one', async ({ page }) => {
+  await solveHospitals(page, { rts: ['VRS'] });
+  for (const name of ['Peers', 'Peer count', 'Weights', 'Weighted data', 'Targets', 'Parameters']) {
+    await solutionTab(page, name).click();
+    await expect(tableBox(page).getByRole('row').nth(1)).toBeVisible();
+    await expect(modelChoice(page)).toHaveCount(0);
+  }
+});
+
+test('a status instead of a score is explained below the table', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,1\nB,2,3\nC,4,4\n'));
+  await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+  await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
+  await runAndWait(page);
+  const meanings = page.locator('#solution-view .status-meanings');
+  await expect(meanings).toHaveCount(0);
+  await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+  await runAndWait(page);
+  await expect(scoreOf(page, 'C')).toHaveText('Infeasible');
+  await expect(meanings).toHaveText('Infeasible: No score exists for this DMU with these settings.');
+  await solutionTab(page, 'Targets').click();
+  // the note of super efficiency is above the headings
+  await expect(tableBox(page)).toContainText('Super efficiency: for a DMU with efficiency above 1, targets and slacks refer to the frontier of the other DMUs.');
+  await expect(meanings.filter({ visible: true })).toHaveText('Infeasible: No score exists for this DMU with these settings.');
+});
+
+test('16 models fit on the page, and their box scrolls with the arrow keys', async ({ page }) => {
+  await solveHospitals(page, { rts: ['CRS', 'VRS', 'NIRS', 'NDRS'], orientation: 'both', twoPhase: true });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const box = page.getByRole('region', { name: 'Efficiency', exact: true });
+  await expect(box.locator('thead tr').last().locator('th')).toHaveCount(19);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await box.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => box.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+  // the choice of 16 models goes over several lines
+  await solutionTab(page, 'Peers').click();
+  await expect(modelChoice(page).getByRole('radio')).toHaveCount(16);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await tableBox(page).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => tableBox(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+});
+
+test('a long table has pages of 200 rows', async ({ page }) => {
+  await open(page);
+  await page.locator('#sample').selectOption('book1');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+  await runAndWait(page);
+  const rows = tableBox(page).locator('tbody tr');
+  const pages = page.getByRole('navigation', { name: 'Efficiency pages' });
+  await expect(rows).toHaveCount(200);
+  await expect(pages).toContainText('Page 1 of 5');
+  const names = async () => rows.locator('th').allTextContents();
+  const first = await names();
+  // with the keyboard: a click doesn't focus a button in Safari
+  await pages.getByRole('button', { name: 'Next page' }).press('Enter');
+  await expect(pages).toContainText('Page 2 of 5');
+  await expect(pages.getByRole('button', { name: 'Next page' })).toBeFocused();
+  await expect(rows).toHaveCount(200);
+  expect((await names()).filter((name) => first.includes(name))).toEqual([]);
 });

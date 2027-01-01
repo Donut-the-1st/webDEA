@@ -108,10 +108,10 @@ for (const [name, expected] of Object.entries(EXPECTED)) {
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     if (expected.error) {
       await expect(runError).toHaveText(`Error: ${expected.error}`);
-      await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toHaveCount(0);
+      await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toHaveCount(0);
     } else {
       await expect(page.locator('#status')).toHaveText(/^Solved \d+ models? in/, { timeout: 60_000 });
-      await expect(page.getByRole('tab', { name: 'EfficiencyScores' })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toBeVisible();
     }
   });
 }

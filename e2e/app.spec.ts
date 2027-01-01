@@ -12,33 +12,14 @@ import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import { csvFile, open, openAdvanced, runAndWait } from './page.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pydeaData = (name: string) => path.join(root, 'tests/reference/data/pydea-tests', name);
 const caseFile = (name: string) => path.join(root, 'tests/reference/cases', `${name}.txt`);
 
-async function open(page: Page): Promise<void> {
-  await page.goto('./');
-  await expect(page.locator('#status')).toHaveText('Ready.', { timeout: 60_000 });
-}
-
-/** Opens the Advanced options section, if it is closed. */
-async function openAdvanced(page: Page): Promise<void> {
-  const section = page.locator('#advanced');
-  if ((await section.getAttribute('open')) === null) await section.locator('summary').click();
-}
-
 async function bytesOf(download: Download): Promise<Uint8Array> {
   return new Uint8Array(fs.readFileSync((await download.path())!));
-}
-
-async function runAndWait(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.locator('#status')).toHaveText(/^Solved \d+ models? in/, { timeout: 90_000 });
-}
-
-function csvFile(rows: string): { name: string; mimeType: string; buffer: Buffer } {
-  return { name: 'data.csv', mimeType: 'text/csv', buffer: Buffer.from(rows) };
 }
 
 /** The notice beside Run when the weights editor has lines that can't be used. */

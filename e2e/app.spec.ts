@@ -3509,6 +3509,30 @@ test.describe('pasting from Excel', () => {
     await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toBeVisible();
   });
 
+  test('results of a pasted table are named after data, until it is saved under a name', async ({ page }) => {
+    await open(page);
+    await paste(page, corner(page), WARDS_COPIED);
+    await useAs(page, 0).selectOption('Input');
+    await useAs(page, 2).selectOption('Output');
+    const savedName = async () => {
+      await runAndWait(page);
+      await page.locator('#tab-solution').click();
+      const downloading = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Save solution' }).click();
+      return (await downloading).suggestedFilename();
+    };
+    expect(await savedName()).toBe('data_result.xlsx');
+    await page.locator('input[name="solution-format"][value="csv"]').check();
+    expect(await savedName()).toBe('data_result.zip');
+
+    await page.locator('#tab-data').click();
+    await page.locator('#data-save').click();
+    await page.locator('#save-name').fill('wards');
+    await page.locator('#save-dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(fileName(page)).toHaveText('File: wards.xlsx');
+    expect(await savedName()).toBe('wards_result.zip');
+  });
+
   test('a whole table over chosen columns in another order keeps the choices by heading', async ({ page }) => {
     await loadWards(page);
     await useAs(page, 0).selectOption('Input');

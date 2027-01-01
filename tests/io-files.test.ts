@@ -187,6 +187,9 @@ describe('output file name', () => {
     [{ DATA_FILE: 'C:\\data\\Book1.xlsx' }, 'xlsx', { format: 'xlsx', fileName: 'Book1_result.xlsx' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'AUTO' }, 'csv', { format: 'csv', fileName: 'data_result.zip', folder: 'data_result' }],
     [{ DATA_FILE: 'a.b.csv', OUTPUT_FILE: '  ' }, 'xlsx', { format: 'xlsx', fileName: 'a.b_result.xlsx' }],
+    // pasted or typed data has no file
+    [{ DATA_FILE: '' }, 'xlsx', { format: 'xlsx', fileName: 'data_result.xlsx' }],
+    [{ DATA_FILE: '', OUTPUT_FILE: 'auto' }, 'csv', { format: 'csv', fileName: 'data_result.zip', folder: 'data_result' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: '/tmp/out/res.csv' }, 'xlsx', { format: 'csv', fileName: 'res.zip', folder: 'res' }],
     [{ DATA_FILE: 'data.csv', OUTPUT_FILE: 'res.xlsx' }, 'csv', { format: 'xlsx', fileName: 'res.xlsx' }],
     // os.path.splitext finds no extension in a name of leading dots, so pyDEA

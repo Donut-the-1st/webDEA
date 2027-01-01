@@ -1,0 +1,16 @@
+{
+  "source": "The text/plain that Excel 16.0 (build 20625) for Windows put on the clipboard for a range of 9 rows and 6 columns, in parts to join.",
+  "text": [
+    "DMU\tStaff\tShare\tMoney\tNote\t\r\n",
+    "Māori\t1.5\t0.33\t1,234\t\"line 1\n",
+    "line 2\"\t\r\n",
+    "\"North\" ward\t-2.25\t\t1,234,567.5\t\"a\tb\"\t\r\n",
+    "\"B\t0.1\t12.00\t\t5\"\t\r\n",
+    "\"South\"\t0.0000001\t0.50\t7\t\"say \"\"hi\"\"\n",
+    "there\"\t\r\n",
+    "=1+1\t3\t0.25\t8\tx, y\t\r\n",
+    "\"C\t1\t2\t3\tx\t\r\n",
+    "6\"\t4\t5\t6\ty\t\r\n",
+    "\t\t\t\t\t\r\n"
+  ]
+}

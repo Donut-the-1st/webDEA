@@ -1,11 +1,14 @@
 /**
  * Cells pasted from a spreadsheet, without a browser: reading the clipboard's
- * text (src/ui/clipboard.ts) and putting the cells in the table (src/ui/grid.ts).
+ * text and writing the text to copy (src/ui/clipboard.ts), and putting the
+ * cells in the table (src/ui/grid.ts).
  */
+import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { cellsFromText, decimalExample, pasteMark, readBlock, readPasted } from '../src/ui/clipboard.ts';
-import { cell, claimNames, columnProblem, emptyGrid, gridFromCells, gridFromTable, gridToInput, gridToSave, letterOf, nameProblems, pasteCells, setCell, setName, unheadedLetters } from '../src/ui/grid.ts';
+import { cellsFromText, decimalExample, gridCells, pasteMark, readBlock, readPasted, screenTableCells, textFromCells } from '../src/ui/clipboard.ts';
+import { addRows, cell, claimNames, columnProblem, emptyGrid, gridFromCells, gridFromTable, gridToInput, gridToSave, letterOf, nameProblems, pasteCells, setCell, setName, unheadedLetters } from '../src/ui/grid.ts';
 import type { Grid } from '../src/ui/grid.ts';
+import type { ScreenTable } from '../src/ui/screen-tables.ts';
 import { readCsvData, safeCsvText } from '../src/io/index.ts';
 
 describe('cellsFromText', () => {
@@ -25,6 +28,37 @@ describe('cellsFromText', () => {
     expect(cellsFromText('5"\t"a""\tb\n""\tx\n')).toEqual([['5"', '"a""', 'b'], ['', 'x']]);
     expect(cellsFromText('"a\n""b""\tc"\t"d\n"\n')).toEqual([['a\n"b"\tc', 'd\n']]);
     expect(cellsFromText('"a"\n')).toEqual([['a']]);
+  });
+
+  test('the cells of a range that Excel copied', () => {
+    const { text } = JSON.parse(fs.readFileSync(new URL('./fixtures/excel-copied.json', import.meta.url), 'utf8')) as { text: string[] };
+    expect(cellsFromText(text.join(''))).toEqual([
+      ['DMU', 'Staff', 'Share', 'Money', 'Note', ''],
+      // 0.3333 and 1234, as they were shown
+      ['M\u0101ori', '1.5', '0.33', '1,234', 'line 1\nline 2', ''],
+      ['"North" ward', '-2.25', '', '1,234,567.5', 'a\tb', ''],
+      ['"B', '0.1', '12.00', '', '5"', ''],
+      // Excel copies the quotes of this name as they are, like those that other programs put around a cell
+      ['South', '0.0000001', '0.50', '7', 'say "hi"\nthere', ''],
+      ['=1+1', '3', '0.25', '8', 'x, y', ''],
+      ['"C', '1', '2', '3', 'x', ''],
+      ['6"', '4', '5', '6', 'y', ''],
+      ['', '', '', '', '', ''],
+    ]);
+  });
+
+  test('a quote that is closed in another cell is an ordinary character if every line then has the cells of the first row', () => {
+    expect(cellsFromText('N\tX\n"B\t5"\n')).toEqual([['N', 'X'], ['"B', '5"']]);
+    expect(cellsFromText('N\tX\n"B\t1\nC\t2\n5"\t3\n')).toEqual([['N', 'X'], ['"B', '1'], ['C', '2'], ['5"', '3']]);
+    // these are quotes around a cell
+    expect(cellsFromText('N\tX\n"a\tb"\t1\n')).toEqual([['N', 'X'], ['a\tb', '1']]);
+    expect(cellsFromText('N\tX\n1\t"a\nb"\n')).toEqual([['N', 'X'], ['1', 'a\nb']]);
+    expect(cellsFromText('"a\nb"\n"c\nd"\n')).toEqual([['a\nb'], ['c\nd']]);
+    // the line ends inside a cell, so it is not a whole row
+    expect(cellsFromText('N\tX\tY\n"a\tb"\t"x\ny"\t1\n')).toEqual([['N', 'X', 'Y'], ['a\tb', 'x\ny', '1']]);
+    expect(cellsFromText('N\tX\tY\n"B\t5"\t6"\n')).toEqual([['N', 'X', 'Y'], ['"B', '5"', '6"']]);
+    // the first cell has quotes, so the program puts them around cells
+    expect(cellsFromText('"N"\tX\n"a\tb\nc"\t1\n')).toEqual([['N', 'X'], ['a\tb\nc', '1']]);
   });
 
   test('many quotes without a partner are read in a time that grows with the text only', () => {
@@ -52,6 +86,82 @@ describe('cellsFromText', () => {
   test("the ' that webDEA puts before a formula is taken away, and no other", () => {
     for (const text of ['=1+1', '+x', '-a', '@b', ' =1', '\uFF1Dx']) expect(cellsFromText(`${safeCsvText(text)}\t1`)).toEqual([[text, '1']]);
     expect(cellsFromText("'abc\t'\t'-")).toEqual([["'abc", "'", "'-"]]);
+  });
+});
+
+describe('textFromCells', () => {
+  test('puts tabs between the cells and ends each row, with quotes only where they are needed', () => {
+    expect(textFromCells([['DMU', 'Staff, FTE'], ['A', 1]])).toBe('DMU\tStaff, FTE\r\nA\t1\r\n');
+    expect(textFromCells([['x\ty', 'a\nb', 'a\r\n"b"', '']])).toBe('"x\ty"\t"a\nb"\t"a\n""b"""\t\r\n');
+    expect(textFromCells([['"B', '"North" ward', '5"']])).toBe('"""B"\t"""North"" ward"\t5"\r\n');
+    expect(textFromCells([])).toBe('');
+  });
+
+  test('numbers keep every digit, and are never taken for formulas', () => {
+    expect(textFromCells([[1 / 3, -0.5, 1e-10, 2019, 1e21]])).toBe('0.3333333333333333\t-0.5\t1e-10\t2019\t1e+21\r\n');
+    expect(textFromCells([['-0.5', '001', '-']])).toBe('-0.5\t001\t-\r\n');
+  });
+
+  test("text like a formula gets a leading ', by the rule of the safe csv files", () => {
+    for (const text of ['=1+1', '+x', '-x', '@b', ' =1', '\uFF1Dx', "=HYPERLINK('a')"]) {
+      expect(textFromCells([[text]])).toBe(`'${text}\r\n`);
+      expect(safeCsvText(text)).toBe(`'${text}`);
+    }
+    expect(textFromCells([['=1\t2']])).toBe('"\'=1\t2"\r\n');
+    // numbers to Python, but Excel makes a formula of them
+    expect(textFromCells([['-inf', '-1_000', '-1.5e-3', '+.5', '-1e999']])).toBe("'-inf\t'-1_000\t-1.5e-3\t+.5\t'-1e999\r\n");
+  });
+
+  test('cellsFromText reads every text back as it was', () => {
+    const texts = ['=1+1', '-x', '\t=1', "'=1+1", "''=1", "'-", "'", "''=", "'a", '001', 'M\u0101ori', '"B', '"', '""', '"a"', '"North" ward', '5"', 'a"\tb', '"a\nb', 'a\n"b"\t', '\n', ' ', 'a,b;c', ''];
+    const column = texts.map((text) => [text, 'x']);
+    expect(cellsFromText(textFromCells(column))).toEqual(column);
+    expect(cellsFromText(textFromCells([texts, texts]))).toEqual([texts, texts]);
+    // without a mark, the lines of these look like rows
+    for (const text of ['a\tb\nc', 'x\ty']) {
+      const table = [['N', 'X', 'Y'], [text, 'l1\nl2', 'z'], ['k', text, 'l1\nl2']];
+      expect(cellsFromText(textFromCells(table))).toEqual(table);
+      expect(cellsFromText(textFromCells(table.map((row) => row.slice(0, 2))))).toEqual(table.map((row) => row.slice(0, 2)));
+    }
+    expect(cellsFromText(textFromCells(texts.map((text) => [text])))).toEqual(texts.map((text) => [text]));
+  });
+});
+
+describe('the cells to copy', () => {
+  test('a table of results: a heading over several columns is in its first one, and the notes are left out', () => {
+    const column = (text: string, span = 1) => ({ text, span, numeric: false });
+    const table: ScreenTable = {
+      headings: [[column(''), column('Input orientation', 2), column('')], [column('DMU'), column('CRS'), column('VRS'), column('Returns to scale')]],
+      rows: [
+        [{ value: 2019, kind: 'name' }, { value: 1 / 3 }, { value: 1e-12, noise: true }, { value: 'IRS' }],
+        [{ value: 'B', kind: 'name' }, { value: 'Infeasible' }, null, null],
+      ],
+      notes: ['Run date: today'],
+      statuses: ['Infeasible'],
+    };
+    expect(screenTableCells(table)).toEqual([
+      ['', 'Input orientation', '', ''],
+      ['DMU', 'CRS', 'VRS', 'Returns to scale'],
+      [2019, 1 / 3, 1e-12, 'IRS'],
+      ['B', 'Infeasible', '', ''],
+    ]);
+  });
+
+  test('the data, which comes back as it was when it is pasted', () => {
+    const grid = gridFromTable(readCsvData('DMU,I,"O, ""x"""\n=1+1,0.1,2\n001,,-4\n"""B",n/a,1e-7\n'));
+    setCell(grid, 1, 1, '-4.50');
+    // a row without a name or a value is not copied
+    addRows(grid, 1);
+    grid.rows[3]!.name = '';
+    const cells = gridCells(grid);
+    expect(cellsFromText(textFromCells(cells))).toEqual([['DMU', 'I', 'O, "x"'], ['=1+1', '0.1', '2'], ['001', '', '-4.50'], ['"B', 'n/a', '1e-7']]);
+  });
+
+  test('a date and a TRUE cell are copied as the table shows them', () => {
+    const grid = small();
+    grid.rows[0]!.values = ['1', '2026-01-02 00:00:00'];
+    grid.rows[0]!.originals = [true, new Date(Date.UTC(2026, 0, 2))];
+    expect(textFromCells(gridCells(grid).slice(1, 2))).toBe('A\t1\t2026-01-02 00:00:00\r\n');
   });
 });
 

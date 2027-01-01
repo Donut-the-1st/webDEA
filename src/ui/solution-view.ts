@@ -71,9 +71,15 @@ function drawTable(table: ScreenTable, label: string, name: string): Node[] {
 /** The sheets on the page, so that they aren't drawn again when only their saving changed. */
 let shown: readonly OutputSheet[] | undefined;
 
+let open: ScreenTable | null = null;
+
+/** The table on the open tab, with the rows of all its pages; null without a solution. */
+export const openTable = (): ScreenTable | null => open;
+
 export function renderSolution(container: HTMLElement, sheets: readonly OutputSheet[]): void {
   if (!sheets.length) {
     shown = undefined;
+    open = null;
     container.replaceChildren(el('p', { className: 'muted' }, 'Run a model to see its solution here.'));
     return;
   }
@@ -114,14 +120,19 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
     panel.append(area);
 
     let drawn: number | undefined;
+    let table: ScreenTable;
     /** Draws the tab when it is first opened, as a large run has big sheets, and when it has to show another model. */
     const show = () => {
       const m = Math.max(0, tab.models.findIndex((model) => model.model === chosen));
-      if (m === drawn) return;
+      if (m === drawn) {
+        open = table;
+        return;
+      }
       drawn = m;
       const model = tab.models[m];
       if (radios[m]) radios[m].checked = true;
-      area.replaceChildren(...drawTable(tableOf(tab, model), tab.label, radios.length > 1 ? `${tab.label}: ${modelLabel(model!)}` : tab.label));
+      table = open = tableOf(tab, model);
+      area.replaceChildren(...drawTable(table, tab.label, radios.length > 1 ? `${tab.label}: ${modelLabel(model!)}` : tab.label));
     };
     return { panel, show };
   });

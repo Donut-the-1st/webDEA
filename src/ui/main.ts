@@ -8,13 +8,13 @@
  * pyDEA: every control changes them, and the page shows them.
  */
 import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, findTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
-import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
+import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, OutputValue, TitleGuess } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, parameterList, pyStrip } from '../core/params.ts';
 import { chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, renameCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
-import { decimalExample, pasteMark, readBlock, valuesOf } from './clipboard.ts';
+import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
 import { DataTable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
@@ -80,7 +80,7 @@ import {
 import type { BlockedOption, CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
 import { changeSince, dataKey, settingsKey } from './run-state.ts';
 import { SolverClient, UserError } from './solver-client.ts';
-import { renderSolution } from './solution-view.ts';
+import { openTable, renderSolution } from './solution-view.ts';
 
 // ---------------------------------------------------------------- state
 
@@ -721,30 +721,32 @@ const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 /**
  * Pastes cells from this row and column on (pasteCells). A table pasted at the
  * heading of the DMU names replaces the data, as loading a file does, so that
- * the choices follow the headings.
+ * the choices follow the headings. Headings alone, also below a title that is
+ * left out, don't.
  */
 async function paste(row: number, column: number, cells: string[][]): Promise<void> {
   const widthOf = (lines: string[][]) => lines.reduce((widest, line) => Math.max(widest, line.length), 0);
-  let width = widthOf(cells);
-  const load = row < 0 && column < 0 && cells.length > 1 && width > 1 ? newLoad() : null;
-  /** A question was not answered: nothing is pasted. */
-  const cancelled = () => {
-    // the load of a file that this one stopped can have left its status
-    if (load && !isReplaced(load)) status.textContent = 'Ready.';
+  const isTable = (lines: string[][]) => lines.length > 1 && widthOf(lines) > 1;
+  const load = row < 0 && column < 0 && isTable(cells) ? newLoad() : null;
+  /** Takes away the status that the load of a file can have left, if this paste stopped it. During a run the status is the progress. */
+  const clearStatus = () => {
+    if (load && !isReplaced(load) && !state.running) status.textContent = 'Ready.';
   };
   let leftOut: TitleGuess | undefined;
   try {
     if (load) {
-      if (!confirmDiscardData()) return;
-      startLoad(load);
       const guess = findTitle(cells);
+      const below = guess && cells.slice(guess.headingRow - 1);
+      // only No then replaces the data
+      const discardsLater = below !== undefined && !isTable(below);
+      if (!discardsLater && !confirmDiscardData()) return;
+      startLoad(load);
       const answer = guess && (await askAboutTitle(guess, load.stop.signal, 'paste'));
-      if (answer === 'cancel') return cancelled();
+      if (answer === 'cancel') return clearStatus();
       if (answer === 'yes') {
         leftOut = guess!;
-        cells = cells.slice(leftOut.headingRow - 1);
-        width = widthOf(cells);
-      }
+        cells = below!;
+      } else if (discardsLater && !confirmDiscardData()) return clearStatus();
     }
     const values = valuesOf(cells, row, column);
     let mark = pasteMark(values);
@@ -752,19 +754,26 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
       pasteQuestion = load?.stop ?? new AbortController();
       mark = await chooseDecimalMark(decimalExample(values), pasteQuestion.signal, 'paste');
       pasteQuestion = null;
-      if (!mark) return cancelled();
+      if (!mark) return clearStatus();
     }
     const block = readBlock(cells, row, column, mark);
+    const width = widthOf(cells);
     const before = stateBeforePaste(row, column);
     const earlier = new Set($('messages').children);
-    if (load) {
+    if (load && isTable(cells)) {
       if (savedWarning?.isConnected) before.savedWarning = savedWarning;
       useGrid(gridFromCells(block), null, true, 'the pasted table');
       markDataModified();
       if (leftOut) showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
       showHeadingWarning(unheadedLetters(state.grid).map(blankHeadingMessage));
       status.textContent = `Pasted a table: ${dataRowIndices(state.grid).length} DMUs.`;
-    } else pasteBlock(row, column, block, width);
+    } else {
+      pasteBlock(row, column, block, width);
+      if (leftOut) {
+        showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
+        clearStatus();
+      }
+    }
     table.focusCell(row, column);
     const undo = el('button', { type: 'button' }, 'Undo');
     undo.addEventListener('click', undoPaste);
@@ -937,6 +946,39 @@ async function saveDataAs(): Promise<void> {
   await saveData(name, 'Data');
 }
 $('data-save-as').addEventListener('click', () => void saveDataAs());
+
+// copying a table for a spreadsheet
+
+/** What the last copy said, in the run bar or above the page. The next one removes it first, so that the same text is announced again. */
+let copyMessage: ChildNode | null = null;
+
+function showCopyStatus(text: string): void {
+  copyMessage = document.createTextNode(text);
+  status.replaceChildren(copyMessage);
+}
+
+/** Copies these cells, of which `rows` rows are below the headings. `instead` is the button to use if the browser refuses. */
+async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save data' | 'Save solution'): Promise<void> {
+  copyMessage?.remove();
+  copyMessage = null;
+  if (!rows) return showCopyStatus('There are no rows to copy.');
+  try {
+    // it is missing on a page that is not https or localhost
+    await navigator.clipboard.writeText(textFromCells(cells));
+  } catch {
+    copyMessage = showMessage('error', `The browser didn't allow copying. Use ${instead} instead.`);
+    return;
+  }
+  const text = `Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`;
+  // the progress of a run would replace it in the run bar
+  if (state.running) copyMessage = showMessage('info', text);
+  else showCopyStatus(text);
+}
+
+$('data-copy').addEventListener('click', () => {
+  const cells = gridCells(state.grid);
+  void copyTable(cells, cells.length - 1, 'Save data');
+});
 
 // ---------------------------------------------------------------- parameters tab
 
@@ -1439,6 +1481,7 @@ function renderSolutionTab(): void {
   renderUsedOptions();
   renderOutOfDate();
   $<HTMLButtonElement>('solution-save').disabled = !solution;
+  $<HTMLButtonElement>('solution-copy').disabled = !solution;
   $('solution-data-file').textContent = solution ? `Data from file: ${solution.dataFile || '(typed in the table)'}` : '';
   $('tab-solution').textContent = solution && !solution.saved ? 'Solution*' : 'Solution';
   $('solution-status').textContent = solution ? (solution.saved ? 'Solution saved' : 'Solution loaded') : '';
@@ -1468,6 +1511,11 @@ $('solution-save').addEventListener('click', async () => {
     $('solution-status').textContent = '';
     reportError(error, 'Could not save the solution');
   }
+});
+
+$('solution-copy').addEventListener('click', () => {
+  const table = openTable();
+  if (table) void copyTable(screenTableCells(table), table.rows.length, 'Save solution');
 });
 
 // pyDEA asks before quitting with an unsaved solution

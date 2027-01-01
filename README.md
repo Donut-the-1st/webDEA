@@ -26,7 +26,7 @@ If you change the data or the settings after a run, a notice above the results s
 
 ## Using your own data
 
-1. **Set up a file.** This can be an Excel workbook (`.xlsx`) or a `.csv` file, with one row for each DMU and one column for each category:
+1. **Set up a file.** This can be an Excel workbook (`.xlsx`, not the older `.xls`) or a `.csv` file, with one row for each DMU and one column for each category:
 
    | DMU | Staff | Beds | Patients |
    | --- | --- | --- | --- |

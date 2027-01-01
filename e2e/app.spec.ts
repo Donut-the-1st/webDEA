@@ -1710,6 +1710,25 @@ test('saving parameters warns about a name the file can\'t hold', async ({ page 
   await expect(warning).toHaveCount(0);
 });
 
+test('an .xls file can be chosen, and the page says what to do with it', async ({ page }) => {
+  await chooseTwoInputs(page);
+  await expect(page.locator('#data-file')).toHaveAttribute('accept', '.xlsx,.csv,.xls');
+  const old = (name: string) => ({ name, mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0]) });
+  const messages = page.locator('#messages .message');
+  for (const name of ['wards.xls', 'WARDS.XLS']) {
+    await page.locator('#data-file').setInputFiles(old(name));
+    await expect(messages).toHaveText(["Error: webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.×"]);
+    await expect(page.locator('#status')).toHaveText('Ready.');
+    await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+    await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', 'I2']);
+    await messages.getByRole('button').click();
+  }
+  // also with its parameters file, which is then not loaded
+  await page.locator('#params-file').setInputFiles([paramsFile('<DATA_FILE> {wards.xls}\n'), old('wards.xls')]);
+  await expect(messages).toHaveText(["Error: webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.×"]);
+  await expect(page.locator('#params-file-name')).toHaveText('Parameters loaded from file: none');
+});
+
 test('an xlsx file with several sheets asks which sheet to read', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(pydeaData('DEA_example_data.xlsx'));

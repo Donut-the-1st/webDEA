@@ -465,6 +465,8 @@ function startLoad(load: Load): void {
  */
 async function readDataFile(file: File, load: Load): Promise<{ table: FileTable; bytes: Uint8Array; leftOut?: TitleGuess } | null> {
   const { signal } = load.stop;
+  // it can be chosen, so that the page can say what to do with it
+  if (fileExtension(file.name).toLowerCase() === '.xls') throw new UserError("webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.");
   const buffer = await readFile(file);
   if (signal.aborted) return null;
   const bytes = new Uint8Array(buffer);

@@ -222,6 +222,32 @@ test('the names that the guide uses are on the page', async ({ page }) => {
   expect(names.filter((name) => !text.includes(name))).toEqual([]);
 });
 
+test('the options that the guide says are used by default are chosen when the page opens', async ({ page }) => {
+  await page.goto('./help.html');
+  const names = await page.locator('#options-default strong').allTextContents();
+  expect(names).toHaveLength(5);
+  await open(page);
+  await openAdvanced(page);
+  const chosen = await page.locator('#panel-params input:checked').evaluateAll((all) => all.map((input) => (input as HTMLInputElement).labels![0]!.textContent!));
+  expect(chosen.map(spaces)).toEqual(names);
+});
+
+test('with dummy values, the Efficiency tab has the column that the guide names', async ({ page }) => {
+  await page.goto('./help.html');
+  const name = (await page.locator('#gap-column').textContent())!;
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile('Bank,Staff,Cost,Loans\nA,1,2,5\nB,,3,4\n'));
+  await page.getByRole('combobox', { name: 'Use Staff as' }).selectOption('Input');
+  await page.getByRole('combobox', { name: 'Use Cost as' }).selectOption('Input');
+  await page.getByRole('combobox', { name: 'Use Loans as' }).selectOption('Output');
+  await openAdvanced(page);
+  await page.getByRole('radio', { name: /^Dummy values/ }).check();
+  await runAndWait(page);
+  const table = page.locator('#solution-view [role="tabpanel"]:not([hidden]) table');
+  await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible();
+  await expect(table.getByRole('row').filter({ hasText: 'No value for Staff' }).getByRole('rowheader')).toHaveText('B');
+});
+
 test('the guide explains each status word as the page does', async ({ page }) => {
   await page.goto('./help.html');
   const rows = await page.locator('#status-words tbody tr').evaluateAll((all) => all.map((row) => [...row.children].map((cell) => cell.textContent!.replace(/\s+/g, ' ').trim())));

@@ -141,12 +141,13 @@
         <li>Each DMU has one row and a name of its own. Each column has a heading of its own.</li>
         <li>The values are numbers that are zero or more, without units such as kg or $.</li>
         <li>Leave out rows with totals or averages. webDEA can't tell them from DMUs, so it would compare them with the others.</li>
+        <li>If a csv file has semicolons between the values, leave commas out of the title and the headings. Otherwise webDEA can take the commas for the separators.</li>
       </ul>
 
       <h3 id="data-run">Load it and run it with your choices</h3>
       <ol>
-        <li>Press <strong>Load data…</strong> and choose your file. If the workbook has more than one sheet, webDEA asks which to use. You can also type into the table, or paste from Excel.</li>
-        <li>In the row <strong>Use column as</strong>, choose <strong>Input</strong> or <strong>Output</strong> for each column that you want in the <dfn>model</dfn>, which is the calculation that compares the DMUs. You need at least one of each. The others stay <strong>Not used</strong>.</li>
+        <li>Press <strong>Load data…</strong> and choose your file. If the workbook has more than one sheet, webDEA asks which to use. You can also type into the table, or paste from Excel. Enter moves down a row, and adds one after the last.</li>
+        <li>In the row <strong>Use column as</strong>, choose <strong>Input</strong> or <strong>Output</strong> for each column that you want in the <dfn>model</dfn>, which is the calculation that compares the DMUs. You need at least one of each. The others stay <strong>Not used</strong>. Messages and results call a column a <dfn>category</dfn>.</li>
         <li>Choose the options on the <strong>Parameters</strong> tab. They are explained under <a href="#options">Options</a>.</li>
         <li>Press <strong>Run</strong>. <strong>Cancel</strong> stops a run that takes too long.</li>
       </ol>
@@ -192,7 +193,7 @@
           </tr>
           <tr>
             <th scope="row">A column says <strong>Can't use: check its name</strong></th>
-            <td>Another column has the same heading, or the heading is one that webDEA can't use, such as one with a semicolon. Type a different heading.</td>
+            <td>Another column has the same heading, or the heading is one that webDEA can't use, such as one with a semicolon, or a number that you typed. Type a different heading.</td>
           </tr>
           <tr>
             <th scope="row">The file ends in <code>.xls</code></th>
@@ -203,6 +204,7 @@
 
       <h2 id="options">Options</h2>
       <p>The options are on the <strong>Parameters</strong> tab, except weight restrictions, which are on the <strong>Weights editor</strong> tab. The <a href="https://araith.github.io/pyDEA/">pyDEA user guide</a> explains the models in more detail, but doesn't cover SBM, NIRS, NDRS or missing values. pyDEA is the program that webDEA is based on.</p>
+      <p id="options-default">If you don't change the options, webDEA uses <strong>VRS: Variable</strong>, <strong>Input: Reduce inputs</strong>, <strong>Radial: Change all inputs or outputs in proportion</strong>, <strong>Envelopment: Compare with peers</strong> and <strong>Leave DMU out</strong>, and none of the others.</p>
 
       <h3 id="options-basic">Returns to scale and orientation</h3>
       <p><strong>Returns to scale</strong> sets how size is treated, through what the lambdas of a DMU's peers add up to. You can tick more than one, and compare the scores side by side.</p>
@@ -252,6 +254,7 @@
         <dd>
           <p><strong>Leave DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
           <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input is still left out, and so is one that lacks an input and has 0 for all its others, not counting non-discretionary ones. The same goes for outputs.</p>
+          <p>A DMU that lacks an input can't be a peer of one that has it, which can raise the scores of DMUs with no missing values. For an input that a DMU really doesn't have, neither an empty cell nor a 0 is a full answer. With an empty cell, the DMU gets no credit for doing without the input. With a 0, only DMUs that also have a 0 can be its peers, so it can score 1 whatever its other values are.</p>
         </dd>
         <dt><strong>Non-discretionary</strong></dt>
         <dd>Marks a column that the DMUs can't control, such as the number of people who live nearby. The score doesn't ask a DMU to change it, but it still counts in the comparison.</dd>
@@ -297,7 +300,7 @@
       <h3 id="results-tabs">The tabs</h3>
       <dl>
         <dt><strong>Efficiency</strong></dt>
-        <dd>The score of each DMU. Without super efficiency, 1 is the highest score.</dd>
+        <dd>The score of each DMU. Without super efficiency, 1 is the highest score. If dummy values were used, the column <strong id="gap-column">Missing values</strong> says which values a DMU lacks.</dd>
         <dt><strong>Peers</strong></dt>
         <dd>The DMUs that each DMU is compared with, and their lambdas. An efficient DMU is usually its own only peer.</dd>
         <dt><strong>Peer count</strong></dt>
@@ -314,7 +317,7 @@
           <p>With super efficiency, the column <strong>Super efficiency within tier</strong> compares each DMU with the other DMUs of its tier and of the tiers below. <strong>Extreme efficient (super efficiency infeasible)</strong> there means that they give nothing to compare the DMU with.</p>
         </dd>
         <dt><strong>Parameters</strong></dt>
-        <dd>The settings of the run, and any DMUs that were left out because of missing values.</dd>
+        <dd>The settings of the run, and any DMUs that were left out because of missing values, or the dummy values that were used.</dd>
       </dl>
       <p>Some DMUs have several sets of peers, weights and targets that are equally right. webDEA shows one of them, and another program can show another. The scores are the same.</p>
 

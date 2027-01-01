@@ -54,6 +54,9 @@ describe('cellsFromText', () => {
     expect(cellsFromText('N\tX\n"a\tb"\t1\n')).toEqual([['N', 'X'], ['a\tb', '1']]);
     expect(cellsFromText('N\tX\n1\t"a\nb"\n')).toEqual([['N', 'X'], ['1', 'a\nb']]);
     expect(cellsFromText('"a\nb"\n"c\nd"\n')).toEqual([['a\nb'], ['c\nd']]);
+    // the line ends inside a cell, so it is not a whole row
+    expect(cellsFromText('N\tX\tY\n"a\tb"\t"x\ny"\t1\n')).toEqual([['N', 'X', 'Y'], ['a\tb', 'x\ny', '1']]);
+    expect(cellsFromText('N\tX\tY\n"B\t5"\t6"\n')).toEqual([['N', 'X', 'Y'], ['"B', '5"', '6"']]);
     // the first cell has quotes, so the program puts them around cells
     expect(cellsFromText('"N"\tX\n"a\tb\nc"\t1\n')).toEqual([['N', 'X'], ['a\tb\nc', '1']]);
   });

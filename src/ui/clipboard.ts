@@ -23,13 +23,20 @@ function closingQuote(text: string, start: number): number {
 /**
  * Whether the quotes at `start` and `close` are in two cells, such as `"B` and
  * `5"`, and not around one with tabs or line breaks: each line from the start
- * of the row to the second quote then has as many cells as the first row.
+ * of the row to the second quote then has as many cells as the first row, and
+ * the last one does not end inside a cell with quotes of its own.
+ *
+ * Two kinds of text are still read wrongly, as the copied text doesn't settle
+ * them. `"B` and a later `5"` become one cell in the first row, in a single
+ * column, if the first cell of the text has quotes around it, or if an earlier
+ * cell of the row has quotes around a tab or a line break. And a cell with
+ * both tabs and line breaks is split if its lines look like rows.
  */
 function quotesOfTwoCells(text: string, rowStart: number, start: number, close: number, width: number): boolean {
   if (width < 2 || !/[\t\n]/.test(text.slice(start, close))) return false;
   const end = text.indexOf('\n', close);
   const lines = text.slice(rowStart, end < 0 ? undefined : end).split('\n');
-  return lines.every((line) => line.split('\t').length === width);
+  return lines.every((line) => line.split('\t').length === width) && !/\t"(?:[^"]|"")*$/.test(text.slice(close + 1, end < 0 ? undefined : end));
 }
 
 /**

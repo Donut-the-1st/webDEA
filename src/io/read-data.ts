@@ -576,10 +576,10 @@ function describeValue(value: RawValue): string {
   return `<${String(value)}>`;
 }
 
-/** At most three row numbers in words: "5, 9 and 12", or "5, 9, 12 and 4 more". */
-function listRows(numbers: readonly number[]): string {
-  const shown = numbers.slice(0, 3).map(String);
-  if (numbers.length > 3) shown.push(`${numbers.length - 3} more`);
+/** At most three row numbers or names in words: "5, 9 and 12", or "5, 9, 12 and 4 more". */
+export function shortList(items: readonly (number | string)[]): string {
+  const shown = items.slice(0, 3).map(String);
+  if (items.length > 3) shown.push(`${items.length - 3} more`);
   return shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
 }
 
@@ -597,10 +597,10 @@ export function describeNameProblems(names: readonly string[], rows: readonly nu
     else rowsByName.set(name, [rows[d]!]);
   });
   const problems: string[] = [];
-  if (unnamed.length) problems.push(`${unnamed.length === 1 ? 'Row' : 'Rows'} ${listRows(unnamed)} ${unnamed.length === 1 ? 'has' : 'have'} no DMU name.`);
+  if (unnamed.length) problems.push(`${unnamed.length === 1 ? 'Row' : 'Rows'} ${shortList(unnamed)} ${unnamed.length === 1 ? 'has' : 'have'} no DMU name.`);
   const repeated = [...rowsByName]
     .filter(([, of]) => of.length > 1)
-    .map(([name, of]) => `DMU <${name}> appears more than once, in rows ${listRows(of)}`);
+    .map(([name, of]) => `DMU <${name}> appears more than once, in rows ${shortList(of)}`);
   if (repeated.length > 3) repeated.splice(3, repeated.length, `and ${repeated.length - 3} more`);
   if (repeated.length) problems.push(`${repeated.join('; ')}.`);
   return problems.length ? problems.join(' ') : null;

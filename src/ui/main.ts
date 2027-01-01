@@ -48,6 +48,8 @@ import {
   advancedOptions,
   blockedReasons,
   checkRestrictions,
+  chosenNames,
+  describeKept,
   followEdit,
   leaveOutRestrictions,
   renameInText,
@@ -318,9 +320,20 @@ function renderFileName(): void {
 /** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */
 let savedWarning: HTMLElement | null = null;
 
-/** Replaces the data (pyDEA's clear_all, then show_data): the category parameters start empty. */
-function setGrid(grid: Grid, file: LoadedFile | null): void {
+/** The message about the choices kept for the data on the page. */
+let keptMessage: HTMLElement | null = null;
+
+/**
+ * Replaces the data. With `keep`, the columns that are chosen keep their use,
+ * marks and weight restrictions if the new data has their headings. Without
+ * it, or if the data has none of them, these start empty (pyDEA's clear_all,
+ * then show_data). The options always stay.
+ */
+function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean): void {
+  const before = { params: currentParams(), texts: { ...state.weightTexts } };
   // they are about the columns of the data being replaced
+  keptMessage?.remove();
+  keptMessage = null;
   headingWarning?.remove();
   headingWarning = null;
   savedWarning?.remove();
@@ -343,10 +356,51 @@ function setGrid(grid: Grid, file: LoadedFile | null): void {
   table.selectedRows.clear();
   table.selectedColumns.clear();
   progress.value = 0;
-  renderTable();
   renderFileName();
-  renderAfterCategories();
-  renderWeights();
+  const names = keep ? chosenNames(before.params) : [];
+  const params = fitToHeadings(before.params, names);
+  const found = categoryNames(grid);
+  const kept = names.filter((name) => found.includes(name));
+  if (kept.length) {
+    const missing = names.filter((name) => !found.includes(name));
+    state.params = { ...params, DATA_FILE: cleared.DATA_FILE };
+    // as they were typed, also lines that are not validated yet
+    state.weightTexts = before.texts;
+    state.storedTexts = { ...before.texts };
+    showChoices();
+    checkWeights();
+    const lines = [describeKept(kept, missing), ...describeNamedColumns(names)];
+    keptMessage = showMessage(missing.length || lines.length > 1 ? 'warning' : 'info', el('div', {}, ...lines.map((line) => el('div', {}, line))));
+  } else {
+    renderTable();
+    renderAfterCategories();
+    renderWeights();
+  }
+}
+
+/**
+ * Finds the columns of the data on the page that `names` means, by their
+ * headings (claimColumn), and returns `wanted` without the inputs and outputs
+ * that the data does not have. The columns get these names, also ones with
+ * values that can't be used.
+ */
+function fitToHeadings(wanted: Parameters, names: readonly string[]): Parameters {
+  namesFromHeadings(state.grid);
+  for (const name of names) claimColumn(state.grid, name);
+  return fitToData(wanted, categoryNames(state.grid));
+}
+
+/** What to say about the columns that were found by `names`: which of several with one heading is used, and the values that can't be used. */
+function describeNamedColumns(names: readonly string[]): string[] {
+  const bad = badChosenCells(state.grid, state.roles);
+  return [...describeRepeatedHeadings(state.grid, names), ...(bad ? [bad] : [])];
+}
+
+/** Shows the columns that the parameters choose. */
+function showChoices(): void {
+  rolesFromParams();
+  renderTable();
+  columnsChanged();
 }
 
 /** Sets the columns' Use as lists to match the parameters (pyDEA's on_load_categories), also of columns that can't be used. */
@@ -490,8 +544,8 @@ async function chooseDecimalMark(value: string, signal: AbortSignal): Promise<De
   return answer === ',' || answer === '.' ? answer : null;
 }
 
-/** Loads a data file; false if it was not loaded, or a later load has started. */
-async function loadData(file: File, load: Load): Promise<boolean> {
+/** Loads a data file, with `keep` as useGrid takes it; false if it was not loaded, or a later load has started. */
+async function loadData(file: File, load: Load, keep: boolean): Promise<boolean> {
   if (isReplaced(load) || !confirmDiscardData()) return false;
   startLoad(load);
   const revision = state.dataRevision;
@@ -508,7 +562,7 @@ async function loadData(file: File, load: Load): Promise<boolean> {
       if (status.textContent === reading) status.textContent = 'Ready.';
       return false;
     }
-    setGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet });
+    useGrid(gridFromTable(read.table), { name: file.name, bytes: read.bytes, sheet: read.table.sheet }, keep);
     status.textContent = `Loaded ${file.name}${read.table.sheet ? `, sheet ${read.table.sheet}` : ''}: ${dataRowIndices(state.grid).length} DMUs.`;
     if (read.leftOut) {
       const { titleRow, headingRow } = read.leftOut;
@@ -546,7 +600,7 @@ $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   if (!file) return;
   const load = newLoad();
   try {
-    await loadData(file, load);
+    await loadData(file, load, true);
   } finally {
     load.finish();
   }
@@ -580,7 +634,7 @@ $<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
     const sample = (await response.json()) as Sample;
     if (isReplaced(load)) return;
     if (!confirmDiscardEdits(revision)) return notLoaded();
-    setGrid(gridFromDeaData(sample.data), { name: `${key}.csv`, sheet: '' });
+    useGrid(gridFromDeaData(sample.data), { name: `${key}.csv`, sheet: '' }, false);
     for (const c of sample.inputs) state.params = setRole(state.params, c, 'input');
     for (const c of sample.outputs) state.params = setRole(state.params, c, 'output');
     rolesFromParams();
@@ -639,7 +693,7 @@ $('remove-columns').addEventListener('click', () => {
   columnsChanged();
 });
 $('clear-all').addEventListener('click', () => {
-  if (window.confirm('Are you sure you want to delete all input data?')) setGrid(emptyGrid(20, 5), null);
+  if (window.confirm('Are you sure you want to delete all input data?')) useGrid(emptyGrid(20, 5), null, false);
 });
 
 // saving the data (pyDEA's Save and Save as...)
@@ -901,17 +955,13 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
     const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
     if (chosen || current) {
       if (chosen) {
-        const loading = loadData(chosen, load);
+        const loading = loadData(chosen, load, false);
         if (lastLoad === load) lastParameters = Math.max(lastParameters, load.order);
         if (!(await loading)) return isReplaced(load) ? replaced() : undefined;
       }
-      // the columns the file names get those names, also ones with values that can't be used
-      namesFromHeadings(state.grid);
-      for (const name of [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]) {
-        if (name) claimColumn(state.grid, name);
-      }
+      params = { ...fitToHeadings(loaded, chosenNames(loaded)), DATA_FILE: chosen ? chosen.name : state.dataFile!.name };
+      // not the categorical variable, which normalizeLoaded warns about
       missing = missingFromData(loaded, categoryNames(state.grid));
-      params = { ...fitToData(loaded, categoryNames(state.grid)), DATA_FILE: chosen ? chosen.name : state.dataFile!.name };
     } else {
       showMessage(
         'warning',
@@ -934,16 +984,12 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   for (const warning of normalized.warnings) showMessage('warning', warning);
   state.params = normalized.params;
   state.paramsFile = paramsFile.name;
-  rolesFromParams();
   $('params-file-name').textContent = `Parameters loaded from file: ${paramsFile.name}`;
-  renderTable();
-  columnsChanged();
+  showChoices();
   if (missing) {
     checkWeights();
     unused.push(...describeUnusableRestrictions(state.params, new Set(columnNames(state.grid))));
-    unused.push(...describeRepeatedHeadings(state.grid, [...parameterList(loaded.INPUT_CATEGORIES), ...parameterList(loaded.OUTPUT_CATEGORIES), loaded.CATEGORICAL_CATEGORY]));
-    const bad = badChosenCells(state.grid, state.roles);
-    if (bad) unused.push(bad);
+    unused.push(...describeNamedColumns(chosenNames(loaded)));
     if (unused.length) showMessage('warning', el('div', {}, ...unused.map((line) => el('div', {}, line))));
   }
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;

@@ -1425,10 +1425,21 @@ cancelButton.addEventListener('click', () => {
   client.cancel();
   status.textContent = 'Cancelled.';
 });
-// the focus goes from one to the other, and a key that is held down must not press that one too
+/** When the focus was last moved to Cancel. */
+let cancelFocused = -Infinity;
+// the focus goes from one to the other, and a key that is held down, or pressed
+// twice on Run, must not press that one too
 for (const button of [runButton, cancelButton]) {
+  let ignored = false;
   button.addEventListener('keydown', (event) => {
-    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (!event.repeat) ignored = button === cancelButton && performance.now() - cancelFocused < 500;
+    if (ignored || (event.repeat && event.key === 'Enter')) event.preventDefault();
+  });
+  // the space bar presses a button when it is let go
+  button.addEventListener('keyup', (event) => {
+    if (ignored && event.key === ' ') event.preventDefault();
+    ignored = false;
   });
 }
 
@@ -1478,6 +1489,7 @@ async function run(): Promise<void> {
   cancelButton.disabled = false;
   // before Run is disabled, as a button loses the focus when it is
   moveFocus(cancelButton);
+  cancelFocused = performance.now();
   runButton.disabled = true;
   /** Where the focus goes at the end. */
   let next: () => HTMLElement = () => runButton;

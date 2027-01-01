@@ -304,6 +304,9 @@ test.describe('the focus around a run', () => {
     await expect(runButton(page)).toBeDisabled();
   }
 
+  /** Cancel takes no key in the first half second after the focus moved to it. */
+  const cancelIsReady = (page: Page) => page.waitForTimeout(600);
+
   const solved = (page: Page) => expect(status(page)).toHaveText(/^Solved 1 model in/, { timeout: 90_000 });
 
   test('Run moves it to Cancel, and the end of the run to the open result tab', async ({ page }) => {
@@ -329,6 +332,7 @@ test.describe('the focus around a run', () => {
   test('Cancel moves it to Run, and Run can be pressed again at once', async ({ page }) => {
     const answer = await openWithSolverHeld(page);
     await pressRun(page);
+    await cancelIsReady(page);
     await page.keyboard.press('Enter');
     await expect(status(page)).toHaveText('Cancelled.');
     await expect(runButton(page)).toBeFocused();
@@ -373,6 +377,28 @@ test.describe('the focus around a run', () => {
       // closing it goes back to Run
       await page.locator('#run-error').getByRole('button', { name: 'Dismiss error' }).press('Enter');
       await expect(runButton(page)).toBeFocused();
+    });
+  }
+
+  for (const key of ['Enter', 'Space']) {
+    test(`pressing ${key} twice on Run does not cancel the run, and later ${key} does`, async ({ page }) => {
+      const answer = await openWithSolverHeld(page);
+      await runButton(page).focus();
+      await page.keyboard.press(key);
+      await page.keyboard.press(key);
+      await expect(cancelButton(page)).toBeFocused();
+      await expect(runButton(page)).toBeDisabled();
+      await expect(status(page)).toHaveText('Solving…');
+      await cancelIsReady(page);
+      await page.keyboard.press(key);
+      await expect(status(page)).toHaveText('Cancelled.');
+      await expect(runButton(page)).toBeFocused();
+      // the mouse works at once
+      await page.keyboard.press(key);
+      await cancelButton(page).click();
+      await expect(status(page)).toHaveText('Cancelled.');
+      await expect(runButton(page)).toBeEnabled();
+      answer('solve');
     });
   }
 

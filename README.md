@@ -2,7 +2,7 @@
 
 webDEA is a browser version of [pyDEA](https://github.com/araith/pyDEA), a tool for data envelopment analysis (DEA). It has the same models and output as pyDEA, but there is nothing to install.
 
-**[Open webDEA](https://donut-the-1st.github.io/webDEA/)**
+**[Open webDEA](https://donut-the-1st.github.io/webDEA/)** or read **[the guide](https://donut-the-1st.github.io/webDEA/help.html)**
 
 All of your data stays on your computer. Files are read, solved and saved inside the browser and are never uploaded anywhere.
 

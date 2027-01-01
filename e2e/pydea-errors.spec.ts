@@ -5,7 +5,7 @@
  *
  * pyDEA's CLI stops each of them with an error (tests/reference-models.test.ts
  * compares webDEA's core with those messages). Loaded in pyDEA's GUI, some
- * never reach that error, and the page does what the GUI does:
+ * never reach that error, and the page mostly does what the GUI does:
  * - a value the option controls don't have is replaced by the default, with
  *   the GUI's warning (options_frame_gui.py: set_one_radio_btn,
  *   set_rts_check_btns, set_categorical_box), and the run then solves;
@@ -18,6 +18,8 @@
  *   warning, and the run stops.
  * Every other case stops the run with the CLI's message (or webDEA's clearer
  * one, docs/differences.md).
+ *
+ * Five cases differ from the GUI: see E-03 in docs/parity.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';

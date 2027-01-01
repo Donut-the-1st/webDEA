@@ -223,6 +223,11 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     else if (state.params.CATEGORICAL_CATEGORY === name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
     columnsChanged(undefined, renamed);
   },
+  addRow() {
+    addRows(state.grid, 1);
+    dropUndo();
+    renderTable();
+  },
   paste(row, column, cells) {
     void paste(row, column, cells);
   },

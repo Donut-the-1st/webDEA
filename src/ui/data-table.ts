@@ -19,6 +19,8 @@ export interface TableEvents {
   header(column: number, text: string): void;
   dmuHeader(text: string): void;
   role(column: number, role: ColumnUse | null): void;
+  /** Adds an empty row at the end, and draws the table. */
+  addRow(): void;
   /** Several cells pasted from this row (-1 for the headings) and column (-1 for the DMU names) on. */
   paste(row: number, column: number, cells: string[][]): void;
 }
@@ -322,7 +324,7 @@ export class DataTable {
     this.wrap.querySelector<HTMLInputElement>(`input[data-kind="${kind}"]${place}`)?.focus();
   }
 
-  /** Up and down arrows (and Enter) move between rows of the same column, as in a spreadsheet. */
+  /** Up and down arrows (and Enter) move between rows of the same column, as in a spreadsheet. Enter in the last row adds one. */
   private onKeydown(event: KeyboardEvent): void {
     const input = event.target as HTMLInputElement;
     if (input.type !== 'text' || !['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return;
@@ -336,10 +338,15 @@ export class DataTable {
       event.preventDefault();
       target.focus();
       target.select();
-    } else if (!up && event.key !== 'ArrowUp' && this.page < this.pages && tr.parentElement?.tagName === 'TBODY') {
+    } else if (!up && tr.parentElement?.tagName === 'TBODY') {
+      const last = this.page === this.pages;
+      if (last && event.key !== 'Enter') return;
       event.preventDefault();
-      this.goTo(this.page + 1);
-      this.wrap.querySelector<HTMLInputElement>(`tbody tr:first-child > :nth-child(${index + 1}) input[type="text"]`)?.focus();
+      if (last) this.events.addRow();
+      // the new row can be the first of a new page
+      const nextPage = this.page < this.pages;
+      if (nextPage) this.goTo(this.page + 1);
+      this.wrap.querySelector<HTMLInputElement>(`tbody tr:${nextPage ? 'first' : 'last'}-child > :nth-child(${index + 1}) input[type="text"]`)?.focus();
     }
   }
 

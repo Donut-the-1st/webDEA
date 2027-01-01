@@ -3733,3 +3733,37 @@ test.describe('pasting from Excel', () => {
     await expect(page.locator('#data-pager')).toContainText('5000 rows');
   });
 });
+
+test.describe('Enter in the last row', () => {
+  const row = (page: Page, r: number) => page.locator(`tbody input[data-kind="cell"][data-row="${r}"][data-column="1"]`);
+
+  test('adds a row and moves to it, and Arrow Down does not', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,2\nB,3,4\n'));
+    await expect(row(page, 1)).toHaveValue('4');
+    await row(page, 1).press('ArrowDown');
+    await expect(row(page, 2)).toHaveCount(0);
+    await row(page, 1).press('Shift+Enter');
+    await expect(row(page, 0)).toBeFocused();
+    await row(page, 0).press('Enter');
+    await expect(row(page, 1)).toBeFocused();
+    await expect(row(page, 2)).toHaveCount(0);
+    await row(page, 1).press('Enter');
+    await expect(row(page, 2)).toBeFocused();
+    await page.keyboard.type('7');
+    await expect(row(page, 2)).toHaveValue('7');
+    await expect(row(page, 1)).toHaveValue('4');
+    await expect(page.locator('input[data-kind="name"][data-row="2"]')).toHaveValue('DMU3');
+    // in the headings it adds nothing
+    await page.locator('input[data-kind="header"][data-column="1"]').press('Enter');
+    await expect(row(page, 3)).toHaveCount(0);
+  });
+
+  test('goes to a new page if this one is full', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${Array.from({ length: 50 }, (_, i) => `D${i},1,2`).join('\n')}\n`));
+    await row(page, 49).press('Enter');
+    await expect(row(page, 50)).toBeFocused();
+    await expect(page.locator('#data-page')).toHaveValue('2');
+  });
+});

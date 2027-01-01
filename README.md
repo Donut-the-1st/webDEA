@@ -42,6 +42,8 @@ If you change the data or the settings after a run, a notice above the results s
 5. **Press Run.** If it is taking too long, **Cancel** will stop it.
 6. **Save the solution** as either an Excel workbook or a zip file of csv files.
 
+Press Enter to move down a row while typing. In the last row it adds a new one.
+
 **To paste from Excel**, click the cell where the cells should start, then press Ctrl+V (⌘V on a Mac). The table grows to fit, and cells outside the pasted block don't change. A whole table, pasted on the heading of the DMU names (the top left cell), replaces the data as loading a file does: columns with the same headings keep their choices. **Undo** above the table brings back everything as it was, until you change or save something. Excel copies numbers as it shows them, so 0.3333 shown as 0.33 is pasted as 0.33. Load the file instead to keep every digit. If a comma could be a decimal mark or a thousands mark, webDEA asks which it is.
 
 Every value in a category you use must be a number that is zero or more. The table highlights any zeros, along with any cells that are negative or not a number. Zeros are allowed, but a column with any of the other problems can't be chosen until those cells are fixed. A column you have already chosen stays chosen if a cell or its heading goes bad: it is marked, and **Run** tells you what is wrong instead of solving. Correct it, or set the column to **Not used**. Values like these in columns you don't use never stop a run.

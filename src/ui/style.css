@@ -18,7 +18,8 @@
   background: var(--bg);
   line-height: 1.4;
 }
-@media (prefers-color-scheme: dark) {
+/* paper is light */
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --text: #e6edf3;
     --muted: #9198a1;
@@ -193,3 +194,22 @@ dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 dialog select, dialog input[type='text'] { display: block; margin: 0.5rem 0 1rem; width: 100%; }
 .privacy-note { margin: 0.25rem 0 0; }
+
+/* printing: a copy of the open table, made by main.ts, instead of the page */
+#print-view { display: none; }
+@media print {
+  body { max-width: none; padding: 0; }
+  body > :not(#print-view) { display: none !important; }
+  #print-view { display: block; font-size: 9pt; overflow-wrap: anywhere; }
+  #print-view .visually-hidden { display: none; }
+  #print-view p, #print-view h2 { margin: 0 0 0.5rem; }
+  /* nothing scrolls on paper: text wraps, and the browser shrinks a page that is still too wide.
+     But Chrome shrinks it only to two thirds, and cuts off the rest: many columns are small, and more are in blocks (columnBlocks) */
+  #print-view th, #print-view td { padding: 0.1rem 0.35em; white-space: normal; }
+  #print-view :is(th, td):not(.num) { min-width: 6.5em; }
+  #print-view tbody td.num:not(.long) { white-space: nowrap; }
+  #print-view table:has(thead tr > :nth-child(8)), #print-view table + table { font-size: 6.5pt; }
+  #print-view table + table { margin-top: 1.5rem; }
+  /* some browsers repeat headings on each page only if they can't be split */
+  #print-view thead, #print-view tr { break-inside: avoid; }
+}

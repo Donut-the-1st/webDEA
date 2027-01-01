@@ -17,7 +17,7 @@ import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.t
 import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
 import { DataTable, describeUnusable, unusable } from './data-table.ts';
 import type { Unusable } from './data-table.ts';
-import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
+import { $, clearMessages, columnBlocks, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
   addColumns,
   addRows,
@@ -81,7 +81,7 @@ import {
 import type { BlockedOption, CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
 import { changeSince, dataKey, settingsKey } from './run-state.ts';
 import { SolverClient, UserError } from './solver-client.ts';
-import { openTable, renderSolution } from './solution-view.ts';
+import { openTable, printedSolution, renderSolution } from './solution-view.ts';
 
 // ---------------------------------------------------------------- state
 
@@ -184,7 +184,9 @@ function showRunError(text: string): void {
 
 // the page leaves room below it for the run bar, which an error makes taller
 new ResizeObserver(([bar]) => {
-  document.documentElement.style.setProperty('--run-bar-height', `${bar!.borderBoxSize[0]!.blockSize}px`);
+  const height = bar!.borderBoxSize[0]!.blockSize;
+  // not while it is hidden for printing: a page that is shorter loses its scrolling
+  if (height) document.documentElement.style.setProperty('--run-bar-height', `${height}px`);
 }).observe(document.querySelector('.run-bar')!);
 
 // ---------------------------------------------------------------- data table
@@ -1646,6 +1648,39 @@ $('solution-copy').addEventListener('click', () => {
   const table = openTable();
   if (table) void copyTable(screenTableCells(table), table.rows.length, 'Save solution');
 });
+
+// ---------------------------------------------------------------- printing
+
+/**
+ * What is printed: the open table with all its rows, instead of the page
+ * (style.css). It is a copy, so that the page, with its typing and its
+ * scrolling, is left alone, also if a run ends before the printing does.
+ */
+function printedPage(): Node[] {
+  if ($('panel-solution').hidden) return [el('p', {}, $('data-file-name').textContent), el('h2', {}, 'Data'), ...columnBlocks(table.printed())];
+  const details = [$('solution-options'), ...$('solution-notice').children].filter((line) => !(line as HTMLElement).hidden);
+  const copies = details.map((line) => el('p', { className: line.className }, ...line.cloneNode(true).childNodes));
+  return [el('p', {}, $('solution-data-file').textContent), ...printedSolution(copies)];
+}
+
+/** The focus and the scrolling before printing: a browser can lose them, as the page is hidden on paper. */
+let beforePrint: { focused: HTMLElement | null; x: number; y: number } | null = null;
+
+window.addEventListener('beforeprint', () => {
+  // it can come twice
+  beforePrint ??= { focused: document.activeElement as HTMLElement | null, x: window.scrollX, y: window.scrollY };
+  $('print-view').replaceChildren(...printedPage());
+});
+window.addEventListener('afterprint', () => {
+  $('print-view').replaceChildren();
+  if (!beforePrint) return;
+  const { focused, x, y } = beforePrint;
+  beforePrint = null;
+  if (document.activeElement === document.body) focused?.focus({ preventScroll: true });
+  window.scrollTo(x, y);
+});
+// it can also come late, when the user has gone on: then the page isn't moved
+for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(type, () => (beforePrint = null), { capture: true, passive: true });
 
 // pyDEA asks before quitting with an unsaved solution
 window.addEventListener('beforeunload', (event) => {

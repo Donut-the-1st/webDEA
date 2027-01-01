@@ -9,7 +9,7 @@
  */
 import { shortList } from '../io/read-data.ts';
 import { cellsFromText } from './clipboard.ts';
-import { el } from './dom.ts';
+import { el, numberClass } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, isUnnamed, letterOf, markedProblem, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
 import type { ColumnUse } from './settings.ts';
@@ -43,6 +43,14 @@ function stopText(grid: Grid, c: number, marked: 'heading' | 'cells'): { short: 
 /** Whether a column has neither a heading nor data, so that there is nothing to say about it. */
 function isUnused(grid: Grid, c: number): boolean {
   return (grid.categories[c] ?? '').trim() === '' && grid.rows.every((_, r) => cell(grid, r, c).trim() === '');
+}
+
+/** The note below a column's "Use as" list, if it can't be used or stops the run. */
+function problemNote(grid: Grid, c: number, role: ColumnUse | null): string | null {
+  const marked = markedProblem(grid, c, role);
+  if (marked) return `Run stops: ${stopText(grid, c, marked).short}`;
+  const problem = role ? null : columnProblem(grid, c);
+  return problem && !isUnused(grid, c) ? `Can't use: ${shortProblem(problem)}` : null;
 }
 
 /** Why a column can't be used: the note below its "Use as" list. */
@@ -168,6 +176,28 @@ export class DataTable {
     this.renderPager();
   }
 
+  /** The whole table as text, for printing: the rows of all pages, without the boxes that select them. */
+  printed(): HTMLTableElement {
+    const { grid, roles } = this;
+    const uses = grid.categories.map((_, c) => {
+      const role = roles[c] ?? null;
+      const use = role ? role[0]!.toUpperCase() + role.slice(1) : 'Not used';
+      const note = problemNote(grid, c, role);
+      return el('td', { className: 'num' }, note ? `${use} (${note[0]!.toLowerCase()}${note.slice(1)})` : use);
+    });
+    const headings = grid.categories.map((name, c) => {
+      const letter = grid.fileLetters?.[c];
+      return el('th', { scope: 'col', className: 'num' }, name || (letter ? `Column ${letter}` : ''));
+    });
+    const body = el('tbody');
+    grid.rows.forEach((row, r) => {
+      const cells = grid.categories.map((_, c) => el('td', { className: numberClass(cell(grid, r, c)) }, cell(grid, r, c)));
+      body.append(el('tr', {}, el('th', { scope: 'row' }, row.name), ...cells));
+    });
+    const head = el('thead', {}, el('tr', {}, el('th', { scope: 'row' }, 'Use column as'), ...uses), el('tr', {}, el('th', { scope: 'col' }, grid.dmuHeader), ...headings));
+    return el('table', { className: 'sheet' }, head, body);
+  }
+
   private textInput(id: string | undefined, value: string, label: string, attributes: Record<string, string | number> = {}): HTMLInputElement {
     return el('input', { type: 'text', id, value, 'aria-label': label, autocomplete: 'off', spellcheck: 'false', ...attributes });
   }
@@ -244,9 +274,9 @@ export class DataTable {
     );
     const nodes: Node[] = [select];
     // the reason is visible, not only in a tooltip
-    if (stop) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop.full }, `Run stops: ${stop.short}`));
-    else if (unusable && isUnused(this.grid, c)) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
-    else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: unusable }, `Can't use: ${shortProblem(unusable)}`));
+    const text = problemNote(this.grid, c, role);
+    if (text) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop?.full ?? unusable! }, text));
+    else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
     return nodes;
   }
 

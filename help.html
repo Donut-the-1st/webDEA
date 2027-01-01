@@ -202,7 +202,7 @@
       </table>
 
       <h2 id="options">Options</h2>
-      <p>The options are on the <strong>Parameters</strong> tab, except weight restrictions, which are on the <strong>Weights editor</strong> tab. The <a href="https://araith.github.io/pyDEA/">pyDEA user guide</a> explains the models in more detail. pyDEA is the program that webDEA is based on.</p>
+      <p>The options are on the <strong>Parameters</strong> tab, except weight restrictions, which are on the <strong>Weights editor</strong> tab. The <a href="https://araith.github.io/pyDEA/">pyDEA user guide</a> explains the models in more detail, but doesn't cover SBM, NIRS, NDRS or missing values. pyDEA is the program that webDEA is based on.</p>
 
       <h3 id="options-basic">Returns to scale and orientation</h3>
       <p><strong>Returns to scale</strong> sets how size is treated, through what the lambdas of a DMU's peers add up to. You can tick more than one, and compare the scores side by side.</p>
@@ -251,12 +251,12 @@
         <dt><strong>Missing values</strong></dt>
         <dd>
           <p><strong>Leave DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
-          <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input is still left out, and so is one that lacks an input and has 0 for all its others. The same goes for outputs.</p>
+          <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input is still left out, and so is one that lacks an input and has 0 for all its others, not counting non-discretionary ones. The same goes for outputs.</p>
         </dd>
         <dt><strong>Non-discretionary</strong></dt>
         <dd>Marks a column that the DMUs can't control, such as the number of people who live nearby. The score doesn't ask a DMU to change it, but it still counts in the comparison.</dd>
         <dt><strong>Weakly disposable</strong></dt>
-        <dd>Marks a column that can't have slack. Without weight restrictions or a multiplier tolerance above 0, the mix of peers then matches its target exactly. It is used for things that can't be reduced or given up freely, such as pollution.</dd>
+        <dd>Marks a column that can't have slack. Without weight restrictions or a multiplier tolerance above 0, the mix then has no more and no less of it than the score asks for. It is used for things that can't be reduced or given up freely, such as pollution.</dd>
         <dt><strong>Categorical variable</strong></dt>
         <dd>A column with a whole number for the group of each DMU, where a lower number means worse conditions. A DMU is compared only with DMUs in its own group or a lower one. Choose <strong>Categorical</strong> in the row <strong>Use column as</strong>.</dd>
       </dl>
@@ -311,7 +311,7 @@
         <dt><strong>Onion rank</strong></dt>
         <dd>
           <p>The tier of each DMU, if you chose peel the onion. If that stopped early, the DMUs without a tier, including some that have a score, show <strong>Infeasible/unbounded</strong>, <strong>Not ranked: peel the onion stopped early</strong> or <strong>Not ranked: weight restrictions are inconsistent with the data</strong>.</p>
-          <p>With super efficiency, another column has the super efficiency score within the tier. <strong>Extreme efficient (super efficiency infeasible)</strong> there means that the rest of the tier has nothing to compare the DMU with.</p>
+          <p>With super efficiency, the column <strong>Super efficiency within tier</strong> compares each DMU with the other DMUs of its tier and of the tiers below. <strong>Extreme efficient (super efficiency infeasible)</strong> there means that they give nothing to compare the DMU with.</p>
         </dd>
         <dt><strong>Parameters</strong></dt>
         <dd>The settings of the run, and any DMUs that were left out because of missing values.</dd>
@@ -328,7 +328,7 @@
         <dt>DRS (decreasing)</dt>
         <dd>The DMU works at a larger scale than the best size. H14 is an example, with the label <span data-result="Efficiency > H14 > Returns to scale">DRS</span>. It treats the most patients of the 14 hospitals.</dd>
       </dl>
-      <p>A DMU that uses a lot can still have the label IRS, because the input orientation judges the scale by the outputs. H5 has more doctors than most of the hospitals, but it treats fewer patients than H6, and its label is <span data-result="Efficiency > H5 > Returns to scale">IRS</span>. The output orientation judges the scale by the inputs, so a DMU can have another label there. H7, for example, has <span data-result="Efficiency > H7 > Returns to scale">IRS</span> with the input orientation and <span data-result="Output orientation > Efficiency > H7 > Returns to scale">DRS</span> with the output orientation.</p>
+      <p>A DMU that uses a lot can still have the label IRS, because the input orientation judges the scale by the outputs. H5 has more doctors than most of the hospitals, but it treats fewer patients than H6, which has the label <span data-result="Efficiency > H6 > Returns to scale">CRS</span>, and its own label is <span data-result="Efficiency > H5 > Returns to scale">IRS</span>. The output orientation judges the scale by the inputs, so a DMU can have another label there. H7, for example, has <span data-result="Efficiency > H7 > Returns to scale">IRS</span> with the input orientation and <span data-result="Output orientation > Efficiency > H7 > Returns to scale">DRS</span> with the output orientation.</p>
       <p>CRS is also the name of an option. The option says how to run the model, and the label says something about one DMU.</p>
 
       <h3 id="results-peers">Peers that are not efficient</h3>
@@ -350,7 +350,7 @@
         </tbody>
       </table>
       <p>The solver is the part of webDEA that does the calculations. The example shows how a score can fail to exist: with super efficiency and VRS, H14 is <span data-result="Super efficiency > Efficiency > H14 > VRS">Infeasible</span>. It treats the most patients of all 14 hospitals. Once it is left out of its own comparison, no mix that adds up to one hospital treats as many, so there is nothing to compare it with.</p>
-      <p>The last of these words also appears without weight restrictions, if a multiplier tolerance above 0 is too large for the data.</p>
+      <p>“No valid score: weight restrictions are inconsistent with the data” also appears without weight restrictions, if a multiplier tolerance above 0 is too large for the data.</p>
 
       <h2 id="saving">Saving and limits</h2>
 

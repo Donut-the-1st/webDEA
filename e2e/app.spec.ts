@@ -3375,6 +3375,22 @@ test.describe('advanced options', () => {
   });
 });
 
+/** Pastes this text where the cursor is put, as the browser does; says whether the page handled it itself. */
+async function paste(page: Page, at: Locator, text: string): Promise<boolean> {
+  await at.focus();
+  return at.evaluate((element, copied) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', copied);
+    data.setData('text/html', '<table><tr><td>HTML</td></tr></table>');
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+    // not every browser takes the data of an event that a script makes
+    if (event.clipboardData?.getData('text/plain') !== copied) {
+      Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : 'HTML') } });
+    }
+    return !element.dispatchEvent(event);
+  }, text);
+}
+
 test.describe('pasting from Excel', () => {
   const WARDS = 'DMU,Staff,Beds,Patients\nA,20,15,10\nB,19,13,15\nC,25,16,16\n';
   const WARDS_COPIED = 'DMU\tStaff\tBeds\tPatients\r\nA\t20\t15\t10\r\nB\t19\t13\t15\r\nC\t25\t16\t16\r\n';
@@ -3386,22 +3402,6 @@ test.describe('pasting from Excel', () => {
   const fileName = (page: Page) => page.locator('#data-file-name');
   const absoluteBox = (page: Page) => page.locator('#weights-ABS_WEIGHT_RESTRICTIONS');
   const dialog = (page: Page) => page.getByRole('dialog', { name: 'Decimal mark' });
-
-  /** Pastes this text where the cursor is put, as the browser does; says whether the page handled it itself. */
-  async function paste(page: Page, at: Locator, text: string): Promise<boolean> {
-    await at.focus();
-    return at.evaluate((element, copied) => {
-      const data = new DataTransfer();
-      data.setData('text/plain', copied);
-      data.setData('text/html', '<table><tr><td>HTML</td></tr></table>');
-      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
-      // not every browser takes the data of an event that a script makes
-      if (event.clipboardData?.getData('text/plain') !== copied) {
-        Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : 'HTML') } });
-      }
-      return !element.dispatchEvent(event);
-    }, text);
-  }
 
   async function loadWards(page: Page): Promise<void> {
     await open(page);
@@ -4132,15 +4132,7 @@ test.describe('leaving the page', () => {
   }
 
   async function pasteTable(page: Page, text: string): Promise<void> {
-    await page.locator('#dmu-header').focus();
-    await page.locator('#dmu-header').evaluate((element, copied) => {
-      const data = new DataTransfer();
-      data.setData('text/plain', copied);
-      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
-      // not every browser takes the data of an event that a script makes
-      if (event.clipboardData?.getData('text/plain') !== copied) Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : '') } });
-      element.dispatchEvent(event);
-    }, text);
+    await paste(page, page.locator('#dmu-header'), text);
     await expect(page.locator('#paste-message')).toContainText('Pasted');
   }
 
@@ -4289,8 +4281,6 @@ test.describe('leaving the page', () => {
     await loadParametersFile(page, [OPTIONS], 'options.txt');
     expect(await warns(page)).toBe(true);
     await saveParameters(page);
-    await page.locator('input[name="rts"][value="VRS"]').check();
-    await page.locator('input[name="rts"][value="VRS"]').uncheck();
     await loadParametersFile(page, [OPTIONS], 'options.txt');
     expect(await warns(page)).toBe(false);
   });

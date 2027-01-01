@@ -144,4 +144,4 @@ npm run build   # production build in dist/
 
 ## Licence
 
-webDEA uses the MIT licence, the same as pyDEA (see [LICENSE](LICENSE)). The licences of the bundled libraries are in [licenses/](licenses/).
+webDEA uses the MIT licence, the same as pyDEA (see [LICENSE](LICENSE)). The licences of the bundled libraries are in [licenses/](licenses/). The site shows all of them, with a note on privacy, on its page of copyright, licences and privacy, which is linked at the foot of the page.

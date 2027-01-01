@@ -705,3 +705,23 @@ test.describe('a column that becomes unusable', () => {
     await expect(columnStatus(page)).toHaveText('');
   });
 });
+
+test.describe('the page of licences and privacy', () => {
+  for (const [width, colorScheme] of [[320, 'light'], [1280, 'dark']] as const) {
+    test(`at ${width} pixels in ${colorScheme} colours it has a language, a title and headings, and doesn't scroll sideways`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('./legal.html');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await expect(page).toHaveTitle('Copyright, licences and privacy – webDEA');
+      await expect(page.getByRole('main')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(['Copyright, licences and privacy']);
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Privacy', 'Copyright and licences']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+      // the licence texts wrap
+      expect(await page.locator('pre').evaluateAll((texts) => texts.filter((text) => text.scrollWidth > text.clientWidth).length)).toBe(0);
+      const background = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+      expect(background).toBe(colorScheme === 'dark' ? 'rgb(13, 17, 23)' : 'rgb(255, 255, 255)');
+    });
+  }
+});

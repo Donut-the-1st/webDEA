@@ -13,6 +13,7 @@ import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import { PYDEA_COMMIT } from '../src/version.ts';
 import { chooseExample, csvFile, open, openAdvanced, paste, runAndWait } from './page.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -29,6 +30,79 @@ const NOTICE = "Some of the weight restrictions can't be used. Run stops until t
 test('HiGHS loads in the worker under the Pages base path', async ({ page }) => {
   await open(page);
   await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\.\d+\.\d+ \(ae2dc9e/);
+});
+
+test('the foot of the page shows which versions of webDEA and pyDEA are used', async ({ page }) => {
+  await open(page);
+  const footer = page.locator('footer');
+  const pydea = PYDEA_COMMIT.slice(0, 7);
+  await expect(footer).toContainText(new RegExp(`webDEA \\d{4}-\\d\\d-\\d\\d \\([0-9a-f]{7}\\),\\s+matching pyDEA ${pydea}\\.\\s+Solver: HiGHS 1\\.\\d+\\.\\d+ \\(ae2dc9e`));
+  await expect(footer.getByRole('link', { name: pydea, exact: true })).toHaveAttribute('href', `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`);
+  await expect(footer.getByRole('link', { name: 'pyDEA', exact: true })).toHaveAttribute('href', 'https://github.com/Donut-the-1st/pyDEA');
+  await expect(footer.getByRole('link', { name: 'webDEA', exact: true })).toHaveAttribute('href', 'https://github.com/Donut-the-1st/webDEA');
+});
+
+const PRIVACY =
+  "Your data stays on your computer. webDEA reads, solves and saves your files in your browser and doesn't send them anywhere. It stores nothing between visits, and uses no cookies and no tracking. The site is hosted by GitHub, which logs visitors' IP addresses.";
+
+/** The first line of the project's licence and of every file in licenses/. */
+const licenceLines = (): string[] =>
+  ['LICENSE', ...fs.readdirSync(path.join(root, 'licenses')).map((name) => `licenses/${name}`)].map(
+    (file) => fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/).find((line) => line.trim())!,
+  );
+
+test('the links at the foot of the page open the licences and the privacy text in a new tab', async ({ page, context }) => {
+  const requests: string[] = [];
+  context.on('request', (request) => requests.push(request.url()));
+  await open(page);
+  await chooseExample(page, 'page181');
+  await expect(page.locator('#data-file-name')).toHaveText('File: page181.csv');
+  const footer = page.locator('footer');
+  await expect(footer.getByRole('link', { name: 'Report a problem on GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/Donut-the-1st/webDEA/issues');
+
+  const follow = async (name: string): Promise<Page> => {
+    const opening = context.waitForEvent('page');
+    await footer.getByRole('link', { name, exact: true }).click();
+    const legal = await opening;
+    await legal.waitForLoadState();
+    return legal;
+  };
+
+  const licences = await follow('Copyright and licences (new tab)');
+  expect(new URL(licences.url()).pathname).toBe(new URL('legal.html', page.url()).pathname);
+  expect(new URL(licences.url()).hash).toBe('#licences');
+  await expect(licences.getByRole('heading', { name: 'Copyright and licences', exact: true })).toBeInViewport();
+  await expect(licences.getByRole('heading', { level: 3 })).toHaveText([
+    'webDEA', 'pyDEA', 'fflate', 'HiGHS', 'highs-js', 'read-excel-file', 'saxen', 'write-excel-file',
+  ]);
+  for (const line of licenceLines()) await expect(licences.locator('main')).toContainText(line);
+
+  const privacy = await follow('Privacy (new tab)');
+  expect(new URL(privacy.url()).hash).toBe('#privacy');
+  await expect(privacy.getByRole('heading', { name: 'Privacy', exact: true })).toBeInViewport();
+  await expect(privacy.locator('#privacy-text')).toHaveText(PRIVACY);
+  await expect(privacy.getByRole('link', { name: "GitHub's privacy statement" })).toHaveAttribute(
+    'href',
+    'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement',
+  );
+  await privacy.getByRole('link', { name: 'Back to webDEA' }).click();
+  await expect(privacy.locator('#data-file-name')).toBeVisible();
+
+  // the work in the first tab is as it was, and nothing was asked of another site
+  await expect(page.locator('#data-file-name')).toHaveText('File: page181.csv');
+  const elsewhere = requests.filter((url) => !/^(data|blob):/.test(url) && new URL(url).origin !== new URL(page.url()).origin);
+  expect(elsewhere).toEqual([]);
+});
+
+test('the licences and the privacy text are there without JavaScript, and can be printed', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  await page.goto('./legal.html');
+  await expect(page.locator('#privacy-text')).toHaveText(PRIVACY);
+  for (const line of licenceLines()) await expect(page.locator('main')).toContainText(line);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#privacy-text')).toBeVisible();
+  await context.close();
 });
 
 test('a reference case loaded with its data matches pyDEA', async ({ page }) => {

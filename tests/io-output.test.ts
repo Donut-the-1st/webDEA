@@ -351,8 +351,8 @@ test.each([
   }
 });
 
-// no reference case has a second phase with super efficiency's note and warnings
-// above the Targets headings, or a DMU named like a heading
+// no reference case has a second phase with super efficiency's note above the
+// Targets headings, or a DMU named like a heading
 test('the heading rows are found below notes, and with DMUs named like them', async () => {
   const text = ['DMU,I1,O1', 'DMU,1,5', 'Efficient Peers,1,4', 'C,1,6', ''].join('\n');
   const input = tableToData(await readDataFile('data.csv', new TextEncoder().encode(text)));
@@ -372,7 +372,7 @@ test('the heading rows are found below notes, and with DMUs named like them', as
   const sheets = solutionSheets({ outcome, input, params, runDate: RUN_DATE, seconds: 0 });
   checkSections(sheets, outcome);
   const targets = sheets.find((s) => s.name === 'Targets')!;
-  for (const s of targets.sections!) expect(s.headingRow).toBeGreaterThan(s.firstRow + 1);
+  for (const s of targets.sections!) expect(s.headingRow).toBe(s.firstRow + 2);
 });
 
 test('sheet cells keep the last value written to each cell', () => {

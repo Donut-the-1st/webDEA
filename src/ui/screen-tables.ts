@@ -148,16 +148,18 @@ function tableOf(headings: Row, rows: (Row | undefined)[], notes: string[], stat
 }
 
 /**
- * Marks the rounding noise in a row of the Targets sheet: numbers below 1e-9
- * times the row's largest one. Its original value, target, radial and
- * non-radial part are all in the units of one category. The other sheets
- * have no such rows: there a tiny weight beside a large one is real.
+ * Marks the rounding noise in a row of the Targets sheet: a radial or
+ * non-radial part, which are differences, below 1e-9 times the row's largest
+ * number. Its original value, target and parts are all in the units of one
+ * category. The original value is the user's own, and the target is a sum
+ * without such noise. The other sheets have no such rows: there a tiny weight
+ * beside a large one is real.
  */
 function markNoise(row: Row): void {
-  const cells = row.slice(2, 6).filter((cell) => isNumber(cell)) as { value: number; noise?: true }[];
-  const largest = Math.max(...cells.map((cell) => Math.abs(cell.value)));
+  const numbers = (cells: Row) => cells.filter((cell) => isNumber(cell)) as { value: number; noise?: true }[];
+  const largest = Math.max(...numbers(row.slice(2, 6)).map((cell) => Math.abs(cell.value)));
   if (!Number.isFinite(largest)) return;
-  for (const cell of cells) if (Math.abs(cell.value) < 1e-9 * largest) cell.noise = true;
+  for (const cell of numbers(row.slice(4, 6))) if (Math.abs(cell.value) < 1e-9 * largest) cell.noise = true;
 }
 
 /** The results of one model on a sheet. */

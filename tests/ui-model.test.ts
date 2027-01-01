@@ -39,6 +39,8 @@ import type { Grid } from '../src/ui/grid.ts';
 import {
   advancedOptions,
   blockedReasons,
+  chosenNames,
+  describeKept,
   categoricalChoices,
   checkRestrictions,
   leaveOutRestrictions,
@@ -461,6 +463,26 @@ describe('options', () => {
     const { lines, value } = checkRestrictions('I1 <= 1; A <= 2;; B <= 3 ;\n ; \nO1 <= 1;I1 >= 0', 'ABS_WEIGHT_RESTRICTIONS', ['I1', 'O1'], ['I1', 'O1']);
     expect(lines.map((l) => l.error)).toEqual(['There is no column called A. There is no column called B.', undefined, undefined]);
     expect(value).toBe('I1 <= 1; A <= 2; B <= 3; O1 <= 1; I1 >= 0');
+  });
+});
+
+describe('the message about the choices kept for another file', () => {
+  test('names the columns kept, and those that the file does not have', () => {
+    expect(describeKept(['Staff', 'Beds'], ['Nurses'])).toBe('Kept your choices for Staff and Beds. Not in this file: Nurses.');
+    expect(describeKept(['Staff'], [])).toBe('Kept your choices for Staff.');
+    expect(describeKept(['Staff'], ['Beds'], 'the pasted table')).toBe('Kept your choices for Staff. Not in the pasted table: Beds.');
+  });
+
+  test('names three of a long list', () => {
+    expect(describeKept(['A', 'B', 'C'], ['D', 'E', 'F', 'G'])).toBe('Kept your choices for A, B and C. Not in this file: D, E, F and 1 more.');
+  });
+
+  test('the chosen columns are the inputs, the outputs and the categorical variable', () => {
+    const params = { ...defaultParameters(), INPUT_CATEGORIES: 'B;A', OUTPUT_CATEGORIES: 'O' };
+    expect(chosenNames(params)).toEqual(['B', 'A', 'O']);
+    expect(chosenNames({ ...params, CATEGORICAL_CATEGORY: 'K' })).toEqual(['B', 'A', 'O', 'K']);
+    // a parameters file can name a column twice
+    expect(chosenNames({ ...params, OUTPUT_CATEGORIES: 'A;O', CATEGORICAL_CATEGORY: 'O' })).toEqual(['B', 'A', 'O']);
   });
 });
 

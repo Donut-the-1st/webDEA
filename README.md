@@ -26,7 +26,7 @@ If you change the data or the settings after a run, a notice above the results s
 
 ## Using your own data
 
-1. **Set up a file.** This can be an Excel workbook (`.xlsx`) or a `.csv` file, with one row for each DMU and one column for each category:
+1. **Set up a file.** This can be an Excel workbook (`.xlsx`, not the older `.xls`) or a `.csv` file, with one row for each DMU and one column for each category:
 
    | DMU | Staff | Beds | Patients |
    | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ If you change the data or the settings after a run, a notice above the results s
 
    The category names go in the first row and the DMU names go in the first column. If the first row has only one cell, such as a title, and a later row has at least three, webDEA asks whether to use the headings below it. **Yes** leaves out the rows above them (data you save then does not include them), **No** takes the first row as the headings, and **Cancel** loads nothing. A title that fills two or more cells isn't recognised. In a file separated by semicolons, a title with a comma needs a semicolon after it (`Banks, 2025;;`, as Excel writes it), or the file is read as separated by commas. The same can happen if a heading has a comma (`Staff, FTE`): leave commas out of the headings in such files. A column right of the DMU names that has values but no heading is loaded, and webDEA names it ("Column C has values but no heading"): type a heading above it to use it. Its values are saved with the data, but one that is left alone in its row and column after editing is taken for a note when the saved file is loaded again: it is not shown, and saving again leaves it out. A row whose only values are in such columns, such as a note of two cells beside the table, is left out of a run. A single note to the right of the table, alone in its row and in a column with nothing else, is ignored. A note below the table or to the left of it must be the only thing in its row, and is then reported as a DMU left out of the run. Every DMU needs a name of its own, and the same goes for categories. A category name also can't contain a semicolon, and a heading you type can't be a number. A number that is already a heading in the file is fine, if no other column has the same one.
 
-2. **Load the file** using **Load data...**, or type the data straight into the table. If the workbook has more than one sheet, webDEA will ask which one to use.
+2. **Load the file** using **Load data...**, or type the data straight into the table. If the workbook has more than one sheet, webDEA will ask which one to use. If you load another file later, such as a corrected one, the columns with the same headings keep their choices and weight restrictions. A message says which were kept and which are not in the new file.
 3. **Choose the inputs and outputs** using the **Use column as** list above each column.
 4. **Choose the options** on the **Parameters** tab. By default this is an input-oriented envelopment model with variable returns to scale (VRS). The less common options are under **Advanced options**, which starts closed. Its heading always lists the ones that are on, including weight restrictions.
 5. **Press Run.** If it is taking too long, **Cancel** will stop it.

@@ -9,6 +9,7 @@ import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isOn, isPyFloa
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { checkRestriction, newNamesOf, renameRestriction, restrictionCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
+import { shortList } from '../io/read-data.ts';
 import { columnNames, letterOf } from './grid.ts';
 import type { Grid } from './grid.ts';
 
@@ -234,6 +235,16 @@ export function keepDataFields(loaded: Parameters, current: Parameters): Paramet
 /** The inputs and then the outputs the parameters name that no column has, each sorted, as pyDEA lists them. */
 export function missingFromData(params: Parameters, categories: readonly string[]): string[] {
   return [params.INPUT_CATEGORIES, params.OUTPUT_CATEGORIES].flatMap((value) => parameterList(value).filter((c) => !categories.includes(c)).sort());
+}
+
+/** The columns the parameters choose, each once: the inputs, the outputs and the categorical variable. */
+export function chosenNames(params: Parameters): string[] {
+  return [...new Set([...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), params.CATEGORICAL_CATEGORY])].filter(Boolean);
+}
+
+/** The message after the data was replaced: whose choices were kept, and the chosen columns that the new data, called `source`, does not have. */
+export function describeKept(kept: readonly string[], missing: readonly string[], source = 'this file'): string {
+  return `Kept your choices for ${shortList(kept)}.${missing.length ? ` Not in ${source}: ${shortList(missing)}.` : ''}`;
 }
 
 /**

@@ -622,6 +622,8 @@ test('of the columns that wait for a heading a bad value frees, the first takes 
 
   // the third is chosen before, and waits for the name: it stays chosen and marked, as in pyDEA
   page.on('dialog', (dialog) => void dialog.accept());
+  // the next file has the same heading, and would keep the choice
+  await useA.nth(1).selectOption('Not used');
   await page.locator('#data-file').setInputFiles(csvFile('DMU,A,A,X\nQ,1,2,3\n'));
   await page.getByRole('combobox', { name: 'Use X as' }).selectOption('Input');
   await page.locator('input[data-kind="header"][data-column="2"]').fill('A');
@@ -1039,11 +1041,242 @@ test('weight restrictions go with their data, and stay when only the options are
   await expect(absolute).toHaveValue('I1 <= 0.5\nnot a restriction');
   await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
   await expect(page.locator('#weights-warning')).not.toBeEmpty();
-  // other data: the old restrictions and their errors are gone, though the category name is the same
+  // other data: the old restrictions and their errors are gone, though the category name is the same, because no column is chosen
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nX,10,2\nY,20,7\n'));
   await expect(status).toHaveText(/2 DMUs/);
   await expect(absolute).toHaveValue('');
   await expect(page.locator('#weights-warning')).toBeEmpty();
+});
+
+test.describe('choices when another file is loaded', () => {
+  const WARDS = 'DMU,Staff,Beds,Nurses,Patients,Site\nA,20,15,7,10,1\nB,19,13,5,15,1\nC,25,16,9,16,2\nD,27,17,8,12,2\n';
+  // the same columns in another order, one more, and another value
+  const CORRECTED = 'DMU,Patients,Site,Nurses,Extra,Beds,Staff\nA,10,1,7,1,15,22\nB,15,1,5,1,13,19\nC,16,2,9,1,16,25\nD,12,2,8,1,17,27\n';
+  const OTHER_HEADINGS = 'DMU,X,Y\nQ,1,2\nR,2,2\n';
+  const file = (data: string, name = 'new.csv') => ({ ...csvFile(data), name });
+  const inputs = (page: Page) => page.locator('#input-categories th[scope="row"]');
+  const outputs = (page: Page) => page.locator('#output-categories th[scope="row"]');
+  const messages = (page: Page) => page.locator('#messages .message');
+  // two restrictions on a line, and a line that is not stored before it is validated or run
+  const TYPED = 'Staff <= 0.5; Beds <= 0.5\n\nNurses <= 9';
+
+  /** Loads WARDS and makes every kind of choice, with restrictions that are typed and not validated. */
+  async function chooseAll(page: Page, typed = TYPED): Promise<void> {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(WARDS));
+    await expect(page.locator('#status')).toHaveText('Loaded data.csv: 4 DMUs.');
+    for (const [name, use] of [['Staff', 'Input'], ['Beds', 'Input'], ['Nurses', 'Input'], ['Patients', 'Output'], ['Site', 'Categorical']] as const) await roleList(page, name).selectOption(use);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await openAdvanced(page);
+    await page.getByLabel('Beds is non-discretionary').check();
+    await page.getByLabel('Nurses is weakly disposable').check();
+    await absoluteBox(page).evaluate((box, text) => {
+      (box as HTMLTextAreaElement).value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }, typed);
+  }
+
+  async function load(page: Page, data: string, name = 'new.csv'): Promise<void> {
+    await page.locator('#data-file').setInputFiles(file(data, name));
+    await expect(page.locator('#status')).toHaveText(new RegExp(`^Loaded ${name}`));
+  }
+
+  test('a corrected file keeps them all, and runs as it does with a parameters file', async ({ page }) => {
+    await chooseAll(page);
+    await load(page, CORRECTED);
+    await expect(messages(page)).toHaveText(['Note: Kept your choices for Staff, Beds, Nurses and 2 more.×']);
+    await expect(inputs(page)).toHaveText(['Staff', 'Beds', 'Nurses']);
+    await expect(outputs(page)).toHaveText(['Patients']);
+    await expect(page.locator('#categorical')).toHaveText('Site');
+    for (const [name, use] of [['Staff', 'input'], ['Beds', 'input'], ['Nurses', 'input'], ['Patients', 'output'], ['Site', 'categorical'], ['Extra', '']] as const) await expect(roleList(page, name)).toHaveValue(use);
+    await expect(page.getByLabel('Beds is non-discretionary')).toBeChecked();
+    await expect(page.getByLabel('Nurses is weakly disposable')).toBeChecked();
+    await expect(absoluteBox(page)).toHaveValue(TYPED);
+    await expect(page.locator('#weights-warning')).toBeEmpty();
+    await expect(page.locator('input[name="rts"][value="CRS"]')).toBeChecked();
+    await expect(page.locator('#data-file-name')).toHaveText('File: new.csv');
+    const saved = await saveParameters(page);
+    expect(valueIn(saved, 'DATA_FILE')).toBe('new.csv');
+    expect(valueIn(saved)).toBe('Staff <= 0.5; Beds <= 0.5; Nurses <= 9');
+    expect(valueIn(saved, 'NON_DISCRETIONARY_CATEGORIES')).toBe('Beds');
+    expect(valueIn(saved, 'WEAKLY_DISPOSAL_CATEGORIES')).toBe('Nurses');
+    const kept = await scoresOf(page);
+    expect(Object.keys(kept)).toEqual(['A', 'B', 'C', 'D']);
+
+    await open(page);
+    await page.locator('#params-file').setInputFiles([{ name: 'params.txt', mimeType: 'text/plain', buffer: Buffer.from(saved) }, file(CORRECTED)]);
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+    expect(await scoresOf(page)).toEqual(kept);
+  });
+
+  test('a column that is missing is named, and its restriction stays and stops the run', async ({ page }) => {
+    await chooseAll(page);
+    await roleList(page, 'Site').selectOption('Not used');
+    await load(page, 'DMU,Staff,Beds,Patients\nA,22,15,10\nB,19,13,15\nC,25,16,16\nD,27,17,12\n');
+    await expect(messages(page)).toHaveText(['Warning: Kept your choices for Staff, Beds and Patients. Not in this file: Nurses.×']);
+    await expect(inputs(page)).toHaveText(['Staff', 'Beds']);
+    await expect(page.getByLabel('Beds is non-discretionary')).toBeChecked();
+    await expect(absoluteBox(page)).toHaveValue(TYPED);
+    await expect(absoluteErrors(page)).toHaveText(['Line 3: There is no column called Nurses.']);
+    await expect(page.locator('#weights-warning')).toHaveText(NOTICE);
+    await expectStopped(page, `${ONE_UNUSABLE}Absolute <Nurses <= 9>: There is no column called Nurses.`);
+    await page.locator('#tab-weights').click();
+    await absoluteBox(page).fill('Staff <= 0.5; Beds <= 0.5');
+    await runAndWait(page);
+
+    // a later file takes the message away
+    await load(page, OTHER_HEADINGS);
+    await expect(messages(page)).toHaveCount(0);
+  });
+
+  test('a missing categorical column is named too', async ({ page }) => {
+    await chooseAll(page, '');
+    await load(page, 'DMU,Staff,Patients\nA,22,10\nB,19,15\n');
+    await expect(messages(page)).toHaveText(['Warning: Kept your choices for Staff and Patients. Not in this file: Beds, Nurses and Site.×']);
+    await expect(page.locator('#categorical')).toHaveText('none');
+  });
+
+  test('without a chosen column in the new file, all are cleared, and the options stay', async ({ page }) => {
+    await chooseAll(page);
+    await load(page, OTHER_HEADINGS);
+    await expect(messages(page)).toHaveCount(0);
+    await expect(inputs(page)).toHaveCount(0);
+    await expect(outputs(page)).toHaveCount(0);
+    await expect(page.locator('#categorical')).toHaveText('none');
+    await expect(absoluteBox(page)).toHaveValue('');
+    await expect(page.locator('#weights-warning')).toBeEmpty();
+    await expect(page.locator('input[name="rts"][value="CRS"]')).toBeChecked();
+    // nothing of them is left for a file that has the headings again
+    await load(page, WARDS);
+    await expect(inputs(page)).toHaveCount(0);
+    await expect(absoluteBox(page)).toHaveValue('');
+    const saved = await saveParameters(page);
+    for (const name of ['INPUT_CATEGORIES', 'OUTPUT_CATEGORIES', 'CATEGORICAL_CATEGORY', 'NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES', 'ABS_WEIGHT_RESTRICTIONS']) expect(valueIn(saved, name)).toBe('');
+  });
+
+  test('a parameters file with its data, an example and Clear all keep nothing', async ({ page }) => {
+    await chooseAll(page);
+    await page.locator('#params-file').setInputFiles([paramsFile('<DATA_FILE> {new.csv}\n<INPUT_CATEGORIES> {Staff}\n<OUTPUT_CATEGORIES> {Patients}\n'), file(CORRECTED)]);
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+    await expect(messages(page)).toHaveCount(0);
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(page.locator('#categorical')).toHaveText('none');
+    await expect(absoluteBox(page)).toHaveValue('');
+
+    page.on('dialog', (dialog) => void dialog.accept());
+    await page.locator('#modify-table > summary').click();
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(inputs(page)).toHaveCount(0);
+    await expect(messages(page)).toHaveCount(0);
+    await load(page, 'DMU,I1,O1\nA,1,2\nB,2,2\n');
+    await expect(messages(page)).toHaveCount(0);
+    await roleList(page, 'I1').selectOption('Output');
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+    await expect(messages(page)).toHaveCount(0);
+    await expect(outputs(page)).not.toHaveText(['I1']);
+  });
+
+  test('the message goes when a parameters file replaces the choices, and stays when it is loaded without data', async ({ page }) => {
+    await chooseAll(page, '');
+    await load(page, CORRECTED);
+    await expect(messages(page)).toHaveCount(1);
+    const params = paramsFile('<DATA_FILE> {new.csv}\n<INPUT_CATEGORIES> {Staff}\n<OUTPUT_CATEGORIES> {Patients}\n');
+    const withoutData = page.getByLabel('Load without data');
+    await withoutData.check();
+    await page.locator('#params-file').setInputFiles([params]);
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+    await expect(inputs(page)).toHaveText(['Staff', 'Beds', 'Nurses']);
+    await expect(messages(page)).toHaveCount(1);
+    await withoutData.uncheck();
+    await page.locator('#params-file').setInputFiles([params]);
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(messages(page)).toHaveCount(0);
+  });
+
+  test('a file that is not loaded changes nothing', async ({ page }) => {
+    const answers: boolean[] = [];
+    page.on('dialog', (dialog) => void (answers.shift() ? dialog.accept() : dialog.dismiss()));
+    await chooseAll(page, `${TYPED}\nhalf typed`);
+    const expectKept = async () => {
+      await expect(page.locator('#status')).toHaveText('Ready.');
+      await expect(page.locator('#data-file-name')).toHaveText(/^File: data\.csv/);
+      await expect(inputs(page)).toHaveText(['Staff', 'Beds', 'Nurses']);
+      await expect(page.locator('#categorical')).toHaveText('Site');
+      await expect(page.getByLabel('Beds is non-discretionary')).toBeChecked();
+      await expect(absoluteBox(page)).toHaveValue(`${TYPED}\nhalf typed`);
+      await expect(page.locator('#weights-warning')).toBeEmpty();
+      await expect(page.locator('#messages')).not.toContainText('Kept your choices');
+    };
+    await page.locator('#data-file').setInputFiles(file('no workbook', 'bad.xlsx'));
+    await expect(messages(page)).toHaveCount(1);
+    await expectKept();
+    await page.locator('#data-file').setInputFiles(file('DMU;Staff;Other\nA;1.234;987\nB;2.000;1.500\n'));
+    await page.getByRole('dialog', { name: 'Decimal mark' }).getByRole('button', { name: 'Cancel' }).click();
+    await expectKept();
+    await page.locator('#data-file').setInputFiles(file('Wards 2025,,\nDMU,Staff,Other\nA,1,2\n'));
+    await page.getByRole('dialog', { name: 'Title above the headings' }).getByRole('button', { name: 'Cancel' }).click();
+    await expectKept();
+    // the question about edits that are not saved
+    await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('21');
+    answers.push(false);
+    await page.locator('#data-file').setInputFiles(file(CORRECTED));
+    await expect.poll(() => answers.length).toBe(0);
+    await expect(page.locator('#data-file-name')).toHaveText('File: data.csv*');
+    await expectKept();
+  });
+
+  test('a kept column with a bad value stays chosen and is marked, and of two with its heading the first usable one is used', async ({ page }) => {
+    await chooseAll(page, 'Staff <= 0.5');
+    await roleList(page, 'Site').selectOption('Not used');
+    await load(page, 'DMU,Staff,Beds,Staff,Nurses,Patients\nA,x,-2,22,7,10\nB,19,13,19,5,15\n');
+    await expect(messages(page)).toHaveCount(1);
+    await expect(messages(page).locator('div > div')).toHaveText([
+      'Kept your choices for Staff, Beds, Nurses and 1 more.',
+      'Columns B and D are both called Staff. Column D is used.',
+      'DMU <A> has the value -2.0 for category <Beds>. Values must not be negative. Correct it, or stop using Beds.',
+    ]);
+    const lists = page.locator('select[data-kind="role"]');
+    await expect(lists.nth(0)).toHaveValue('');
+    await expect(lists.nth(2)).toHaveValue('input');
+    await expect(roleList(page, 'Beds')).toHaveValue('input');
+    await expect(roleList(page, 'Beds')).toHaveAccessibleDescription('Run stops: check its cells');
+    await expectStopped(page, 'DMU <A> has the value -2.0 for category <Beds>. Values must not be negative. Correct it, or stop using Beds.');
+  });
+
+  test('spaces around a heading do not count, and capitals and spaces inside it do', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,Staff,Day cases,Patients\nA,2,3,4\nB,3,4,4\n'));
+    for (const [name, use] of [['Staff', 'Input'], ['Day cases', 'Input'], ['Patients', 'Output']] as const) await roleList(page, name).selectOption(use);
+    await load(page, 'DMU,staff,Day  cases,  Patients ,\nA,2,3,4,\nB,3,4,4,\n');
+    await expect(messages(page)).toHaveText(['Warning: Kept your choices for Patients. Not in this file: Staff and Day cases.×']);
+    await expect(inputs(page)).toHaveCount(0);
+    await expect(outputs(page)).toHaveText(['Patients']);
+  });
+
+  test('the results stay up to date when the same data is loaded again, and the notice is not written', async ({ page }) => {
+    await chooseAll(page, 'Staff <= 0.5');
+    await runAndWait(page);
+    const notice = page.locator('#solution-notice');
+    await expect(notice).toHaveText('');
+    await notice.evaluate((element) => {
+      new MutationObserver(() => ((element as HTMLElement).dataset.written = 'yes')).observe(element, { childList: true, characterData: true, subtree: true });
+    });
+    await load(page, WARDS);
+    await expect(messages(page)).toHaveCount(1);
+    await expect(notice).toHaveText('');
+    await expect(notice).not.toHaveAttribute('data-written');
+    await load(page, CORRECTED);
+    await expect(notice).toContainText('You changed the data after this run.');
+  });
+
+  test('a typed option that cannot be used stays as it was typed', async ({ page }) => {
+    await chooseAll(page, '');
+    await page.locator('#tolerance').fill('0,1');
+    await load(page, CORRECTED);
+    await expect(page.locator('#tolerance')).toHaveValue('0,1');
+    await expect(messages(page)).toHaveCount(1);
+  });
 });
 
 test('the warning about a saved restriction that cannot be used goes when other data is loaded', async ({ page }) => {
@@ -1492,6 +1725,29 @@ test('saving parameters warns about a name the file can\'t hold', async ({ page 
   await page.locator('input[data-kind="header"][data-column="0"]').fill('Doctors#1');
   await saveParameters(page);
   await expect(warning).toHaveCount(0);
+});
+
+test('an .xls file can be chosen, and the page says what to do with it', async ({ page }) => {
+  await chooseTwoInputs(page);
+  await expect(page.locator('#data-file')).toHaveAttribute('accept', '.xlsx,.csv,.xls');
+  const old = (name: string) => ({ name, mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0]) });
+  const messages = page.locator('#messages .message');
+  for (const name of ['wards.xls', 'WARDS.XLS']) {
+    await page.locator('#data-file').setInputFiles(old(name));
+    await expect(messages).toHaveText(["Error: webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.×"]);
+    await expect(page.locator('#status')).toHaveText('Ready.');
+    await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+    await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', 'I2']);
+    await messages.getByRole('button').click();
+  }
+  // also with its parameters file, which is then not loaded, also if that has no extension
+  await expect(page.locator('#params-file')).toHaveAttribute('accept', '.txt,.xlsx,.csv,.xls,text/plain');
+  for (const name of ['params.txt', 'params']) {
+    await page.locator('#params-file').setInputFiles([old('wards.xls'), { ...paramsFile('<DATA_FILE> {wards.xls}\n'), name }]);
+    await expect(messages).toHaveText(["Error: webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.×"]);
+    await messages.getByRole('button').click();
+  }
+  await expect(page.locator('#params-file-name')).toHaveText('Parameters loaded from file: none');
 });
 
 test('an xlsx file with several sheets asks which sheet to read', async ({ page }) => {
@@ -2439,7 +2695,7 @@ test('a title above the headings asks: Yes leaves it out, and the dialog works w
   await expect(page.locator('#status')).toHaveText('Loaded t.csv: 2 DMUs.');
   await expect(headerInput(page, 0)).toHaveValue('I');
   await expect(cellInput(page, 1, 1)).toHaveValue('3');
-  await expect(page.locator('#messages .message')).toHaveText(['Warning: Rows 1 to 2, above the headings, were left out. Saved data will not include them.×']);
+  await expect(page.locator('#messages .message')).toHaveText(['Note: Kept your choices for I.×', 'Warning: Rows 1 to 2, above the headings, were left out. Saved data will not include them.×']);
 });
 
 test('a title row directly above the headings is named in the status', async ({ page }) => {
@@ -2803,6 +3059,55 @@ test.describe('results that are out of date', () => {
       await expect(page.locator('#status')).toHaveText('Loaded parameters from p.txt.');
       await expect(notice(page)).toHaveText(text);
     }
+  });
+
+  for (const [what, changed, change] of [
+    ['a used row is removed', 'the data', async (page) => {
+      await page.locator('#modify-table > summary').click();
+      await page.locator('input[data-kind="select-row"][data-row="1"]').check();
+      await page.getByRole('button', { name: 'Remove selected rows' }).click();
+    }],
+    ['a used column is removed', 'the data and the settings', async (page) => {
+      await page.locator('#modify-table > summary').click();
+      await page.locator('input[data-kind="select-column"][data-column="0"]').check();
+      await page.getByRole('button', { name: 'Remove selected columns' }).click();
+    }],
+    ['all data is cleared', 'the data and the settings', async (page) => {
+      page.on('dialog', (dialog) => void dialog.accept());
+      await page.locator('#modify-table > summary').click();
+      await page.getByRole('button', { name: 'Clear all' }).click();
+    }],
+    ['an example is loaded', 'the data and the settings', async (page) => {
+      await page.locator('#sample').selectOption('page181');
+      await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+    }],
+    ['a used heading is renamed', 'the data and the settings', async (page) => {
+      await page.locator('input[data-kind="header"][data-column="0"]').fill('Staff');
+    }],
+  ] as [string, string, (page: Page) => Promise<void>][]) {
+    test(`the notice shows when ${what}`, async ({ page }) => {
+      await solveSmall(page);
+      await dataTab(page);
+      await change(page);
+      await expect(notice(page)).toHaveText(outOfDate(changed));
+    });
+  }
+
+  test('the notice is written once while more is typed, so that a screen reader announces it once', async ({ page }) => {
+    await solveSmall(page);
+    await dataTab(page);
+    await notice(page).evaluate((element) => {
+      const counted = element as HTMLElement & { writes: number };
+      counted.writes = 0;
+      new MutationObserver(() => counted.writes++).observe(element, { childList: true, characterData: true, subtree: true });
+    });
+    const writes = () => notice(page).evaluate((element) => (element as HTMLElement & { writes: number }).writes);
+    const cell = cellOf(page, 0, 0);
+    await cell.press('End');
+    await cell.pressSequentially('2345');
+    await expect(cell).toHaveValue('12345');
+    await expect(notice(page)).toHaveText(outOfDate('the data'));
+    expect(await writes()).toBe(1);
   });
 
   test('a run that fails keeps the earlier results with the notice, and they are saved with their own parameters', async ({ page }) => {

@@ -105,6 +105,8 @@ describe('textFromCells', () => {
       expect(safeCsvText(text)).toBe(`'${text}`);
     }
     expect(textFromCells([['=1\t2']])).toBe('"\'=1\t2"\r\n');
+    // numbers to Python, but Excel makes a formula of them
+    expect(textFromCells([['-inf', '-1_000', '-1.5e-3', '+.5', '-1e999']])).toBe("'-inf\t'-1_000\t-1.5e-3\t+.5\t'-1e999\r\n");
   });
 
   test('cellsFromText reads every text back as it was', () => {

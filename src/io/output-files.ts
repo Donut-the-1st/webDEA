@@ -80,13 +80,16 @@ export function unguardedText(text: string): string {
   return text.length > 2 && text.startsWith("'") && FORMULA_START.test(text.replace(/^'+/, '')) ? text.slice(1) : text;
 }
 
+/** A number with a sign, as Excel reads it. It takes other numbers of Python, such as -inf and -1_000, for formulas. */
+const isSignedNumber = (text: string): boolean => /^\s*[+-](\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text) && Number.isFinite(Number(text));
+
 /**
  * Text to copy, with a `'` before a formula. Unlike safeCsvText it also puts
  * one before text that has such a `'` of its own, so that unguardedText gives
  * every text back.
  */
 export function guardedText(text: string): string {
-  return (isLikeFormula(text) && !isPyFloat(text)) || unguardedText(text) !== text ? `'${text}` : text;
+  return (isLikeFormula(text) && !isSignedNumber(text)) || unguardedText(text) !== text ? `'${text}` : text;
 }
 
 /**

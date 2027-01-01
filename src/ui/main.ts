@@ -46,6 +46,7 @@ import {
 import type { Grid } from './grid.ts';
 import {
   advancedOptions,
+  blockedReasons,
   checkRestrictions,
   followEdit,
   leaveOutRestrictions,
@@ -55,6 +56,7 @@ import {
   dropUnusable,
   fitToData,
   hasFlag,
+  isSbm,
   keepDataFields,
   missingFromData,
   unusedMarks,
@@ -68,8 +70,9 @@ import {
   setReturnsToScale,
   setRole,
   unavailable,
+  withPlace,
 } from './settings.ts';
-import type { CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
+import type { BlockedOption, CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
 import { changeSince, dataKey, settingsKey } from './run-state.ts';
 import { SolverClient, UserError } from './solver-client.ts';
 import { renderSolution } from './solution-view.ts';
@@ -697,36 +700,34 @@ function renderCategoryLists(): void {
   for (const role of ['input', 'output'] as const) {
     const container = $(role === 'input' ? 'input-categories' : 'output-categories');
     const names = parameterList(state.params[role === 'input' ? 'INPUT_CATEGORIES' : 'OUTPUT_CATEGORIES']);
+    const none = `None. Choose ${role === 'input' ? 'Input' : 'Output'} in the Use column as row above a column of the data table.`;
+    $(role === 'input' ? 'model-inputs' : 'model-outputs').textContent = names.length ? names.join(', ') : none;
+    const heading = el('tr', {}, el('th', { scope: 'rowgroup', colspan: 3, id: `${role}-marks` }, role === 'input' ? 'Inputs' : 'Outputs'));
     if (!names.length) {
-      container.replaceChildren(el('p', { className: 'muted small' }, `None. Choose ${role === 'input' ? 'Input' : 'Output'} in the Use column as row above a column of the data table.`));
+      container.replaceChildren(heading, el('tr', {}, el('td', { className: 'muted none', colspan: 3 }, none)));
       continue;
     }
-    const rows = names.map((name) =>
-      el(
-        'tr',
-        {},
-        el('th', { scope: 'row' }, name),
-        ...(['NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES'] as const).map((flag) =>
-          el(
-            'td',
-            {},
-            el('input', {
-              type: 'checkbox',
-              'data-flag': flag,
-              'data-category': name,
-              checked: hasFlag(state.params, flag, name),
-              'aria-label': `${name} is ${flag === 'NON_DISCRETIONARY_CATEGORIES' ? 'non-discretionary' : 'weakly disposable'}`,
-            }),
+    container.replaceChildren(
+      heading,
+      ...names.map((name) =>
+        el(
+          'tr',
+          {},
+          el('th', { scope: 'row' }, name),
+          ...(['NON_DISCRETIONARY_CATEGORIES', 'WEAKLY_DISPOSAL_CATEGORIES'] as const).map((flag) =>
+            el(
+              'td',
+              {},
+              el('input', {
+                type: 'checkbox',
+                'data-flag': flag,
+                'data-category': name,
+                checked: hasFlag(state.params, flag, name),
+                'aria-label': `${name} is ${flag === 'NON_DISCRETIONARY_CATEGORIES' ? 'non-discretionary' : 'weakly disposable'}`,
+              }),
+            ),
           ),
         ),
-      ),
-    );
-    container.replaceChildren(
-      el(
-        'table',
-        { className: 'categories' },
-        el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Category'), el('th', { scope: 'col' }, 'Non-discretionary'), el('th', { scope: 'col' }, 'Weakly disposable'))),
-        el('tbody', {}, ...rows),
       ),
     );
   }
@@ -737,11 +738,27 @@ for (const id of ['input-categories', 'output-categories']) {
     const input = event.target as HTMLInputElement;
     if (!input.dataset.flag) return;
     state.params = setFlag(state.params, input.dataset.flag as CategoryFlag, input.dataset.category!, input.checked);
-    renderOutOfDate();
+    renderChanges();
   });
 }
 
 const options = $('options');
+
+/** The control of each option that can be blocked, and the element below it for the reason. */
+const REASON_PLACES: Record<BlockedOption, readonly [control: string, id: string]> = {
+  multiplier: ['input[value="multi"]', 'multiplier-why'],
+  twoPhase: ['input[value="MAXIMIZE_SLACKS"]', 'two-phase-why'],
+  superEfficiency: ['input[value="USE_SUPER_EFFICIENCY"]', 'super-efficiency-why'],
+};
+
+/** Shows a reason below a control and links it, or takes it away. */
+function showReason(control: string, id: string, reason: string | undefined): void {
+  $(id).textContent = reason ?? '';
+  $(id).hidden = reason === undefined;
+  const input = options.querySelector<HTMLInputElement>(control)!;
+  if (reason === undefined) input.removeAttribute('aria-describedby');
+  else input.setAttribute('aria-describedby', id);
+}
 
 function renderOptions(): void {
   const p = state.params;
@@ -750,7 +767,10 @@ function renderOptions(): void {
   for (const box of options.querySelectorAll<HTMLInputElement>('input[name="rts"]')) box.checked = rts.includes(box.value as ReturnsToScale);
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="orientation"]')) {
     radio.checked = radio.value === p.ORIENTATION;
-    if (radio.value === 'non') radio.disabled = off.nonOriented;
+    if (radio.value === 'non') {
+      radio.disabled = off.nonOriented;
+      radio.closest('label')!.hidden = off.nonOriented;
+    }
   }
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="form"]')) {
     radio.checked = radio.value === p.DEA_FORM;
@@ -761,6 +781,15 @@ function renderOptions(): void {
     box.checked = p[name] !== '';
     box.disabled = name === 'MAXIMIZE_SLACKS' ? off.twoPhase : name === 'USE_SUPER_EFFICIENCY' ? off.superEfficiency : false;
   }
+  // SBM has only one form, so there is nothing to compare
+  const sbm = isSbm(p);
+  $('form-note').hidden = sbm;
+  if (sbm) $('form').removeAttribute('aria-describedby');
+  else $('form').setAttribute('aria-describedby', 'form-note');
+  const reasons = blockedReasons(p);
+  for (const [option, [control, id]] of Object.entries(REASON_PLACES) as [BlockedOption, readonly [string, string]][]) showReason(control, id, reasons[option]);
+  // a loaded file can have it without SBM: the run then stops, and the Measure can be in the closed section
+  showReason('input[value="non"]', 'non-oriented-why', p.ORIENTATION === 'non' && !sbm ? 'Needs SBM: choose it as the Measure under Advanced options' : undefined);
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="measure"]')) radio.checked = radio.value === (pyStrip(p.MODEL_TYPE) || 'radial');
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="missing"]')) radio.checked = radio.value === p.MISSING_VALUES;
   const tolerance = $<HTMLInputElement>('tolerance');
@@ -795,19 +824,19 @@ options.addEventListener('change', (event) => {
   }
   state.params = p;
   renderOptions();
-  renderOutOfDate();
+  renderChanges();
 });
 // pyDEA stores the tolerance as typed, on every keystroke; the run checks it
 $<HTMLInputElement>('tolerance').addEventListener('input', (event) => {
   state.params = { ...state.params, MULTIPLIER_MODEL_TOLERANCE: (event.target as HTMLInputElement).value };
-  renderOutOfDate();
+  renderChanges();
 });
 
 /** After the data or the chosen columns changed. */
 function renderAfterCategories(): void {
   renderCategoryLists();
   renderOptions();
-  renderOutOfDate();
+  renderChanges();
 }
 
 // loading and saving parameters (pyDEA's ParamsFrame)
@@ -998,7 +1027,7 @@ $('weights').addEventListener('input', (event) => {
   const textarea = event.target as HTMLTextAreaElement;
   const kind = textarea.dataset.kind as RestrictionKind;
   state.weightTexts[kind] = textarea.value;
-  renderOutOfDate();
+  renderChanges();
   if (!state.weightLines) return;
   // the marks go with their lines; the box itself stays as it is, with the focus
   state.weightLines[kind] = followEdit(state.weightLines[kind], textarea.value);
@@ -1109,7 +1138,7 @@ async function run(): Promise<void> {
     if (error instanceof DOMException && error.name === 'AbortError') status.textContent = 'Cancelled.';
     else {
       status.textContent = 'The run stopped with an error.';
-      showRunError(errorText(error, 'The run failed'));
+      showRunError(withPlace(errorText(error, 'The run failed')));
     }
   } finally {
     state.running = false;
@@ -1122,14 +1151,29 @@ async function run(): Promise<void> {
 
 const CHANGED = { data: 'the data', settings: 'the settings', both: 'the data and the settings' };
 
-/** The notice above the results, as long as the data or the settings are not those of the run, also with restrictions not validated yet. */
+/** The settings as a run would use them, also with restrictions not validated yet. */
+const currentParams = (): Parameters => storeTypedLines(state.params, state.weightTexts, state.storedTexts);
+
+/** What is on under Advanced options, in its heading, so that it is known while the section is closed. */
+function renderAdvancedHeading(): void {
+  const on = advancedOptions(currentParams());
+  $('advanced-on').textContent = on.length ? `On: ${on.join(', ')}` : 'None on';
+}
+
+/** After any change of the data or the settings, also of a typed restriction. */
+function renderChanges(): void {
+  renderAdvancedHeading();
+  renderOutOfDate();
+}
+
+/** The notice above the results, as long as the data or the settings are not those of the run. */
 function renderOutOfDate(): void {
   const { solution } = state;
   const change =
     solution &&
     changeSince(solution.key, {
       data: dataKey(state.grid, solution.categories),
-      settings: settingsKey(storeTypedLines(state.params, state.weightTexts, state.storedTexts)),
+      settings: settingsKey(currentParams()),
     });
   const text = change ? ` You changed ${CHANGED[change]} after this run. Press Run to update them.` : '';
   const notice = $('solution-notice');

@@ -38,7 +38,7 @@ If you change the data or the settings after a run, a notice above the results s
 
 2. **Load the file** using **Load data...**, or type the data straight into the table. If the workbook has more than one sheet, webDEA will ask which one to use.
 3. **Choose the inputs and outputs** using the **Use column as** list above each column.
-4. **Choose the options** on the **Parameters** tab. By default this is an input-oriented envelopment model with variable returns to scale (VRS).
+4. **Choose the options** on the **Parameters** tab. By default this is an input-oriented envelopment model with variable returns to scale (VRS). The less common options are under **Advanced options**, which starts closed. Its heading always lists the ones that are on, including weight restrictions.
 5. **Press Run.** If it is taking too long, **Cancel** will stop it.
 6. **Save the solution** as either an Excel workbook or a zip file of csv files.
 
@@ -59,8 +59,8 @@ An empty cell means "not recorded". With dummy values, a DMU with a gap is score
 | Option | Choices |
 | --- | --- |
 | Returns to scale | Constant (CRS), variable (VRS), non-increasing (NIRS) and non-decreasing (NDRS). More than one can be run at once. |
-| Orientation | Input, output or both, and non-oriented for SBM |
-| Model | Envelopment or multiplier form |
+| Orientation | Input, output or both, and non-oriented for SBM (shown once SBM is chosen) |
+| Form | Envelopment or multiplier form |
 | Measure | Radial, or slacks-based (SBM) |
 | Inputs and outputs | Non-discretionary and weakly disposable categories |
 | Categorical variable | Only compares a DMU with others at the same level or a lower (less favourable) one |
@@ -70,7 +70,7 @@ An empty cell means "not recorded". With dummy values, a DMU with a gap is score
 | Super efficiency | Leaves each DMU out of its own comparison, so that the efficient DMUs can be ranked (scores can be above 1) |
 | Peel the onion | Sorts the DMUs into tiers, by removing the efficient ones and solving again with what is left |
 
-Not everything can be combined. SBM does not work with the multiplier form, two phase, super efficiency or weight restrictions.
+Not everything can be combined. SBM does not work with the multiplier form, two phase, super efficiency or weight restrictions. An option that can't be chosen says why below it.
 
 Scores do not depend on the units of the data. The exception is an input or output with one very large value: a value of 1e-9 or less in your units may then not count (see [Limitations](#limitations-and-other-notes)), so scores can depend on the units. The bounds of absolute weight restrictions and price ratios, and the multiplier tolerance, are in the units of the data, so convert them if you change the units. Two phase maximises the sum of the slacks in those units, so its peers and targets can depend on them. Slacks in columns more than about a million times smaller than the largest one count more, because the solver could miss them otherwise.
 

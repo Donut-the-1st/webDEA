@@ -61,7 +61,7 @@
           <p class="legend" id="table-legend">
             <span class="swatch zero" aria-hidden="true">0</span> zero value
             <span class="swatch invalid" aria-hidden="true">!</span> negative or not a number: a column with one can't be chosen, and one that is already chosen stops the run.
-            An empty cell is a missing value: choose under <strong>Options</strong> what a run does with it.
+            An empty cell is a missing value: choose under <strong>Advanced options</strong> on the <strong>Parameters</strong> tab what a run does with it.
           </p>
           <p class="hint" id="table-hint">
             Each row is a decision-making unit (DMU) and each column a category. To use a column in the model,
@@ -116,65 +116,81 @@
           <p class="muted small" id="params-help">To load a parameters file with its data, select both files together.</p>
           <p class="file-name" id="params-file-name">Parameters loaded from file: none</p>
 
-          <fieldset>
-            <legend>Input categories</legend>
-            <div id="input-categories"></div>
-          </fieldset>
-          <fieldset>
-            <legend>Output categories</legend>
-            <div id="output-categories"></div>
+          <fieldset class="model-columns">
+            <legend>Columns in the model</legend>
+            <p><strong>Inputs:</strong> <span id="model-inputs"></span></p>
+            <p><strong>Outputs:</strong> <span id="model-outputs"></span></p>
           </fieldset>
 
-          <fieldset id="options">
-            <legend>Options</legend>
-            <fieldset class="inline">
+          <div id="options">
+            <fieldset>
               <legend>Returns to scale</legend>
-              <label><input type="checkbox" name="rts" value="CRS" /> CRS</label>
-              <label><input type="checkbox" name="rts" value="VRS" /> VRS</label>
-              <label><input type="checkbox" name="rts" value="NIRS" /> NIRS</label>
-              <label><input type="checkbox" name="rts" value="NDRS" /> NDRS</label>
+              <label class="opt"><input type="checkbox" name="rts" value="CRS" /> <span>CRS: Constant</span></label>
+              <label class="opt"><input type="checkbox" name="rts" value="VRS" /> <span>VRS: Variable</span></label>
+              <label class="opt"><input type="checkbox" name="rts" value="NIRS" /> <span>NIRS: Non-increasing</span></label>
+              <label class="opt"><input type="checkbox" name="rts" value="NDRS" /> <span>NDRS: Non-decreasing</span></label>
             </fieldset>
-            <fieldset class="inline">
+            <fieldset>
               <legend>Orientation</legend>
-              <label><input type="radio" name="orientation" value="input" /> Input</label>
-              <label><input type="radio" name="orientation" value="output" /> Output</label>
-              <label><input type="radio" name="orientation" value="both" /> Both</label>
-              <label><input type="radio" name="orientation" value="non" /> Non-oriented</label>
+              <label class="opt"><input type="radio" name="orientation" value="input" /> <span>Input: Reduce inputs</span></label>
+              <label class="opt"><input type="radio" name="orientation" value="output" /> <span>Output: Increase outputs</span></label>
+              <label class="opt"><input type="radio" name="orientation" value="both" /> <span>Both</span></label>
+              <label class="opt"><input type="radio" name="orientation" value="non" /> <span>Non-oriented: Both at once (SBM only)</span></label>
+              <p class="why" id="non-oriented-why" hidden></p>
             </fieldset>
-            <fieldset class="inline">
-              <legend>Model</legend>
-              <label><input type="radio" name="form" value="env" /> Envelopment</label>
-              <label><input type="radio" name="form" value="multi" /> Multiplier</label>
-            </fieldset>
-            <fieldset class="inline">
-              <legend>Others</legend>
-              <label><input type="checkbox" name="flag" value="MAXIMIZE_SLACKS" /> Two phase</label>
-              <label><input type="checkbox" name="flag" value="USE_SUPER_EFFICIENCY" /> Super efficiency</label>
-              <label><input type="checkbox" name="flag" value="PEEL_THE_ONION" /> Peel the onion</label>
-            </fieldset>
-            <fieldset class="inline">
-              <legend>Measure</legend>
-              <label><input type="radio" name="measure" value="radial" /> Radial</label>
-              <label><input type="radio" name="measure" value="SBM" /> SBM</label>
-            </fieldset>
-            <fieldset class="inline" aria-describedby="missing-note">
-              <legend>Missing values</legend>
-              <label><input type="radio" name="missing" value="leave out" /> Leave DMU out</label>
-              <label><input type="radio" name="missing" value="dummy values" /> Dummy values</label>
-            </fieldset>
-            <p class="muted small" id="missing-note">
-              Leave DMU out: a DMU with an empty cell in a category the model uses is not evaluated.
-              Dummy values: the DMU stays and is scored without the missing value (Kuosmanen 2009).
-            </p>
-            <div class="field">
-              <label for="tolerance">Multiplier model tolerance</label>
-              <input type="text" id="tolerance" size="8" inputmode="decimal" autocomplete="off" />
-            </div>
-            <p class="field" id="categorical-note">
-              Categorical variable: <strong id="categorical">none</strong>.
-              <span class="muted">Choose Categorical in a column's Use column as list in the data table.</span>
-            </p>
-          </fieldset>
+
+            <!-- only the user opens or closes it: its heading lists what is on inside -->
+            <details class="advanced" id="advanced">
+              <summary>Advanced options <span class="on" id="advanced-on"></span></summary>
+              <fieldset class="inline">
+                <legend>Measure</legend>
+                <label class="opt"><input type="radio" name="measure" value="radial" /> <span>Radial: Change all inputs or outputs in proportion</span></label>
+                <label class="opt"><input type="radio" name="measure" value="SBM" /> <span>SBM: Measure the slack of each one</span></label>
+              </fieldset>
+              <fieldset class="inline" id="form" aria-describedby="form-note">
+                <legend>Form</legend>
+                <label class="opt"><input type="radio" name="form" value="env" /> <span>Envelopment: Compare with peers</span></label>
+                <label class="opt"><input type="radio" name="form" value="multi" /> <span>Multiplier: Find weights</span></label>
+                <p class="why" id="multiplier-why" hidden></p>
+                <p class="muted small" id="form-note">Both calculate the same score if the multiplier tolerance is 0.</p>
+              </fieldset>
+              <div class="field">
+                <label for="tolerance">Multiplier tolerance: The smallest weight allowed</label>
+                <input type="text" id="tolerance" size="8" inputmode="decimal" autocomplete="off" />
+              </div>
+              <fieldset class="inline">
+                <legend>Extra steps</legend>
+                <label class="opt"><input type="checkbox" name="flag" value="MAXIMIZE_SLACKS" /> <span>Two phase: Maximise slacks in a second step</span></label>
+                <p class="why" id="two-phase-why" hidden></p>
+                <label class="opt"><input type="checkbox" name="flag" value="USE_SUPER_EFFICIENCY" /> <span>Super efficiency: Rank the efficient DMUs</span></label>
+                <p class="why" id="super-efficiency-why" hidden></p>
+                <label class="opt"><input type="checkbox" name="flag" value="PEEL_THE_ONION" /> <span>Peel the onion: Sort DMUs into tiers</span></label>
+              </fieldset>
+              <fieldset class="inline" aria-describedby="missing-note">
+                <legend>Missing values</legend>
+                <label class="opt"><input type="radio" name="missing" value="leave out" /> <span>Leave DMU out</span></label>
+                <label class="opt"><input type="radio" name="missing" value="dummy values" /> <span>Dummy values: Score it without the missing value</span></label>
+              </fieldset>
+              <p class="muted small" id="missing-note">
+                Leave DMU out: a DMU with an empty cell in a category the model uses is not evaluated.
+                Dummy values: the DMU stays and is scored without the missing value (Kuosmanen 2009).
+              </p>
+              <fieldset class="inline">
+                <legend>Columns</legend>
+                <table class="categories">
+                  <thead>
+                    <tr><th scope="col">Column</th><th scope="col">Non-discretionary</th><th scope="col">Weakly disposable</th></tr>
+                  </thead>
+                  <tbody id="input-categories" aria-labelledby="input-marks"></tbody>
+                  <tbody id="output-categories" aria-labelledby="output-marks"></tbody>
+                </table>
+              </fieldset>
+              <p class="field" id="categorical-note">
+                Categorical variable: <strong id="categorical">none</strong>
+                <span class="muted">Choose Categorical in a column's Use column as list in the data table.</span>
+              </p>
+            </details>
+          </div>
         </div>
 
         <div role="tabpanel" id="panel-weights" aria-labelledby="tab-weights" hidden>

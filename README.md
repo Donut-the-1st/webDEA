@@ -24,6 +24,8 @@ If you do not have any data handy, there are some examples built in.
 
 If you change the data or the settings after a run, a notice above the results says that they are out of date. It goes when you run again or undo the change. Changes to a column that the run did not use do not count. The results on screen can still be saved, and the file has the settings of their own run. If the run used any advanced options, such as super efficiency or weight restrictions, a line above the results lists them.
 
+Your browser asks before you close or reload the page if you have edited data or results that aren't saved, or if you have changed settings, choices of columns or weight restrictions since you last saved them with **Save parameters**. Loading a file or an example is not a change in itself. If choices or restrictions that you hadn't saved are still there afterwards, it keeps asking.
+
 ## Using your own data
 
 1. **Set up a file.** This can be an Excel workbook (`.xlsx`, not the older `.xls`) or a `.csv` file, with one row for each DMU and one column for each category:

@@ -2805,6 +2805,55 @@ test.describe('results that are out of date', () => {
     }
   });
 
+  for (const [what, changed, change] of [
+    ['a used row is removed', 'the data', async (page) => {
+      await page.locator('#modify-table > summary').click();
+      await page.locator('input[data-kind="select-row"][data-row="1"]').check();
+      await page.getByRole('button', { name: 'Remove selected rows' }).click();
+    }],
+    ['a used column is removed', 'the data and the settings', async (page) => {
+      await page.locator('#modify-table > summary').click();
+      await page.locator('input[data-kind="select-column"][data-column="0"]').check();
+      await page.getByRole('button', { name: 'Remove selected columns' }).click();
+    }],
+    ['all data is cleared', 'the data and the settings', async (page) => {
+      page.on('dialog', (dialog) => void dialog.accept());
+      await page.locator('#modify-table > summary').click();
+      await page.getByRole('button', { name: 'Clear all' }).click();
+    }],
+    ['an example is loaded', 'the data and the settings', async (page) => {
+      await page.locator('#sample').selectOption('page181');
+      await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+    }],
+    ['a used heading is renamed', 'the data and the settings', async (page) => {
+      await page.locator('input[data-kind="header"][data-column="0"]').fill('Staff');
+    }],
+  ] as [string, string, (page: Page) => Promise<void>][]) {
+    test(`the notice shows when ${what}`, async ({ page }) => {
+      await solveSmall(page);
+      await dataTab(page);
+      await change(page);
+      await expect(notice(page)).toHaveText(outOfDate(changed));
+    });
+  }
+
+  test('the notice is written once while more is typed, so that a screen reader announces it once', async ({ page }) => {
+    await solveSmall(page);
+    await dataTab(page);
+    await notice(page).evaluate((element) => {
+      const counted = element as HTMLElement & { writes: number };
+      counted.writes = 0;
+      new MutationObserver(() => counted.writes++).observe(element, { childList: true, characterData: true, subtree: true });
+    });
+    const writes = () => notice(page).evaluate((element) => (element as HTMLElement & { writes: number }).writes);
+    const cell = cellOf(page, 0, 0);
+    await cell.press('End');
+    await cell.pressSequentially('2345');
+    await expect(cell).toHaveValue('12345');
+    await expect(notice(page)).toHaveText(outOfDate('the data'));
+    expect(await writes()).toBe(1);
+  });
+
   test('a run that fails keeps the earlier results with the notice, and they are saved with their own parameters', async ({ page }) => {
     await solveSmall(page);
     await openAdvanced(page);

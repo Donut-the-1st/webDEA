@@ -56,6 +56,7 @@ import {
   dropUnusable,
   fitToData,
   hasFlag,
+  isSbm,
   keepDataFields,
   missingFromData,
   unusedMarks,
@@ -769,6 +770,11 @@ function renderOptions(): void {
     box.checked = p[name] !== '';
     box.disabled = name === 'MAXIMIZE_SLACKS' ? off.twoPhase : name === 'USE_SUPER_EFFICIENCY' ? off.superEfficiency : false;
   }
+  // SBM has only one form, so there is nothing to compare
+  const sbm = isSbm(p);
+  $('form-note').hidden = sbm;
+  if (sbm) $('form').removeAttribute('aria-describedby');
+  else $('form').setAttribute('aria-describedby', 'form-note');
   const reasons = blockedReasons(p);
   for (const [option, [control, id]] of Object.entries(REASON_PLACES) as [BlockedOption, readonly [string, string]][]) {
     const reason = reasons[option];

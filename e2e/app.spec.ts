@@ -2987,6 +2987,21 @@ test.describe('advanced options', () => {
     await expect(section(page)).not.toHaveAttribute('open');
   });
 
+  test('the note about the score names the tolerance, and goes with SBM', async ({ page }) => {
+    await open(page);
+    await openAdvanced(page);
+    const form = page.getByRole('group', { name: 'Form', exact: true });
+    const note = 'Both calculate the same score if the multiplier tolerance is 0.';
+    await expect(page.locator('#form-note')).toBeVisible();
+    await expect(form).toHaveAccessibleDescription(note);
+    await option(page, 'measure', 'SBM').check();
+    await expect(page.locator('#form-note')).toBeHidden();
+    await expect(form).toHaveAccessibleDescription('');
+    await option(page, 'measure', 'radial').check();
+    await expect(page.locator('#form-note')).toBeVisible();
+    await expect(form).toHaveAccessibleDescription(note);
+  });
+
   test('at 320 pixels the open section fits', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await open(page);

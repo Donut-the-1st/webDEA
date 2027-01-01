@@ -146,12 +146,12 @@
                 <label class="opt"><input type="radio" name="measure" value="radial" /> <span>Radial: Change all inputs or outputs in proportion</span></label>
                 <label class="opt"><input type="radio" name="measure" value="SBM" /> <span>SBM: Measure the slack of each one</span></label>
               </fieldset>
-              <fieldset class="inline" aria-describedby="form-note">
+              <fieldset class="inline" id="form" aria-describedby="form-note">
                 <legend>Form</legend>
                 <label class="opt"><input type="radio" name="form" value="env" /> <span>Envelopment: Compare with peers</span></label>
                 <label class="opt"><input type="radio" name="form" value="multi" /> <span>Multiplier: Find weights</span></label>
                 <p class="why" id="multiplier-why" hidden></p>
-                <p class="muted small" id="form-note">Both calculate the same score.</p>
+                <p class="muted small" id="form-note">Both calculate the same score if the multiplier tolerance is 0.</p>
               </fieldset>
               <div class="field">
                 <label for="tolerance">Multiplier tolerance: The smallest weight allowed</label>

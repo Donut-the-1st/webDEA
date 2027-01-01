@@ -32,7 +32,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     rolldownOptions: {
-      input: { index: path.join(import.meta.dirname, 'index.html'), legal: path.join(import.meta.dirname, 'legal.html') },
+      input: ['index.html', 'help.html', 'legal.html'].map((page) => path.join(import.meta.dirname, page)),
     },
   },
 });

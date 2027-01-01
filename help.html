@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="How to use webDEA: an example, your own data, the options, the results and the limits." />
+    <title>How to use webDEA</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M2 14 L6 6 L10 9 L14 2%22 stroke=%22%230969da%22 stroke-width=%222%22 fill=%22none%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <!-- e2e/help.spec.ts checks each number with data-result against a run, and each name in strong against the page -->
+  <body class="text-page">
+    <p><a href="./">Back to webDEA</a></p>
+    <main>
+      <h1>How to use webDEA</h1>
+      <p>webDEA is a tool for <dfn>data envelopment analysis (DEA)</dfn>, which compares things that do the same kind of work, such as hospitals or bank branches, by what they use and what they produce. It runs in your browser, so there is nothing to install.</p>
+      <p>This guide starts with an example, then shows how to use your own data. It says what each option does, but not which to choose, because that depends on your data and your question. Words in <b>bold</b> are names that you will see on the page, and words in <i>italics</i> are explained where they stand.</p>
+
+      <nav aria-label="Contents">
+        <ul>
+          <li><a href="#example">Try the example</a>
+            <ul>
+              <li><a href="#example-run">Load it and run it</a></li>
+              <li><a href="#example-meaning">What the scores mean</a></li>
+            </ul>
+          </li>
+          <li><a href="#data">Use your own data</a>
+            <ul>
+              <li><a href="#data-file">Set up a file</a></li>
+              <li><a href="#data-run">Load it and run it with your choices</a></li>
+              <li><a href="#data-paste">Paste from Excel</a></li>
+              <li><a href="#data-problems">Common problems</a></li>
+            </ul>
+          </li>
+          <li><a href="#options">Options</a>
+            <ul>
+              <li><a href="#options-basic">Returns to scale and orientation</a></li>
+              <li><a href="#options-advanced">Advanced options</a></li>
+              <li><a href="#options-weights">Weight restrictions</a></li>
+              <li><a href="#options-together">What can't be combined</a></li>
+            </ul>
+          </li>
+          <li><a href="#results">Results</a>
+            <ul>
+              <li><a href="#results-tabs">The tabs</a></li>
+              <li><a href="#results-scale">Returns to scale labels</a></li>
+              <li><a href="#results-peers">Peers that are not efficient</a></li>
+              <li><a href="#results-status">Words instead of a score</a></li>
+            </ul>
+          </li>
+          <li><a href="#saving">Saving and limits</a>
+            <ul>
+              <li><a href="#saving-results">Save, copy or print results</a></li>
+              <li><a href="#saving-settings">Save your settings and data</a></li>
+              <li><a href="#saving-leave">Before you close the page</a></li>
+              <li><a href="#saving-limits">Limits</a></li>
+            </ul>
+          </li>
+          <li><a href="#problems">Problems with webDEA</a></li>
+        </ul>
+      </nav>
+
+      <h2 id="example">Try the example</h2>
+      <p>We will use the example called Hospitals. It has 14 hospitals, with their doctors and nurses, and the outpatients and inpatients they treated.</p>
+
+      <h3 id="example-run">Load it and run it</h3>
+      <ol>
+        <li>
+          <p>On the <strong>Data</strong> tab, choose <strong>Hospitals (14 DMUs)</strong> under <strong>Example data</strong>, then press <strong>Load example</strong>. The table shows one row for each hospital. A <dfn>DMU</dfn> (decision-making unit) is one of the things being compared, so here each hospital is a DMU.</p>
+          <p>Look at the row <strong>Use column as</strong>. An <dfn>input</dfn> is something a DMU uses, and an <dfn>output</dfn> is something it produces. The example has already chosen doctors and nurses as inputs, and outpatients and inpatients as outputs.</p>
+          <figure>
+            <img src="/guide/data.png" width="830" height="580" alt="The Data tab with the Hospitals example. The buttons Load data, Save data, Save data as, Copy table and Load example are at the top. Below them is a table with the columns Doctors, Nurses, Outpatients and Inpatients. In the row Use column as, the first two are Input and the last two are Output." />
+            <figcaption>The top of the example's data. <a href="guide/data.png" target="_blank">See this picture at full size (new tab)</a></figcaption>
+          </figure>
+        </li>
+        <li>
+          <p>On the <strong>Parameters</strong> tab, tick <strong>CRS: Constant</strong> under <strong>Returns to scale</strong>. <strong>VRS: Variable</strong> is ticked already, so we will get a score for each of the two. What they mean is explained below, together with the results.</p>
+          <figure>
+            <img src="/guide/settings.png" width="374" height="434" alt="The Parameters tab. Columns in the model lists Doctors and Nurses as inputs, and Outpatients and Inpatients as outputs. CRS: Constant and VRS: Variable are ticked, Input: Reduce inputs is chosen, and Advanced options says None on." />
+            <figcaption>The settings for this example. <a href="guide/settings.png" target="_blank">See this picture at full size (new tab)</a></figcaption>
+          </figure>
+        </li>
+        <li>
+          <p>Press <strong>Run</strong> at the bottom of the page. The <strong>Solution</strong> tab opens, with the scores on its first tab, <strong>Efficiency</strong>.</p>
+          <figure>
+            <img src="/guide/efficiency.png" width="830" height="666" alt="The Solution tab with Efficiency open. A table has a row for each of the 14 hospitals, with the columns CRS, VRS and Returns to scale. The first row is H1 with 0.954560, 1.000000 and IRS. The button Save solution is above the table." />
+            <figcaption>The scores of the 14 hospitals. <a href="guide/efficiency.png" target="_blank">See this picture at full size (new tab)</a></figcaption>
+          </figure>
+        </li>
+        <li>
+          <p>To keep the results, press <strong>Save solution</strong>. Your browser puts the file where it puts your other downloads.</p>
+        </li>
+      </ol>
+
+      <h3 id="example-meaning">What the scores mean</h3>
+      <p>An <dfn>efficiency score</dfn> says how well a DMU turns its inputs into outputs, compared with the other DMUs in the data. We ran the example with the orientation <strong>Input: Reduce inputs</strong>, so the score is the share of its inputs that a DMU should need for the outputs it has. A score of 1 means that no mix of DMUs in the data does the same with less of every input. We call such a DMU efficient.</p>
+      <p>We can take the first hospital, H1, as an example. It has three results:</p>
+      <ul>
+        <li><span data-result="Efficiency > H1 > CRS">0.954560</span> with CRS</li>
+        <li><span data-result="Efficiency > H1 > VRS">1</span> with VRS</li>
+        <li><span data-result="Efficiency > H1 > Returns to scale">IRS</span> under Returns to scale</li>
+      </ul>
+      <p><strong>CRS</strong> stands for constant returns to scale. It assumes that size doesn't matter: a hospital half the size could treat half as many patients. H1's score means that, judging by the other hospitals, its patients could be treated with about <span data-result="Efficiency > H1 > CRS">95%</span> of its doctors and nurses.</p>
+      <p>The <strong>Peers</strong> tab shows where this comes from. The <dfn>peers</dfn> of a DMU are the DMUs it is compared with, and the <dfn>lambda</dfn> of a peer is how much of that peer goes into the mix.</p>
+      <figure>
+        <img src="/guide/peers.png" width="392" height="344" alt="The Peers tab for the model Input orientation, CRS. H1 has the peers H2, with lambda 0.488240, and H6, with lambda 0.172188, and the classification IRS. H2 and H3 are their own peers with lambda 1." />
+        <figcaption>The peers of the first four hospitals. <a href="guide/peers.png" target="_blank">See this picture at full size (new tab)</a></figcaption>
+      </figure>
+      <p>H1 is compared with <span data-result="Peers, Input orientation, CRS > H1 > H2 > Lambda">0.488240</span> of H2 and <span data-result="Peers, Input orientation, CRS > H1 > H6 > Lambda">0.172188</span> of H6. We can check that this makes sense by multiplying the data of H2 and H6 by these numbers and adding them up:</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Column</th><th scope="col" class="num">H1</th><th scope="col" class="num">The mix</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Doctors</th><td class="num" data-result="Targets, Input orientation, CRS > H1 > Doctors > Original">3,008</td><td class="num" data-result="Targets, Input orientation, CRS > H1 > Doctors > Target">2,871</td></tr>
+          <tr><th scope="row">Nurses</th><td class="num" data-result="Targets, Input orientation, CRS > H1 > Nurses > Original">20,980</td><td class="num" data-result="Targets, Input orientation, CRS > H1 > Nurses > Target">18,988</td></tr>
+          <tr><th scope="row">Outpatients</th><td class="num" data-result="Targets, Input orientation, CRS > H1 > Outpatients > Original">97,775</td><td class="num" data-result="Targets, Input orientation, CRS > H1 > Outpatients > Target">97,775</td></tr>
+          <tr><th scope="row">Inpatients</th><td class="num" data-result="Targets, Input orientation, CRS > H1 > Inpatients > Original">101,225</td><td class="num" data-result="Targets, Input orientation, CRS > H1 > Inpatients > Target">101,225</td></tr>
+        </tbody>
+      </table>
+      <p>The mix treats the same patients as H1 with fewer doctors and fewer nurses, which is what we expect from a score below 1. Its doctors are about 95% of H1's, the same as the score. Its nurses are fewer still. What is left to save after all inputs are reduced to the score is called <dfn>slack</dfn>.</p>
+      <p><strong>VRS</strong> stands for variable returns to scale. It takes size into account, so the lambdas of a DMU's peers must add up to 1. H1 has the fewest doctors and the fewest nurses of the 14 hospitals. No mix that adds up to one whole hospital can have fewer, so H1 has to score 1. A score of 1 with VRS can therefore mean that there is nothing of a similar size to compare with, and not that the DMU does especially well.</p>
+      <p><strong>IRS</strong> stands for increasing returns to scale. It means that H1 is smaller than the size that works best in this data, so if it grew, its outputs could grow by a larger share than its inputs. This fits the two scores: H1 loses only when size is not taken into account.</p>
+
+      <h2 id="data">Use your own data</h2>
+
+      <h3 id="data-file">Set up a file</h3>
+      <p>webDEA reads Excel workbooks (<code>.xlsx</code>) and <code>.csv</code> files, which are tables saved as plain text. Set the table up like this:</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Hospital</th><th scope="col" class="num">Staff</th><th scope="col" class="num">Beds</th><th scope="col" class="num">Patients</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">North</th><td class="num">20</td><td class="num">151</td><td class="num">100</td></tr>
+          <tr><th scope="row">South</th><td class="num">19</td><td class="num">131</td><td class="num">150</td></tr>
+          <tr><th scope="row">West</th><td class="num">25</td><td class="num">160</td><td class="num">160</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>The first row has the headings, and the first column has the names of the DMUs.</li>
+        <li>Each DMU has one row and a name of its own. Each column has a heading of its own.</li>
+        <li>The values are numbers that are zero or more, without units such as kg or $.</li>
+        <li>Leave out rows with totals or averages. webDEA can't tell them from DMUs, so it would compare them with the others.</li>
+      </ul>
+
+      <h3 id="data-run">Load it and run it with your choices</h3>
+      <ol>
+        <li>Press <strong>Load data…</strong> and choose your file. If the workbook has more than one sheet, webDEA asks which to use. You can also type into the table, or paste from Excel.</li>
+        <li>In the row <strong>Use column as</strong>, choose <strong>Input</strong> or <strong>Output</strong> for each column that you want in the model. You need at least one of each. The others stay <strong>Not used</strong>.</li>
+        <li>Choose the options on the <strong>Parameters</strong> tab. They are explained under <a href="#options">Options</a>.</li>
+        <li>Press <strong>Run</strong>. <strong>Cancel</strong> stops a run that takes too long.</li>
+      </ol>
+      <p>If you load a corrected file later, the columns with the same headings keep their choices and weight restrictions. A message lists them, along with any that are not in the new file.</p>
+
+      <h3 id="data-paste">Paste from Excel</h3>
+      <p>To paste a whole table, copy it in Excel with its headings and names. Then click the top left cell of webDEA's table, which is the empty heading above the DMU names, and press Ctrl+V (⌘V on a Mac). This replaces the data on the page. If you start at any other cell, only the cells you paste change, and the table grows if it is too small. <strong>Undo</strong> brings back what was there, until you change or save something else.</p>
+      <p>Excel copies numbers as it shows them, so 0.3333 shown as 0.33 arrives as 0.33. Show enough decimals in Excel before you copy, or load the file instead, which keeps every digit.</p>
+
+      <h3 id="data-problems">Common problems</h3>
+      <table>
+        <thead>
+          <tr><th scope="col">Problem</th><th scope="col">What to do</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">There is a title above the headings</th>
+            <td>If the title is in one cell, webDEA asks whether to use the headings below it. Choose <strong>Yes</strong>. If it fills two or more cells, webDEA takes it for the headings. Delete the title in the file, then load it again.</td>
+          </tr>
+          <tr>
+            <th scope="row">A column says <strong>Can't use: no heading</strong></th>
+            <td>Type a heading above the column. If you don't need the column, leave it as it is.</td>
+          </tr>
+          <tr>
+            <th scope="row">A column says <strong>Can't use: check its cells</strong></th>
+            <td>Some of its cells have text, such as “n/a” or “12 kg”, or a negative number. They are marked in red. Correct them, or empty the cells that have no value.</td>
+          </tr>
+          <tr>
+            <th scope="row">A number such as 1,5 or 1,234 is marked in red</th>
+            <td>In the table, a number has a point for the decimals and nothing between the thousands: 1.5 or 1234. In Excel, check that the cell has a number and not text.</td>
+          </tr>
+          <tr>
+            <th scope="row">webDEA asks about the <strong>Decimal mark</strong></th>
+            <td>Some countries write 1,5 and others 1.5. webDEA works this out for pasted cells, and for csv files with semicolons between the values, but 1.234 can be read both ways. Choose the answer that gives the number you expect.</td>
+          </tr>
+          <tr>
+            <th scope="row">Some cells are empty</th>
+            <td>An empty cell is a <dfn>missing value</dfn>. By default a DMU that has one in a column you use is left out, and a message says which. See <strong>Missing values</strong> under <a href="#options-advanced">Advanced options</a>. Type 0 only if the value really is zero.</td>
+          </tr>
+          <tr>
+            <th scope="row">Two DMUs have the same name</th>
+            <td>The run stops and says which rows. Give each DMU its own name, for example by adding the town or the year.</td>
+          </tr>
+          <tr>
+            <th scope="row">A column says <strong>Can't use: check its name</strong></th>
+            <td>Another column has the same heading, or the heading is one that webDEA can't use, such as one with a semicolon. Type a different heading.</td>
+          </tr>
+          <tr>
+            <th scope="row">The file ends in <code>.xls</code></th>
+            <td>This is an older Excel format. Open the file in Excel, save it as <code>.xlsx</code>, then load that file.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="options">Options</h2>
+      <p>The options are on the <strong>Parameters</strong> tab, except weight restrictions, which are on the <strong>Weights editor</strong> tab. The <a href="https://araith.github.io/pyDEA/">pyDEA user guide</a> explains the models in more detail. pyDEA is the program that webDEA is based on.</p>
+
+      <h3 id="options-basic">Returns to scale and orientation</h3>
+      <p><strong>Returns to scale</strong> sets how size is treated, through what the lambdas of a DMU's peers add up to. You can tick more than one, and compare the scores side by side.</p>
+      <dl>
+        <dt><strong>CRS: Constant</strong></dt>
+        <dd>The lambdas can add up to anything. A DMU can be compared with larger or smaller versions of others.</dd>
+        <dt><strong>VRS: Variable</strong></dt>
+        <dd>The lambdas add up to 1. A DMU is compared with mixes of about its own size.</dd>
+        <dt><strong>NIRS: Non-increasing</strong></dt>
+        <dd>The lambdas add up to 1 or less. Others can be made smaller for the comparison, but not larger.</dd>
+        <dt><strong>NDRS: Non-decreasing</strong></dt>
+        <dd>The lambdas add up to 1 or more. Others can be made larger for the comparison, but not smaller.</dd>
+      </dl>
+      <p><strong>Orientation</strong> sets what a DMU should change to become efficient.</p>
+      <dl>
+        <dt><strong>Input: Reduce inputs</strong></dt>
+        <dd>Asks how far the inputs can be reduced with at least the same outputs.</dd>
+        <dt><strong>Output: Increase outputs</strong></dt>
+        <dd>Asks how far the outputs can be increased with no more than the same inputs. The score is still 1 or less. For example, 0.5 means that the outputs could be doubled.</dd>
+        <dt><strong>Both</strong></dt>
+        <dd>Runs the input and the output orientation, each as a model of its own.</dd>
+        <dt><strong>Non-oriented: Both at once (SBM only)</strong></dt>
+        <dd>Looks at inputs and outputs together in one model. It appears only when you choose SBM, which is explained below.</dd>
+      </dl>
+
+      <h3 id="options-advanced">Advanced options</h3>
+      <p>These are in the section <strong>Advanced options</strong>, which starts closed. Its heading always lists the ones that are on, and weight restrictions too.</p>
+      <dl>
+        <dt><strong>Measure</strong></dt>
+        <dd>
+          <p><strong>Radial: Change all inputs or outputs in proportion</strong> gives one score for all inputs (or all outputs) together, and doesn't count slack.</p>
+          <p><strong>SBM: Measure the slack of each one</strong> (slacks-based measure) looks at what could be saved or gained in each column, so slack lowers the score.</p>
+        </dd>
+        <dt><strong>Form</strong></dt>
+        <dd>
+          <p>There are two ways to calculate a score. <strong>Envelopment: Compare with peers</strong> looks for the best mix of peers. <strong>Multiplier: Find weights</strong> looks for the weights that give the DMU its best score, where a <dfn>weight</dfn> is how much one unit of an input or output counts. Both calculate the same score if the multiplier tolerance is 0.</p>
+        </dd>
+        <dt><strong>Multiplier tolerance: The smallest weight allowed</strong></dt>
+        <dd>Used only with the multiplier form. Above 0, the model can't ignore an input or output, unless it is marked non-discretionary or weakly disposable. This can change the scores. It is in the units of your data.</dd>
+        <dt><strong>Two phase: Maximise slacks in a second step</strong></dt>
+        <dd>The first step finds the score. The second keeps the score, and finds the peers with the most slack in total. Both steps are in the results.</dd>
+        <dt><strong>Super efficiency: Rank the efficient DMUs</strong></dt>
+        <dd>Leaves each DMU out of its own comparison. Efficient DMUs can then score above 1, so they no longer all have the same score.</dd>
+        <dt><strong>Peel the onion: Sort DMUs into tiers</strong></dt>
+        <dd>Puts the efficient DMUs in tier 1, takes them away and runs the rest again for tier 2, and so on until every DMU has a tier.</dd>
+        <dt><strong>Missing values</strong></dt>
+        <dd>
+          <p><strong>Leave DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
+          <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input, or for any output, is still left out.</p>
+        </dd>
+        <dt><strong>Non-discretionary</strong></dt>
+        <dd>Marks a column that the DMUs can't control, such as the number of people who live nearby. The score doesn't ask a DMU to change it, but it still counts in the comparison.</dd>
+        <dt><strong>Weakly disposable</strong></dt>
+        <dd>Marks a column that can't have slack, so the mix of peers has to match its target exactly. It is used for things that can't be reduced or given up freely, such as pollution.</dd>
+        <dt><strong>Categorical variable</strong></dt>
+        <dd>A column with a whole number for the group of each DMU, where a lower number means worse conditions. A DMU is compared only with DMUs in its own group or a lower one. Choose <strong>Categorical</strong> in the row <strong>Use column as</strong>.</dd>
+      </dl>
+
+      <h3 id="options-weights">Weight restrictions</h3>
+      <p>The model is free to give an input or output a weight of 0, and so to ignore it. A <dfn>weight restriction</dfn> sets limits. Type one on each line in the <strong>Weights editor</strong>, in the box for its kind, with <code>&lt;=</code> for “at most” or <code>&gt;=</code> for “at least”. <strong>Validate weight restrictions</strong> checks them, and so does every run.</p>
+      <dl>
+        <dt>Absolute, such as <code>Nurses &lt;= 0.02</code></dt>
+        <dd>Limits the weight itself.</dd>
+        <dt>Virtual, such as <code>Nurses &gt;= 0.34</code></dt>
+        <dd>Limits the weight multiplied by the DMU's own value, as shown on the tab <strong>Weighted data</strong>.</dd>
+        <dt>Price ratio, such as <code>Doctors/Nurses &lt;= 5</code></dt>
+        <dd>Limits one weight divided by another.</dd>
+      </dl>
+      <p>Absolute restrictions and price ratios are in the units of your data. If you change a column from dollars to thousands of dollars, change their numbers too.</p>
+
+      <h3 id="options-together">What can't be combined</h3>
+      <p>webDEA turns off some options that don't work together, and says why below them. With the other combinations in this table, the run stops with a message.</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Option</th><th scope="col">Can't be used with</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">SBM</th><td>The multiplier form, two phase, super efficiency or weight restrictions</td></tr>
+          <tr><th scope="row">Non-oriented</th><td>The radial measure</td></tr>
+          <tr><th scope="row">Two phase</th><td>SBM, the multiplier form, or absolute or virtual weight restrictions</td></tr>
+          <tr><th scope="row">Non-discretionary</th><td>The orientation <strong>Both</strong>. With the input orientation only inputs can be marked, and with the output orientation only outputs. At least one must stay unmarked.</td></tr>
+          <tr><th scope="row">Dummy values</th><td>Missing values in a weakly disposable column or in the categorical variable</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="results">Results</h2>
+      <p>The results are on the <strong>Solution</strong> tab. Each combination of returns to scale and orientation is a model. <strong>Efficiency</strong> shows all models side by side. The other tabs show one model at a time, which you choose under <strong>Model</strong> if there is more than one.</p>
+      <p>Numbers have six decimals on the page. A very small one is written like 1.7e-7, which means 1.7 with the decimal point moved seven places to the left: 0.00000017.</p>
+      <p>If you change the data or the settings after a run, a notice says <strong>These results are out of date.</strong> Press <strong>Run</strong> to update them, or undo the change.</p>
+
+      <h3 id="results-tabs">The tabs</h3>
+      <dl>
+        <dt><strong>Efficiency</strong></dt>
+        <dd>The score of each DMU. Without super efficiency, 1 is the highest score.</dd>
+        <dt><strong>Peers</strong></dt>
+        <dd>The DMUs that each DMU is compared with, and their lambdas. An efficient DMU is usually its own only peer.</dd>
+        <dt><strong>Peer count</strong></dt>
+        <dd>A column for each efficient DMU, with its lambdas. The last row counts how many DMUs it is a peer of, itself included. In the example with CRS this is <span data-result="Peer count, Input orientation, CRS > Peer count > H6">6</span> for H6, more than for any other hospital.</dd>
+        <dt><strong>Weights</strong></dt>
+        <dd>The weight of each input and output in the DMU's score. Each DMU gets the weights that suit it best. Except with CRS, a last column has a number that the model adds for size.</dd>
+        <dt><strong>Weighted data</strong></dt>
+        <dd>Each weight multiplied by the DMU's own value, which shows how much each column counts in its score. There is no such tab with SBM.</dd>
+        <dt><strong>Targets</strong></dt>
+        <dd>The values of the mix that a DMU is compared with. <strong>Original</strong> is the DMU's own value and <strong>Target</strong> is that of the mix. <strong>Radial</strong> is the change that the score asks for, and <strong>Non-radial</strong> is the slack. For H1's nurses in the example with CRS, the original <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Original">20,980</span>, the radial change of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Radial">−953</span> and the non-radial one of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Non-radial">−1,039</span> add up to the target of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Target">18,988</span>.</dd>
+        <dt><strong>Onion rank</strong></dt>
+        <dd>The tier of each DMU, if you chose peel the onion.</dd>
+        <dt><strong>Parameters</strong></dt>
+        <dd>The settings of the run, and any DMUs that were left out because of missing values.</dd>
+      </dl>
+      <p>Some DMUs have several sets of peers, weights and targets that are equally right. webDEA shows one of them, and another program can show another. The scores are the same.</p>
+
+      <h3 id="results-scale">Returns to scale labels</h3>
+      <p>If you run both CRS and VRS with the radial measure, each DMU also gets a label that says how its size compares with the size that works best in the data:</p>
+      <dl>
+        <dt>CRS (constant)</dt>
+        <dd>The DMU has the same score with CRS and VRS, so its size costs it nothing.</dd>
+        <dt>IRS (increasing)</dt>
+        <dd>The DMU is smaller than the best size. H1 is an example.</dd>
+        <dt>DRS (decreasing)</dt>
+        <dd>The DMU is larger than the best size. H14 is an example, with the label <span data-result="Efficiency > H14 > Returns to scale">DRS</span>. It has the most doctors, nurses and patients of the 14 hospitals.</dd>
+      </dl>
+      <p>CRS is also the name of an option. The option says how to run the model, and the label says something about one DMU.</p>
+
+      <h3 id="results-peers">Peers that are not efficient</h3>
+      <p>Normally every peer scores 1. With some options a peer can itself score below 1, or have no score. These are super efficiency, absolute and virtual weight restrictions, a multiplier tolerance above 0, and dummy values together with a weight restriction. It can also happen, rarely, if the data has zeros or a weakly disposable column. The peer is then a correct part of the comparison, but not an example of best practice, because its own score was worked out under different conditions. With super efficiency and CRS, for example, H10 in the example scores <span data-result="Super efficiency > Efficiency > H10 > CRS">1.039640</span> and has the peer H9, which scores only <span data-result="Super efficiency > Efficiency > H9 > CRS">0.994563</span>. <strong>Peers</strong> always lists such a peer. <strong>Peer count</strong> can leave it out, or show its lambda without a column for the peer. Numbers in that row can then be under the wrong name, so use <strong>Peers</strong> to check.</p>
+
+      <h3 id="results-status">Words instead of a score</h3>
+      <p>Sometimes a DMU has one of these words instead of a score. The page explains the word below the table.</p>
+      <table id="status-words">
+        <thead>
+          <tr><th scope="col">Word</th><th scope="col">What it means</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Infeasible</th><td>No score exists for this DMU with these settings.</td></tr>
+          <tr><th scope="row">Unbounded</th><td>The score has no limit with these settings, so there is none to show.</td></tr>
+          <tr><th scope="row">Infeasible or unbounded</th><td>The solver could not find a score for this DMU.</td></tr>
+          <tr><th scope="row">Not Solved</th><td>The solver could not find a score for this DMU.</td></tr>
+          <tr><th scope="row">Not solved: solver error</th><td>The solver could not find a score for this DMU.</td></tr>
+          <tr><th scope="row">No valid score: weight restrictions are inconsistent with the data</th><td>The solver could not find a score for this DMU.</td></tr>
+        </tbody>
+      </table>
+      <p>The solver is the part of webDEA that does the calculations. The example shows how a score can fail to exist: with super efficiency and VRS, H14 is <span data-result="Super efficiency > Efficiency > H14 > VRS">Infeasible</span>. It treats the most patients of all 14 hospitals. Once it is left out of its own comparison, no mix that adds up to one hospital treats as many, so there is nothing to compare it with.</p>
+
+      <h2 id="saving">Saving and limits</h2>
+
+      <h3 id="saving-results">Save, copy or print results</h3>
+      <p><strong>Save solution</strong> saves every tab and every model. Choose the kind of file first:</p>
+      <dl>
+        <dt><strong>xlsx</strong></dt>
+        <dd>An Excel workbook with a sheet for each tab. Numbers have up to 16 digits.</dd>
+        <dt><strong>csv (zip file)</strong></dt>
+        <dd>A zip file with a text file for each tab. Numbers have six decimals, so a very small one becomes 0. Under <strong>csv style</strong>, <strong>Safe for spreadsheets</strong> also stops some unusual names from running as formulas, and <strong>pyDEA format (unchanged)</strong> writes the files exactly as pyDEA does.</dd>
+      </dl>
+      <p>On each sheet the models are below each other. Some sheets have a longer name than their tab, for example InputOutputWeights for <strong>Weights</strong>.</p>
+      <p><strong>Copy table</strong> copies the table that is open, with all its rows, so that you can paste it into Excel. Excel can change what you paste:</p>
+      <ul>
+        <li>A name such as 001 becomes 1, and 1-2 becomes a date.</li>
+        <li>Text that looks like a formula, such as =1+1 or -x, gets an apostrophe in front so that Excel doesn't run it. The apostrophe shows in the cell: '=1+1.</li>
+        <li>Excel keeps 15 digits of a number.</li>
+        <li>An Excel that uses decimal commas can read 1.234 as 1234.</li>
+      </ul>
+      <p>If any of this matters, save an xlsx file instead.</p>
+      <p>To print, open the table you want and use your browser's print command (Ctrl+P, or ⌘P on a Mac). It prints all rows of that table and nothing else. A table with too many columns for one page is printed in parts below each other, each with the DMU names.</p>
+
+      <h3 id="saving-settings">Save your settings and data</h3>
+      <p><strong>Save parameters</strong> saves your options, choices of columns and weight restrictions in a small text file, which pyDEA can read too. To use it again, press <strong>Load parameters…</strong> and select this file and your data file together. To load only the options and keep the data on the page, tick <strong>Load without data</strong> first.</p>
+      <p><strong>Save data</strong> and <strong>Save data as…</strong> save the data table, with any changes you made on the page. The file you loaded is not changed: your browser downloads a new one.</p>
+
+      <h3 id="saving-leave">Before you close the page</h3>
+      <p>webDEA keeps nothing between visits. Your data stays on your computer, as the page on <a href="legal.html#privacy">privacy</a> explains, so nobody else has a copy either. Save what you want to keep before you close or reload the page.</p>
+      <p>Your browser asks before you leave if there is edited data, results or settings that you have not saved. Copying results does not count as saving them. There are two things it doesn't warn about:</p>
+      <ul>
+        <li>A new run replaces the results of the last one without asking.</li>
+        <li>Options that you changed before you loaded an example or other data may not count as unsaved.</li>
+      </ul>
+
+      <h3 id="saving-limits">Limits</h3>
+      <dl>
+        <dt>Large data</dt>
+        <dd>In our tests, a run with 1,500 DMUs took between 5 and 20 seconds. One with 5,000 took one to two minutes, and saving its results about 45 seconds. 10,000 DMUs could be run, but the results were too large to save.</dd>
+        <dt>Units</dt>
+        <dd>Without weight restrictions and with a multiplier tolerance of 0, scores don't depend on the units of a column, so you can use dollars or thousands of dollars. The exception is a column with both a very large value and values of 0.000000001 or less, which may be taken as 0. The peers and targets of two phase can depend on the units.</dd>
+        <dt>Very different sizes</dt>
+        <dd>If the largest value of a column is more than 10,000 times its smallest, a run takes longer. From about 10 million times, a score in the multiplier form can, very rarely, be wrong, so check it with the envelopment form. From about 10 billion times, both can be wrong.</dd>
+        <dt>Browsers</dt>
+        <dd>webDEA is made for current versions of Chrome, Edge, Firefox and Safari. It is tested with the engines of all four, but not in Safari itself.</dd>
+        <dt>Internet connection</dt>
+        <dd>Once the page has loaded, you need a connection only to load an example or open another page such as this one.</dd>
+      </dl>
+
+      <h2 id="problems">Problems with webDEA</h2>
+      <p>If webDEA doesn't work as this guide says, please <a href="https://github.com/Donut-the-1st/webDEA/issues">report it on GitHub</a>, for which you need a GitHub account. Say which options you used, what you expected and what happened instead, and include the version at the bottom of the page.</p>
+      <p>Reports are public. Don't include confidential data, and check that none of it shows in a picture of your screen. A small made-up table that shows the same problem is the most useful.</p>
+    </main>
+  </body>
+</html>

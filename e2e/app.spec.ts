@@ -3825,6 +3825,164 @@ test.describe('pasting from Excel', () => {
   });
 });
 
+test.describe('copying to Excel', () => {
+  const copyButton = (page: Page) => page.getByRole('button', { name: 'Copy table' });
+  const status = (page: Page) => page.locator('#status');
+  const REFUSED = "Error: The browser didn't allow copying. Use";
+
+  /**
+   * Opens the page with a clipboard of its own, so that a test leaves the
+   * user's alone. What was copied is in window.copied; 'refuse' and 'missing'
+   * are a browser that doesn't allow it, and a page without https.
+   */
+  async function openWithClipboard(page: Page, clipboard: 'write' | 'refuse' | 'missing' = 'write'): Promise<void> {
+    await page.addInitScript((kind) => {
+      const copied: string[] = [];
+      const writeText = async (text: string) => {
+        if (kind === 'refuse') throw new DOMException('Not allowed', 'NotAllowedError');
+        copied.push(text);
+      };
+      Object.assign(window, { copied });
+      Object.defineProperty(navigator, 'clipboard', { value: kind === 'missing' ? undefined : { writeText } });
+    }, clipboard);
+    await open(page);
+  }
+
+  const copiedTexts = (page: Page) => page.evaluate(() => (window as unknown as { copied: string[] }).copied);
+  /** The rows of the last text that was copied; no cell in these tests has a tab or a line break. */
+  async function copiedRows(page: Page): Promise<string[][]> {
+    const text = (await copiedTexts(page)).at(-1)!;
+    expect(text.endsWith('\r\n')).toBe(true);
+    return text.slice(0, -2).split('\r\n').map((row) => row.split('\t'));
+  }
+
+  test('the data with its headings, and Undo of a paste stays', async ({ page }) => {
+    await openWithClipboard(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,Staff,Out\n=1+1,0.1234567890123,2\n001,,4\n'));
+    await expect(status(page)).toHaveText('Loaded data.csv: 2 DMUs.');
+    await copyButton(page).click();
+    await expect(status(page)).toHaveText('Copied 2 rows. Paste them into Excel.');
+    expect(await copiedTexts(page)).toEqual(["DMU\tStaff\tOut\r\n'=1+1\t0.1234567890123\t2\r\n001\t\t4\r\n"]);
+    await expect(page.locator('#data-file-name')).toHaveText('File: data.csv');
+
+    await cellInput(page, 0, 0).focus();
+    await cellInput(page, 0, 0).evaluate((element) => {
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => '7\n8\n' } });
+      element.dispatchEvent(event);
+    });
+    await expect(page.locator('#paste-message')).toContainText('Pasted 2 rows');
+    await copyButton(page).click();
+    await expect.poll(() => copiedTexts(page)).toHaveLength(2);
+    expect(await copiedRows(page)).toEqual([['DMU', 'Staff', 'Out'], ["'=1+1", '7', '2'], ['001', '8', '4']]);
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  });
+
+  test('a table without rows is not copied, and one row is', async ({ page }) => {
+    await openWithClipboard(page);
+    await copyButton(page).click();
+    await expect(status(page)).toHaveText('There are no rows to copy.');
+    expect(await copiedTexts(page)).toEqual([]);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I\nA,1\n'));
+    await expect(status(page)).toHaveText('Loaded data.csv: 1 DMUs.');
+    await copyButton(page).click();
+    await expect(status(page)).toHaveText('Copied 1 row. Paste it into Excel.');
+  });
+
+  test('the open table of results, for the chosen model, with exact numbers', async ({ page }) => {
+    await openWithClipboard(page);
+    await page.getByRole('tab', { name: 'Solution' }).click();
+    await expect(copyButton(page)).toBeDisabled();
+    await page.locator('#tab-data').click();
+    await page.locator('#sample').selectOption('page181');
+    await expect(status(page)).toHaveText(/^Loaded the example/);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await page.locator('input[name="rts"][value="VRS"]').check();
+    await runAndWait(page);
+
+    await copyButton(page).click();
+    await expect(status(page)).toHaveText('Copied 14 rows. Paste them into Excel.');
+    const scores = await copiedRows(page);
+    expect(scores.slice(0, 2)).toEqual([['', 'Input orientation', '', ''], ['DMU', 'CRS', 'VRS', 'Returns to scale']]);
+    expect(scores).toHaveLength(16);
+    const h1 = scores.find(([name]) => name === 'H1')!;
+    expect(Number(h1[1]).toFixed(6)).toBe('0.954560');
+    expect(h1[1]!.length).toBeGreaterThan(12);
+
+    // the model chosen on the tab, then the tab left and opened again
+    await page.getByRole('tab', { name: 'Targets', exact: true }).click();
+    const panel = page.locator('#solution-view [role="tabpanel"]:visible');
+    const shownCells = () => panel.locator('tbody tr').first().locator('th, td').allTextContents();
+    const copied: string[] = [];
+    for (const model of ['Input orientation, CRS', 'Input orientation, VRS']) {
+      await panel.getByRole('radio', { name: model }).check();
+      const shown = await shownCells();
+      await copyButton(page).click();
+      await expect.poll(async () => (await copiedTexts(page)).length).toBe(copied.length + 2);
+      copied.push((await copiedTexts(page)).at(-1)!);
+      const first = (await copiedRows(page))[1]!;
+      expect(first.map((text, c) => (c && text && !Number.isNaN(Number(text)) ? Number(text).toFixed(6) : text))).toEqual(shown);
+    }
+    expect(copied[0]).not.toBe(copied[1]);
+    await page.getByRole('tab', { name: 'Efficiency', exact: true }).click();
+    await copyButton(page).click();
+    await expect.poll(async () => (await copiedTexts(page)).length).toBe(4);
+    expect(await copiedRows(page)).toEqual(scores);
+
+    // the date and the calculation time are not part of the table
+    await page.locator('#solution-view').getByRole('tab', { name: 'Parameters', exact: true }).click();
+    await expect(panel.locator('.sheet-note')).toHaveCount(2);
+    await copyButton(page).click();
+    await expect.poll(async () => (await copiedTexts(page)).length).toBe(5);
+    expect((await copiedRows(page))[0]).toEqual(await panel.locator('thead th').allTextContents());
+  });
+
+  test('every row of 1000 DMUs, from any page', async ({ page }) => {
+    await openWithClipboard(page);
+    await page.locator('#sample').selectOption('book1');
+    await expect(status(page)).toHaveText(/^Loaded the example Book1/);
+    await copyButton(page).click();
+    await expect(status(page)).toHaveText('Copied 1000 rows. Paste them into Excel.');
+    expect(await copiedRows(page)).toHaveLength(1001);
+    await runAndWait(page);
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await copyButton(page).click();
+    await expect(status(page)).toHaveText('Copied 1000 rows. Paste them into Excel.');
+    const rows = await copiedRows(page);
+    expect(rows).toHaveLength(1002);
+    expect(new Set(rows.slice(2).map(([name]) => name)).size).toBe(1000);
+  });
+
+  for (const clipboard of ['refuse', 'missing'] as const) {
+    test(`a browser that doesn't copy is reported (${clipboard})`, async ({ page }) => {
+      await openWithClipboard(page, clipboard);
+      await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,2\nB,2,3\n'));
+      await expect(status(page)).toHaveText('Loaded data.csv: 2 DMUs.');
+      const message = page.locator('#messages .message');
+      // said once, also after a second try
+      for (let i = 0; i < 2; i++) {
+        await copyButton(page).click();
+        await expect(message).toHaveText([`${REFUSED} Save data instead.×`]);
+      }
+      await useAs(page, 0).selectOption('Input');
+      await useAs(page, 1).selectOption('Output');
+      await runAndWait(page);
+      await copyButton(page).click();
+      await expect(message).toHaveText([`${REFUSED} Save solution instead.×`]);
+      await expect(message).toHaveAttribute('role', 'alert');
+    });
+  }
+
+  test('a copy during a run is confirmed, though the run bar shows the progress', async ({ page }) => {
+    await openWithClipboard(page);
+    await startLongRun(page);
+    await copyButton(page).click();
+    await expect(page.locator('#messages .message')).toHaveText(['Note: Copied 1000 rows. Paste them into Excel.×']);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(status(page)).toHaveText('Cancelled.');
+  });
+});
+
 test.describe('Enter in the last row', () => {
   const row = (page: Page, r: number) => page.locator(`tbody input[data-kind="cell"][data-row="${r}"][data-column="1"]`);
 

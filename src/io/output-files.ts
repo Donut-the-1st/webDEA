@@ -65,14 +65,28 @@ const FORMULA_START = /^[\s\u3000]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/u;
  * full-width character (docs/differences.md).
  */
 export function safeCsvText(text: string): string {
-  // one character is not a formula: the Peers sheet writes '-' for a DMU that is not a peer (pyDEA 4d4cec2)
-  const neutral = text.length > 1 && FORMULA_START.test(text) ? `'${text}` : text;
+  const neutral = isLikeFormula(text) ? `'${text}` : text;
   return /[",\r\n]/.test(neutral) ? `"${neutral.replace(/"/g, '""')}"` : neutral;
 }
 
-/** Text without the `'` that safeCsvText puts before a formula. */
+/** Whether safeCsvText puts a `'` before this text. */
+export function isLikeFormula(text: string): boolean {
+  // one character is not a formula: the Peers sheet writes '-' for a DMU that is not a peer (pyDEA 4d4cec2)
+  return text.length > 1 && FORMULA_START.test(text);
+}
+
+/** Text without the `'` that safeCsvText and guardedText put before a formula. */
 export function unguardedText(text: string): string {
-  return text.length > 2 && text.startsWith("'") && FORMULA_START.test(text.slice(1)) ? text.slice(1) : text;
+  return text.length > 2 && text.startsWith("'") && FORMULA_START.test(text.replace(/^'+/, '')) ? text.slice(1) : text;
+}
+
+/**
+ * Text to copy, with a `'` before a formula. Unlike safeCsvText it also puts
+ * one before text that has such a `'` of its own, so that unguardedText gives
+ * every text back.
+ */
+export function guardedText(text: string): string {
+  return (isLikeFormula(text) && !isPyFloat(text)) || unguardedText(text) !== text ? `'${text}` : text;
 }
 
 /**

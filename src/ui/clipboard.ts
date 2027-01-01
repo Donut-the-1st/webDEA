@@ -1,13 +1,15 @@
 /**
- * Cells copied from a spreadsheet, as text: tabs between the cells, a line
- * for each row, and quotes around a cell with a tab or a line break.
+ * Cells copied from or for a spreadsheet, as text: tabs between the cells, a
+ * line for each row, and quotes around a cell with a tab or a line break.
  * No DOM, so it is tested in Node.
  */
-import { numberText } from './grid.ts';
+import { gridToSave, numberText } from './grid.ts';
+import type { Grid } from './grid.ts';
+import type { ScreenTable } from './screen-tables.ts';
 import { pyStrip } from '../core/params.ts';
-import { decimalMark, unguardedText, valueAsRead, valueToAskAbout } from '../io/index.ts';
+import { decimalMark, guardedText, nameText, unguardedText, valueAsRead, valueToAskAbout } from '../io/index.ts';
 import { universalNewlines } from '../io/text.ts';
-import type { DecimalMark } from '../io/index.ts';
+import type { DecimalMark, OutputValue } from '../io/index.ts';
 
 /** Where the quote that closes the cell starting with a quote at `start` is, or -1 if the quotes don't enclose the whole cell. */
 function closingQuote(text: string, start: number): number {
@@ -58,6 +60,34 @@ export function cellsFromText(text: string): string[][] {
   if (rows.every((row) => row.length <= 1)) return rows.map((row) => (row.length ? row : ['']));
   while (rows.at(-1)?.length === 0) rows.pop();
   return rows;
+}
+
+/** A cell as it is copied. A quote at the start would be taken for one around the cell, so such a cell gets quotes too. */
+function copiedCell(value: OutputValue): string {
+  if (typeof value === 'number') return String(value);
+  const text = guardedText(universalNewlines(value));
+  return /^"|[\t\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/** The text to copy for these cells, which Excel and cellsFromText read. Text like a formula gets a leading `'`, as in the safe csv files. */
+export function textFromCells(rows: readonly (readonly OutputValue[])[]): string {
+  return rows.map((row) => `${row.map(copiedCell).join('\t')}\r\n`).join('');
+}
+
+/** A table of the Solution tab as cells: its headings, then its rows with their exact values. The notes are left out. */
+export function screenTableCells(table: ScreenTable): OutputValue[][] {
+  return [
+    // a heading over several columns is in the first of them
+    ...table.headings.map((row) => row.flatMap(({ text, span }) => [text, ...Array<string>(span - 1).fill('')])),
+    ...table.rows.map((row) => row.map((cell) => cell?.value ?? '')),
+  ];
+}
+
+/** The data table as cells: its headings, then the rows that are saved. A date or TRUE/FALSE is as the table shows it. */
+export function gridCells(grid: Grid): OutputValue[][] {
+  const { header, rows } = gridToSave(grid);
+  const shown = (value: (typeof rows)[number][number]) => (typeof value === 'boolean' ? Number(value) : value instanceof Date ? nameText(value) : value);
+  return [[...header], ...rows.map((row) => row.map(shown))];
 }
 
 /** The cells as values are read: without the spaces around them. */

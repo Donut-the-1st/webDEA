@@ -8,13 +8,13 @@
  * pyDEA: every control changes them, and the page shows them.
  */
 import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, findTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
-import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
+import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, OutputValue, TitleGuess } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, parameterList, pyStrip } from '../core/params.ts';
 import { chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, renameCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
-import { decimalExample, pasteMark, readBlock, valuesOf } from './clipboard.ts';
+import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
 import { DataTable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
@@ -80,7 +80,7 @@ import {
 import type { BlockedOption, CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
 import { changeSince, dataKey, settingsKey } from './run-state.ts';
 import { SolverClient, UserError } from './solver-client.ts';
-import { renderSolution } from './solution-view.ts';
+import { openTable, renderSolution } from './solution-view.ts';
 
 // ---------------------------------------------------------------- state
 
@@ -938,6 +938,37 @@ async function saveDataAs(): Promise<void> {
 }
 $('data-save-as').addEventListener('click', () => void saveDataAs());
 
+// copying a table for a spreadsheet
+
+/** The last message about a copy that is above the page: the next one replaces it. */
+let copyMessage: HTMLElement | null = null;
+
+/** Copies these cells, of which `rows` rows are below the headings. `instead` is the button to use if the browser refuses. */
+async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save data' | 'Save solution'): Promise<void> {
+  copyMessage?.remove();
+  copyMessage = null;
+  if (!rows) {
+    status.textContent = 'There are no rows to copy.';
+    return;
+  }
+  try {
+    // it is missing on a page that is not https or localhost
+    await navigator.clipboard.writeText(textFromCells(cells));
+  } catch {
+    copyMessage = showMessage('error', `The browser didn't allow copying. Use ${instead} instead.`);
+    return;
+  }
+  const text = `Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`;
+  // the progress of a run would replace it in the run bar
+  if (state.running) copyMessage = showMessage('info', text);
+  else status.textContent = text;
+}
+
+$('data-copy').addEventListener('click', () => {
+  const cells = gridCells(state.grid);
+  void copyTable(cells, cells.length - 1, 'Save data');
+});
+
 // ---------------------------------------------------------------- parameters tab
 
 function renderCategoryLists(): void {
@@ -1439,6 +1470,7 @@ function renderSolutionTab(): void {
   renderUsedOptions();
   renderOutOfDate();
   $<HTMLButtonElement>('solution-save').disabled = !solution;
+  $<HTMLButtonElement>('solution-copy').disabled = !solution;
   $('solution-data-file').textContent = solution ? `Data from file: ${solution.dataFile || '(typed in the table)'}` : '';
   $('tab-solution').textContent = solution && !solution.saved ? 'Solution*' : 'Solution';
   $('solution-status').textContent = solution ? (solution.saved ? 'Solution saved' : 'Solution loaded') : '';
@@ -1468,6 +1500,11 @@ $('solution-save').addEventListener('click', async () => {
     $('solution-status').textContent = '';
     reportError(error, 'Could not save the solution');
   }
+});
+
+$('solution-copy').addEventListener('click', () => {
+  const table = openTable();
+  if (table) void copyTable(screenTableCells(table), table.rows.length, 'Save solution');
 });
 
 // pyDEA asks before quitting with an unsaved solution

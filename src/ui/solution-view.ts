@@ -27,16 +27,21 @@ function bodyCell(cell: ScreenCell | null, column: number, numeric: boolean): HT
 }
 
 /** The table with its rows from `from` up to, but not including, `to`. */
-function drawRows(table: ScreenTable, caption: string, from: number, to: number): HTMLTableElement {
+function drawRows(table: ScreenTable, from: number, to: number): HTMLTableElement {
+  const rows = table.rows.slice(from, to);
+  // not the name of the table, which its box has: a screen reader would say it twice
+  const caption = `Rows ${from + 1} to ${from + rows.length} of ${table.rows.length}`;
   const head = el('thead');
   table.headings.forEach((row, i) => {
     const scope = i < table.headings.length - 1 ? 'colgroup' : 'col';
     head.append(el('tr', {}, ...row.map((heading) => headingCell(heading, scope))));
   });
+  // a heading over several columns is linked to them only through their group
+  const groups = table.headings.length > 1 ? table.headings[0]!.map(({ span }) => el('colgroup', { span })) : [];
   const numeric = table.headings.at(-1)?.map((heading) => heading.numeric) ?? [];
   const body = el('tbody');
-  for (const row of table.rows.slice(from, to)) body.append(el('tr', {}, ...row.map((cell, c) => bodyCell(cell, c, numeric[c] ?? false))));
-  return el('table', { className: 'sheet' }, el('caption', { className: 'visually-hidden' }, caption), head, body);
+  for (const row of rows) body.append(el('tr', {}, ...row.map((cell, c) => bodyCell(cell, c, numeric[c] ?? false))));
+  return el('table', { className: 'sheet' }, el('caption', { className: 'visually-hidden' }, caption), ...groups, head, body);
 }
 
 /** The table in its box, with its notes above it, and the pages and the meanings of its status words below. */
@@ -51,7 +56,7 @@ function drawTable(table: ScreenTable, label: string, name: string): Node[] {
   const next = el('button', { type: 'button' }, 'Next page');
   const position = el('span');
   const draw = () => {
-    box.replaceChildren(...notes, drawRows(table, name, (page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE));
+    box.replaceChildren(...notes, drawRows(table, (page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE));
     box.scrollTop = 0;
     previous.disabled = page === 1;
     next.disabled = page === pages;
@@ -76,7 +81,8 @@ let open: ScreenTable | null = null;
 /** The table on the open tab, with the rows of all its pages; null without a solution. */
 export const openTable = (): ScreenTable | null => open;
 
-export function renderSolution(container: HTMLElement, sheets: readonly OutputSheet[]): void {
+/** Shows the sheets, with the tab called `label` open if there is one, or else the first. */
+export function renderSolution(container: HTMLElement, sheets: readonly OutputSheet[], label?: string): void {
   if (!sheets.length) {
     shown = undefined;
     open = null;
@@ -87,6 +93,7 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
   shown = sheets;
 
   const tabs = screenTabs(sheets);
+  const first = Math.max(0, tabs.findIndex((tab) => tab.label === label));
   const tablist = el('div', { className: 'tabs sheet-tabs', role: 'tablist', 'aria-label': 'Solution sheets' });
   /** The model chosen on any tab; each tab that has it shows it. */
   let chosen: string | undefined;
@@ -101,9 +108,9 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
     const tabId = `sheet-tab-${i}`;
     const panelId = `sheet-panel-${i}`;
     tablist.append(
-      el('button', { type: 'button', role: 'tab', id: tabId, 'aria-controls': panelId, 'aria-selected': String(i === 0), tabindex: i === 0 ? 0 : -1 }, tab.label),
+      el('button', { type: 'button', role: 'tab', id: tabId, 'aria-controls': panelId, 'aria-selected': String(i === first), tabindex: i === first ? 0 : -1 }, tab.label),
     );
-    const panel = el('div', { role: 'tabpanel', id: panelId, 'aria-labelledby': tabId, hidden: i !== 0 });
+    const panel = el('div', { role: 'tabpanel', id: panelId, 'aria-labelledby': tabId, hidden: i !== first });
     const area = el('div');
     const radios = tab.models.map((model) => {
       const radio = el('input', { type: 'radio', name: `sheet-model-${i}` });
@@ -139,5 +146,5 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
 
   container.replaceChildren(tablist, ...panels.map(({ panel }) => panel));
   setUpTabs(tablist, (tab) => panels.find(({ panel }) => panel.id === tab.getAttribute('aria-controls'))?.show());
-  panels[0]!.show();
+  panels[first]!.show();
 }

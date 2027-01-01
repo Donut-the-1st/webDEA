@@ -34,12 +34,12 @@
             <span class="sep" aria-hidden="true"></span>
             <label>Example data
               <select id="sample">
-                <option value="">Choose…</option>
                 <option value="page181">Hospitals (14 DMUs)</option>
                 <option value="issue2">Issue #2 example (5 DMUs)</option>
                 <option value="book1">Book1 (1000 DMUs)</option>
               </select>
             </label>
+            <button type="button" id="load-sample">Load example</button>
           </div>
           <p class="muted privacy-note">All data is processed only on your computer</p>
           <p class="hint" id="paste-hint">You can also paste cells copied from Excel: click the cell where they should start, then press Ctrl+V (⌘V on a Mac).</p>
@@ -72,6 +72,8 @@
             To remove rows or columns, open <strong>Add or remove rows and columns</strong>: boxes to select them appear in the table.
           </p>
           <div class="paste-message" id="paste-message" role="status"></div>
+          <!-- for screen readers: the note above the column shows the same -->
+          <div class="visually-hidden" id="column-status" role="status"></div>
           <div class="table-wrap" id="data-table-wrap"></div>
           <nav class="pager" id="data-pager" aria-label="Data table pages"></nav>
         </div>

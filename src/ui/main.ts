@@ -15,7 +15,8 @@ import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
 import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
-import { DataTable } from './data-table.ts';
+import { DataTable, describeUnusable, unusable } from './data-table.ts';
+import type { Unusable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
   addColumns,
@@ -190,6 +191,7 @@ new ResizeObserver(([bar]) => {
 
 const table = new DataTable($('data-table-wrap'), $('data-pager'), {
   cell(row, column, text) {
+    const before = unusableColumns();
     const edit = setCell(state.grid, row, column, text);
     markDataModified();
     if (edit.namedRow !== undefined || edit.namedColumn !== undefined) {
@@ -203,6 +205,7 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     }
     // a column named by this edit has a new heading
     columnsChanged(edit.namedColumn === undefined ? [column] : undefined);
+    announceColumns(before, [column]);
   },
   name(row, text) {
     setName(state.grid, row, text);
@@ -210,9 +213,11 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     columnsChanged([]);
   },
   header(column, text) {
+    const before = unusableColumns();
     state.grid.categories[column] = text;
     markDataModified();
     columnsChanged();
+    announceColumns(before, [column]);
   },
   dmuHeader(text) {
     state.grid.dmuHeader = text;
@@ -301,6 +306,37 @@ function columnsChanged(edited?: readonly number[], renamed = false): void {
   renderAfterCategories();
 }
 
+/** What is wrong with each column, by its place. */
+const unusableColumns = (): (Unusable | null)[] => state.grid.categories.map((_, c) => unusable(state.grid, c, state.roles[c] ?? null));
+
+const sameProblem = (a: Unusable | null | undefined, b: Unusable | null | undefined): boolean => a?.stops === b?.stops && a?.reason === b?.reason;
+
+/** The columns that the status (#column-status) says became unusable, and why. */
+let announced = new Map<number, Unusable>();
+
+/**
+ * After an edit or a paste: tells a screen reader which columns became
+ * unusable, or for another reason than `before`; only those in `edited`, if
+ * it is given. Not in the run bar: on a small screen the text takes two lines
+ * there, and would move the Run button.
+ */
+function announceColumns(before: readonly (Unusable | null)[], edited?: readonly number[]): void {
+  // only a change, so that a screen reader isn't given the same sentence for every key
+  const changed = unusableColumns().flatMap((now, c) => (now && !sameProblem(now, before[c]) && (!edited || edited.includes(c)) ? [[c, now] as const] : []));
+  if (!changed.length) return;
+  announced = new Map(changed);
+  $('column-status').textContent = describeUnusable(changed.map(([, now]) => now));
+}
+
+/** Takes what the status says of columns away once it is no longer so, or is about columns that were replaced or removed. */
+function updateColumnStatus(replaced = false): void {
+  if (!announced.size) return;
+  const now = unusableColumns();
+  if (!replaced && [...announced].every(([c, problem]) => sameProblem(now[c], problem))) return;
+  $('column-status').textContent = '';
+  announced.clear();
+}
+
 function renderTable(): void {
   while (state.roles.length < state.grid.categories.length) state.roles.push(null);
   table.render(state.grid, state.roles);
@@ -363,6 +399,7 @@ function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean, source?: st
   savedWarning?.remove();
   savedWarning = null;
   showRunError('');
+  updateColumnStatus(true);
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
   claimNames(grid, state.roles);
@@ -635,6 +672,8 @@ $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
+  // WebKit takes the focus away at a click: a run that ends, and a question about the file, must know that the user is here
+  if (document.activeElement === document.body) input.focus({ preventScroll: true });
   const load = newLoad();
   try {
     await loadData(file, load, true);
@@ -799,6 +838,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
 /** Pastes a block into the table. The columns are checked and the page is drawn once, not for each cell. */
 function pasteBlock(row: number, column: number, block: string[][], width: number): void {
   const headings = [...state.grid.categories];
+  const before = unusableColumns();
   pasteCells(state.grid, row, column, block);
   // pasted, or given to a column without one (setCell)
   const newHeadings = (row < 0 && column + block[0]!.length > 0) || state.grid.categories.some((name, c) => name !== headings[c]);
@@ -811,6 +851,7 @@ function pasteBlock(row: number, column: number, block: string[][], width: numbe
   }
   renderTable();
   columnsChanged(newHeadings ? undefined : Array.from({ length: width }, (_, j) => column + j).filter((c) => c >= 0));
+  announceColumns(before);
 }
 
 interface Sample {
@@ -820,11 +861,10 @@ interface Sample {
   data: DeaData;
 }
 
-$<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
-  const select = event.target as HTMLSelectElement;
-  const key = select.value;
-  select.value = '';
-  if (!key || !confirmDiscardData()) return;
+// a button, because the arrow keys choose in the list on their way to an example
+$('load-sample').addEventListener('click', async () => {
+  const key = $<HTMLSelectElement>('sample').value;
+  if (!confirmDiscardData()) return;
   const load = newLoad();
   startLoad(load);
   const revision = state.dataRevision;
@@ -895,6 +935,7 @@ $('remove-columns').addEventListener('click', () => {
     // before another column can take the name
     if (state.params.CATEGORICAL_CATEGORY === own.name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
   }
+  updateColumnStatus(true);
   removeColumns(state.grid, removed);
   state.roles = state.roles.filter((_, c) => !removed.has(c));
   table.selectedColumns.clear();
@@ -1132,6 +1173,7 @@ $<HTMLInputElement>('tolerance').addEventListener('input', (event) => {
 
 /** After the data or the chosen columns changed. */
 function renderAfterCategories(): void {
+  updateColumnStatus();
   renderCategoryLists();
   renderOptions();
   renderChanges();
@@ -1393,6 +1435,41 @@ cancelButton.addEventListener('click', () => {
   client.cancel();
   status.textContent = 'Cancelled.';
 });
+/** When the focus was last moved to Cancel. */
+let cancelFocused = -Infinity;
+// the focus goes from one to the other, and a key that is held down, or pressed
+// twice on Run, must not press that one too
+for (const button of [runButton, cancelButton]) {
+  let ignored = false;
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (!event.repeat) ignored = button === cancelButton && performance.now() - cancelFocused < 500;
+    if (ignored || (event.repeat && event.key === 'Enter')) event.preventDefault();
+  });
+  // the space bar presses a button when it is let go
+  button.addEventListener('keyup', (event) => {
+    if (ignored && event.key === ' ') event.preventDefault();
+    ignored = false;
+  });
+}
+
+/** Whether a dialog is open. The focus goes back to where it was opened when it closes. */
+const dialogIsOpen = (): boolean => document.querySelector('dialog[open]') !== null;
+
+/** Whether the focus is on Run or Cancel, or nowhere: if not, the user moved it, and it stays. */
+function focusIsAtRun(): boolean {
+  if (dialogIsOpen()) return false;
+  const active = document.activeElement;
+  return !active || active === document.body || active === runButton || active === cancelButton;
+}
+
+/** Moves the focus. Run, Cancel and the error are always in view, so the page doesn't scroll for them. */
+function moveFocus(element: HTMLElement): void {
+  element.focus({ preventScroll: document.querySelector('.run-bar')!.contains(element) });
+}
+
+const openResultTab = () => document.querySelector<HTMLElement>('#solution-view [role="tab"][aria-selected="true"]');
+const runErrorText = (): HTMLElement => document.querySelector<HTMLElement>('#run-error .run-error-text')!;
 
 async function run(): Promise<void> {
   if (state.running) return;
@@ -1406,7 +1483,8 @@ async function run(): Promise<void> {
   }
   if (problem) {
     status.textContent = 'The run stopped with an error.';
-    return showRunError(problem);
+    showRunError(problem);
+    return moveFocus(runErrorText());
   }
   // only now, as the messages can still apply when a run is stopped
   clearMessages();
@@ -1419,8 +1497,13 @@ async function run(): Promise<void> {
   if (categorical) categories.push(categorical);
   const key = { data: dataKey(state.grid, categories), settings: settingsKey(params) };
   state.running = true;
-  runButton.disabled = true;
   cancelButton.disabled = false;
+  // before Run is disabled, as a button loses the focus when it is
+  moveFocus(cancelButton);
+  cancelFocused = performance.now();
+  runButton.disabled = true;
+  /** Where the focus goes at the end. */
+  let next: () => HTMLElement = () => runButton;
   progress.value = 0;
   status.textContent = 'Solving…';
   const started = performance.now();
@@ -1438,8 +1521,13 @@ async function run(): Promise<void> {
     progress.value = 1;
     // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
     state.solution = { sheets: result.sheets, params, dataFile, saved: false, categories, key };
-    renderSolutionTab();
-    mainTabs.select($('tab-solution'));
+    // the results are drawn again: who is in them stays on the tab with the same name
+    const openTab = $('solution-view').contains(document.activeElement) ? openResultTab()?.textContent : undefined;
+    renderSolutionTab(openTab ?? undefined);
+    // a user who is on the Data tab stays there, also in a dialog, which during a
+    // run can only be one of that tab; the status and the other tab's * say that there are results
+    if (!dialogIsOpen() && !$('panel-data').contains(document.activeElement)) mainTabs.select($('tab-solution'));
+    next = () => openResultTab() ?? $('tab-solution');
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
     for (const warning of result.warnings) showMessage('warning', warning);
     for (const error of result.errors) showMessage('error', error);
@@ -1449,10 +1537,12 @@ async function run(): Promise<void> {
     else {
       status.textContent = 'The run stopped with an error.';
       showRunError(withPlace(errorText(error, 'The run failed')));
+      next = runErrorText;
     }
   } finally {
     state.running = false;
     runButton.disabled = false;
+    if (focusIsAtRun()) moveFocus(next());
     cancelButton.disabled = true;
   }
 }
@@ -1513,9 +1603,10 @@ function renderUsedOptions(): void {
   line.textContent = used.length ? `Advanced options used: ${used.join(', ')}` : '';
 }
 
-function renderSolutionTab(): void {
+/** `openTab` is the result tab to open, if there is one with this name. */
+function renderSolutionTab(openTab?: string): void {
   const solution = state.solution;
-  renderSolution($('solution-view'), solution?.sheets ?? []);
+  renderSolution($('solution-view'), solution?.sheets ?? [], openTab);
   renderUsedOptions();
   renderOutOfDate();
   $<HTMLButtonElement>('solution-save').disabled = !solution;

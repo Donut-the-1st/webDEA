@@ -4,6 +4,8 @@
   --bg: #fff;
   --panel: #f6f8fa;
   --border: #d1d9e0;
+  /* of text boxes, lists and buttons: at least 3:1 against their inside and what is around them */
+  --control-border: #818b98;
   --accent: #0969da;
   --accent-text: #fff;
   --zero-bg: #fff1cc;
@@ -23,6 +25,7 @@
     --bg: #0d1117;
     --panel: #151b23;
     --border: #3d444d;
+    --control-border: #6e7681;
     --accent: #4493f8;
     --accent-text: #0d1117;
     --zero-bg: #3b2e00;
@@ -55,14 +58,14 @@ a { color: var(--accent); }
 
 button, .button, select, input, textarea { font: inherit; color: inherit; }
 button, .button {
-  display: inline-block; padding: 0.35rem 0.9rem; border: 1px solid var(--border); border-radius: 6px;
+  display: inline-block; padding: 0.35rem 0.9rem; border: 1px solid var(--control-border); border-radius: 6px;
   background: var(--panel); cursor: pointer;
 }
 .button:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
 input[type='text'], input[type='number'], select, textarea {
-  background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0.2rem 0.35rem;
+  background: var(--bg); border: 1px solid var(--control-border); border-radius: 4px; padding: 0.2rem 0.35rem;
 }
 input[type='number'] { width: 5rem; }
 textarea { width: 100%; font-family: ui-monospace, monospace; }
@@ -82,7 +85,7 @@ fieldset label.opt[hidden] { display: none; }
 .advanced p.small { margin: 0.25rem 0 0.5rem; }
 .advanced .on { color: var(--muted); font-weight: 400; }
 legend { font-weight: 600; }
-.field { margin: 0.5rem 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.field { margin: 0.5rem 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .field.weights { display: block; margin-bottom: 1rem; }
 .field.weights label { display: block; font-weight: 600; }
 .field.weights .muted { display: block; margin-bottom: 0.25rem; }
@@ -99,7 +102,7 @@ input:disabled + * , label:has(input:disabled) { color: var(--muted); }
 
 .toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem; }
 .toolbar .sep { width: 0.5rem; }
-.file-name { margin: 0.25rem 0 0.5rem; font-weight: 600; }
+.file-name { margin: 0.25rem 0 0.5rem; font-weight: 600; overflow-wrap: anywhere; }
 .used-options { margin: 0.25rem 0 0.5rem; overflow-wrap: anywhere; }
 .out-of-date {
   margin: 0.5rem 0; padding: 0.5rem 0.75rem; background: var(--zero-bg);
@@ -149,7 +152,7 @@ table.categories thead th:first-child { width: 100%; }
 table.categories th[scope='row'] { overflow-wrap: anywhere; }
 @media (max-width: 30rem) { table.categories th, table.categories td { padding: 0.2rem 0.1rem; font-size: 0.75rem; } }
 
-ul.errors { color: var(--invalid-text); margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; }
+ul.errors { color: var(--invalid-text); margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; overflow-wrap: anywhere; }
 
 table.sheet th, table.sheet td { border-bottom: 1px solid var(--border); padding: 0.25rem 0.8rem; text-align: left; white-space: nowrap; }
 table.sheet thead th, table.sheet thead td { background: var(--panel); }
@@ -164,6 +167,8 @@ table.sheet .num { text-align: right; }
   padding: 0.6rem 1.25rem; background: var(--panel); border-top: 1px solid var(--border); z-index: 5;
 }
 .run-bar progress { width: 14rem; }
+/* a long name of a file or a column is broken */
+#status, .message { overflow-wrap: anywhere; }
 .run-error {
   flex-basis: 100%; display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem;
   background: var(--invalid-bg); color: var(--invalid-text); border-left: 5px solid var(--invalid-text); border-radius: 6px;
@@ -184,7 +189,7 @@ table.sheet .num { text-align: right; }
 
 footer { margin-top: 1.5rem; font-size: 0.875rem; }
 
-dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 30rem; }
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 30rem; overflow-wrap: anywhere; }
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 dialog select, dialog input[type='text'] { display: block; margin: 0.5rem 0 1rem; width: 100%; }
 .privacy-note { margin: 0.25rem 0 0; }

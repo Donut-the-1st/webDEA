@@ -7,6 +7,7 @@
  * "Add or remove rows and columns" panel is open. The table holds no state of its own beyond the page and the
  * selection: the controller owns the grid and is told about every edit.
  */
+import { shortList } from '../io/read-data.ts';
 import { cellsFromText } from './clipboard.ts';
 import { el } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, isUnnamed, letterOf, markedProblem, pageCount, tableRow } from './grid.ts';
@@ -39,6 +40,50 @@ function stopText(grid: Grid, c: number, marked: 'heading' | 'cells'): { short: 
   return { short, full: 'This column is chosen and its heading can\'t be used, so a run stops' };
 }
 
+/** Whether a column has neither a heading nor data, so that there is nothing to say about it. */
+function isUnused(grid: Grid, c: number): boolean {
+  return (grid.categories[c] ?? '').trim() === '' && grid.rows.every((_, r) => cell(grid, r, c).trim() === '');
+}
+
+/** Why a column can't be used: the note below its "Use as" list. */
+export interface Unusable {
+  /** The column is chosen, so a run stops. */
+  stops: boolean;
+  reason: string;
+  /** What a message calls the column. */
+  name: string;
+}
+
+/** Why a column can't be used, or null if it can, or is only empty. */
+export function unusable(grid: Grid, c: number, role: ColumnUse | null): Unusable | null {
+  const marked = markedProblem(grid, c, role);
+  const problem = role ? null : columnProblem(grid, c);
+  const reason = marked ? stopText(grid, c, marked).short : problem && shortProblem(problem);
+  if (!reason || reason === 'no data' || isUnused(grid, c)) return null;
+  // a heading that can't be used is no name for the column
+  const name = reason === 'check its cells' ? grid.categories[c]!.trim() : letterOf(grid, c);
+  return { stops: marked !== null, reason, name };
+}
+
+const PLURAL: Record<string, string> = { 'check its cells': 'check their cells', 'check its name': 'check their names', 'no heading': 'no headings' };
+
+/** What the status says of columns that became unusable: a sentence for each reason, those that stop the run first. */
+export function describeUnusable(columns: readonly Unusable[]): string {
+  const sentences: string[] = [];
+  for (const stops of [true, false]) {
+    const group = columns.filter((column) => column.stops === stops);
+    for (const reason of new Set(group.map((column) => column.reason))) {
+      const names = group.filter((column) => column.reason === reason).map(({ name }) => name);
+      sentences.push(
+        names.length === 1
+          ? `Column ${names[0]} ${stops ? 'stops the run' : "can't be used"}: ${reason}.`
+          : `Columns ${shortList(names)} ${stops ? 'stop the run' : "can't be used"}: ${PLURAL[reason] ?? reason}.`,
+      );
+    }
+  }
+  return sentences.join(' ');
+}
+
 const KIND_TITLE = { zero: 'Zero value', invalid: 'Negative or not a number', valid: '', empty: '' };
 
 export class DataTable {
@@ -52,6 +97,12 @@ export class DataTable {
   private readonly wrap: HTMLElement;
   private readonly pager: HTMLElement;
   private readonly events: TableEvents;
+  /** The fixed headings cover the top of the box: a cell that gets the focus is scrolled clear of them. Their height changes with the boxes and notes in them. */
+  private readonly headingsResized = new ResizeObserver(() => {
+    const height = this.wrap.querySelector('thead')?.getBoundingClientRect().height;
+    // not while the tab is hidden. A little more than the headings: WebKit brings only the text of a cell in view, not its edge
+    if (height) this.wrap.style.scrollPaddingTop = `${height + 8}px`;
+  });
 
   constructor(wrap: HTMLElement, pager: HTMLElement, events: TableEvents) {
     this.wrap = wrap;
@@ -112,6 +163,8 @@ export class DataTable {
       body,
     );
     this.wrap.replaceChildren(table);
+    this.headingsResized.disconnect();
+    this.headingsResized.observe(table.tHead!);
     this.renderPager();
   }
 
@@ -191,10 +244,8 @@ export class DataTable {
     );
     const nodes: Node[] = [select];
     // the reason is visible, not only in a tooltip
-    // a column with no name and no data is simply unused: no note
-    const unused = (this.grid.categories[c] ?? '').trim() === '' && this.grid.rows.every((_, r) => cell(this.grid, r, c).trim() === '');
     if (stop) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop.full }, `Run stops: ${stop.short}`));
-    else if (unusable && unused) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
+    else if (unusable && isUnused(this.grid, c)) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
     else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: unusable }, `Can't use: ${shortProblem(unusable)}`));
     return nodes;
   }

@@ -2058,6 +2058,131 @@ test('a large run shows progress and can be cancelled, and the next run works', 
   await expect(page.getByRole('tab', { name: 'Peers' })).toBeVisible();
 });
 
+/** The scores of the one model in a saved xlsx solution file. */
+async function savedScores(page: Page, fileName: string): Promise<Map<string, number>> {
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save solution' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe(fileName);
+  const rows = (await readXlsxFile(await bytesOf(download))).find((s) => s.sheet === 'EfficiencyScores')!.data;
+  return new Map(rows.filter((r): r is [string, number] => typeof r[0] === 'string' && typeof r[1] === 'number').map((r) => [r[0], r[1]]));
+}
+
+/** Solves Hospitals, then starts a long run of Book1 and cancels it. `before` is called once Book1 is loaded. */
+async function solveThenCancel(page: Page, before: () => Promise<unknown>): Promise<void> {
+  await open(page);
+  await page.locator('#sample').selectOption('page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  await runAndWait(page);
+  await page.getByRole('tab', { name: 'Data', exact: true }).click();
+  await page.locator('#sample').selectOption('book1');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+  await page.locator('input[name="orientation"][value="both"]').check();
+  await before();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#status')).toHaveText(/^Solving: \d+ of 8000 LPs$/, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#status')).toHaveText('Cancelled.');
+}
+
+/** Saves the Hospitals results that are still on the page, then runs Book1 with one model. */
+async function saveAndRunAgain(page: Page): Promise<void> {
+  const reference = JSON.parse(fs.readFileSync(path.join(root, 'tests/reference/pydea/env_rts_page181/reference.json'), 'utf8')) as {
+    models: { model: string; dmus: { name: string; efficiency: number }[] }[];
+  };
+  const { dmus } = reference.models.find((m) => m.model === 'input orientation, VRS')!;
+  await page.getByRole('tab', { name: 'Solution*' }).click();
+  const scores = await savedScores(page, 'page181_result.xlsx');
+  expect([...scores.keys()].sort()).toEqual(dmus.map((d) => d.name).sort());
+  for (const d of dmus) expect(Math.abs(scores.get(d.name)! - d.efficiency)).toBeLessThanOrEqual(1e-9);
+
+  for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).uncheck();
+  await page.locator('input[name="orientation"][value="input"]').check();
+  await runAndWait(page);
+  await expect(page.locator('#solution-data-file')).toHaveText('Data from file: book1.csv');
+}
+
+test('after Cancel, saving and running work without a connection', async ({ page, context }) => {
+  await solveThenCancel(page, async () => {
+    await context.setOffline(true);
+    // not '**/*': in WebKit that also stops blob: addresses, which need no connection
+    await page.route(/^https?:/, (route) => route.abort());
+  });
+  await saveAndRunAgain(page);
+});
+
+test('after Cancel, a run works when the worker and solver files have gone from the site', async ({ page }) => {
+  await solveThenCancel(page, () => page.route(/solver\.worker.*\.js|\.wasm/, (route) => route.fulfill({ status: 404, body: 'Not found' })));
+  await saveAndRunAgain(page);
+});
+
+for (const again of ['after', 'before']) {
+  test(`Cancel before the solver has loaded: a Run pressed ${again} it has loaded works`, async ({ page }) => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\.wasm/, async (route) => {
+      await released;
+      await route.continue().catch(() => {}); // the worker that asked may be gone
+    });
+    await page.goto('./');
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+    const run = page.getByRole('button', { name: 'Run', exact: true });
+    await run.click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('#status')).toHaveText('Cancelled.');
+    await expect(run).toBeEnabled();
+    if (again === 'before') await run.click();
+    release();
+    if (again === 'after') {
+      await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\./);
+      await run.click();
+    }
+    await expect(page.locator('#status')).toHaveText(/^Solved 1 model in/, { timeout: 60_000 });
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
+  });
+}
+
+for (const [what, files] of [['worker', /solver\.worker.*\.js/], ['solver', /\.wasm/]] as const) {
+  test(`a ${what} that can't be downloaded is reported, and the next Run downloads it again`, async ({ page }) => {
+    await page.route(files, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+    await page.goto('./');
+    const alerts = page.getByRole('alert').filter({ hasText: /\S/ });
+    await expect(alerts).toHaveText(/The solver could not be loaded: .*could not be downloaded \(HTTP status 404\)/);
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#run-error')).toContainText('The run failed');
+    await expect(page.locator('#run-error')).toContainText('could not be downloaded');
+    await page.unroute(files);
+    await runAndWait(page);
+    await expect(page.locator('#run-error')).toHaveText('');
+  });
+}
+
+test('the solver loads when the server gives its file another type', async ({ page }) => {
+  await page.route(/\.wasm/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-type': 'application/octet-stream' } });
+  });
+  await open(page);
+  await page.locator('#sample').selectOption('page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  await runAndWait(page);
+});
+
+test('a page in place of the worker script is not kept: the next Run downloads the script again', async ({ page }) => {
+  // such as the sign-in page of a wireless network, which comes with status 200
+  await page.route(/solver\.worker.*\.js/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>Sign in</p>' }));
+  await page.goto('./');
+  await expect(page.locator('#messages')).toContainText('The solver could not be loaded');
+  await page.unroute(/solver\.worker.*\.js/);
+  await page.locator('#sample').selectOption('page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  await runAndWait(page);
+});
+
 const headingLine = (letter: string) => `Column ${letter} has values but no heading. Type a heading to use it.`;
 
 test('a column with values but no heading is named, and can be used once a heading is typed', async ({ page }) => {

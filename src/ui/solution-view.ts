@@ -33,10 +33,12 @@ function drawRows(table: ScreenTable, caption: string, from: number, to: number)
     const scope = i < table.headings.length - 1 ? 'colgroup' : 'col';
     head.append(el('tr', {}, ...row.map((heading) => headingCell(heading, scope))));
   });
+  // a heading over several columns is linked to them only through their group
+  const groups = table.headings.length > 1 ? table.headings[0]!.map(({ span }) => el('colgroup', { span })) : [];
   const numeric = table.headings.at(-1)?.map((heading) => heading.numeric) ?? [];
   const body = el('tbody');
   for (const row of table.rows.slice(from, to)) body.append(el('tr', {}, ...row.map((cell, c) => bodyCell(cell, c, numeric[c] ?? false))));
-  return el('table', { className: 'sheet' }, el('caption', { className: 'visually-hidden' }, caption), head, body);
+  return el('table', { className: 'sheet' }, el('caption', { className: 'visually-hidden' }, caption), ...groups, head, body);
 }
 
 /** The table in its box, with its notes above it, and the pages and the meanings of its status words below. */

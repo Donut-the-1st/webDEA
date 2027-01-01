@@ -5,7 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { open } from './page.ts';
+import { chooseExample, csvFile, open, openAdvanced, runAndWait } from './page.ts';
 
 const status = (page: Page) => page.locator('#status');
 
@@ -46,5 +46,30 @@ test.describe('the examples', () => {
     await loadButton(page).click();
     await expect(fileName(page)).toHaveText('File: issue2.csv');
     await expect(list(page)).toHaveValue('issue2');
+  });
+});
+
+test.describe('the result tables', () => {
+  test('each heading of an orientation belongs to its columns', async ({ page }) => {
+    await open(page);
+    await chooseExample(page, 'page181');
+    await expect(status(page)).toHaveText(/^Loaded the example Hospitals/);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await page.locator('input[name="rts"][value="VRS"]').check();
+    await page.locator('input[name="orientation"][value="both"]').check();
+    await runAndWait(page);
+    const table = page.getByRole('region', { name: 'Efficiency', exact: true }).locator('table');
+    const { groups, headings, columns } = await table.evaluate((element: HTMLTableElement) => ({
+      groups: [...element.querySelectorAll(':scope > colgroup')].map((group) => (group as HTMLTableColElement).span),
+      headings: [...element.tHead!.rows[0]!.cells].map((cell) => ({ text: cell.textContent, span: cell.colSpan })),
+      columns: element.tHead!.rows[1]!.cells.length,
+    }));
+    expect(headings.filter(({ text }) => text).map(({ text }) => text)).toEqual(['Input orientation', 'Output orientation', 'Input orientation', 'Output orientation']);
+    // a heading with scope="colgroup" is linked to the columns of the group it starts in
+    expect(groups).toEqual(headings.map(({ span }) => span));
+    expect(groups.reduce((sum, span) => sum + span, 0)).toBe(columns);
+    // a table with one row of headings needs no groups
+    await page.locator('#solution-view').getByRole('tab', { name: 'Parameters', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Parameters', exact: true }).locator('colgroup')).toHaveCount(0);
   });
 });

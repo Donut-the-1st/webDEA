@@ -39,6 +39,27 @@ function stopText(grid: Grid, c: number, marked: 'heading' | 'cells'): { short: 
   return { short, full: 'This column is chosen and its heading can\'t be used, so a run stops' };
 }
 
+/** Whether a column has neither a heading nor data, so that there is nothing to say about it. */
+function isUnused(grid: Grid, c: number): boolean {
+  return (grid.categories[c] ?? '').trim() === '' && grid.rows.every((_, r) => cell(grid, r, c).trim() === '');
+}
+
+/**
+ * What the status says when a column becomes unusable: the note below its
+ * "Use as" list in a sentence. `problem` stays the same while the column is
+ * renamed. Null if the column can be used or is only empty.
+ */
+export function describeUnusable(grid: Grid, c: number, role: ColumnUse | null): { problem: string; text: string } | null {
+  const marked = markedProblem(grid, c, role);
+  const unusable = role ? null : columnProblem(grid, c);
+  const reason = marked ? stopText(grid, c, marked).short : unusable && shortProblem(unusable);
+  if (!reason || reason === 'no data' || isUnused(grid, c)) return null;
+  // a heading that can't be used is no name for the column
+  const name = reason === 'check its cells' ? grid.categories[c]!.trim() : letterOf(grid, c);
+  const problem = `${marked ? 'stops the run' : "can't be used"}: ${reason}.`;
+  return { problem, text: `Column ${name} ${problem}` };
+}
+
 const KIND_TITLE = { zero: 'Zero value', invalid: 'Negative or not a number', valid: '', empty: '' };
 
 export class DataTable {
@@ -199,10 +220,8 @@ export class DataTable {
     );
     const nodes: Node[] = [select];
     // the reason is visible, not only in a tooltip
-    // a column with no name and no data is simply unused: no note
-    const unused = (this.grid.categories[c] ?? '').trim() === '' && this.grid.rows.every((_, r) => cell(this.grid, r, c).trim() === '');
     if (stop) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop.full }, `Run stops: ${stop.short}`));
-    else if (unusable && unused) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
+    else if (unusable && isUnused(this.grid, c)) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
     else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: unusable }, `Can't use: ${shortProblem(unusable)}`));
     return nodes;
   }

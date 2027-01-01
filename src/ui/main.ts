@@ -15,7 +15,7 @@ import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
 import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
-import { DataTable } from './data-table.ts';
+import { DataTable, describeUnusable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
   addColumns,
@@ -190,6 +190,7 @@ new ResizeObserver(([bar]) => {
 
 const table = new DataTable($('data-table-wrap'), $('data-pager'), {
   cell(row, column, text) {
+    const before = unusableNow(column);
     const edit = setCell(state.grid, row, column, text);
     markDataModified();
     if (edit.namedRow !== undefined || edit.namedColumn !== undefined) {
@@ -203,6 +204,7 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     }
     // a column named by this edit has a new heading
     columnsChanged(edit.namedColumn === undefined ? [column] : undefined);
+    announceColumn(column, before);
   },
   name(row, text) {
     setName(state.grid, row, text);
@@ -210,9 +212,11 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     columnsChanged([]);
   },
   header(column, text) {
+    const before = unusableNow(column);
     state.grid.categories[column] = text;
     markDataModified();
     columnsChanged();
+    announceColumn(column, before);
   },
   dmuHeader(text) {
     state.grid.dmuHeader = text;
@@ -301,6 +305,31 @@ function columnsChanged(edited?: readonly number[], renamed = false): void {
   renderAfterCategories();
 }
 
+const unusableNow = (column: number) => (column < state.grid.categories.length ? describeUnusable(state.grid, column, state.roles[column] ?? null) : null);
+
+/** The column that the status (#column-status) says became unusable, and why. */
+let announced: { column: number; problem: string } | null = null;
+
+/**
+ * After an edit of a column: tells a screen reader if it became unusable, or
+ * for another reason than `before`. Not in the run bar: on a small screen the
+ * sentence takes two lines there, and would move the Run button.
+ */
+function announceColumn(column: number, before: ReturnType<typeof describeUnusable>): void {
+  const now = unusableNow(column);
+  // only a change, so that a screen reader isn't given the same sentence for every key
+  if (!now || now.problem === before?.problem) return;
+  announced = { column, problem: now.problem };
+  $('column-status').textContent = now.text;
+}
+
+/** Takes what the status says of a column away once it is no longer so, or is about data that was replaced. */
+function updateColumnStatus(replaced = false): void {
+  if (!announced || (!replaced && unusableNow(announced.column)?.problem === announced.problem)) return;
+  $('column-status').textContent = '';
+  announced = null;
+}
+
 function renderTable(): void {
   while (state.roles.length < state.grid.categories.length) state.roles.push(null);
   table.render(state.grid, state.roles);
@@ -363,6 +392,7 @@ function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean, source?: st
   savedWarning?.remove();
   savedWarning = null;
   showRunError('');
+  updateColumnStatus(true);
   state.grid = grid;
   state.roles = grid.categories.map(() => null);
   claimNames(grid, state.roles);
@@ -1131,6 +1161,7 @@ $<HTMLInputElement>('tolerance').addEventListener('input', (event) => {
 
 /** After the data or the chosen columns changed. */
 function renderAfterCategories(): void {
+  updateColumnStatus();
   renderCategoryLists();
   renderOptions();
   renderChanges();

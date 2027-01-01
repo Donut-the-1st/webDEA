@@ -419,3 +419,96 @@ test('a cell that gets the focus is not behind the fixed headings of the table',
   await expect(box).toContainText("Can't use: check its cells");
   await goUp();
 });
+
+test.describe('a column that becomes unusable', () => {
+  /** Read out by a screen reader, and not shown: the note above the column is. */
+  const columnStatus = (page: Page) => page.locator('#column-status');
+
+  const cellInput = (page: Page, row: number, column: number) => page.locator(`input[data-kind="cell"][data-row="${row}"][data-column="${column}"]`);
+
+  /** Loads data, and keeps a list of what is written in the columns' status from then on. */
+  async function load(page: Page): Promise<() => Promise<string[]>> {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,Staff,Beds,Patients\nA,20,15,10\nB,19,13,15\n'));
+    await expect(status(page)).toHaveText('Loaded data.csv: 2 DMUs.');
+    await expect(columnStatus(page)).toHaveRole('status');
+    await columnStatus(page).evaluate((element) => {
+      const written: string[] = [];
+      Object.assign(window, { written });
+      new MutationObserver(() => written.push(element.textContent)).observe(element, { childList: true, characterData: true, subtree: true });
+    });
+    return () => page.evaluate(() => (window as unknown as { written: string[] }).written);
+  }
+
+  test('the status says so once, and again only after it was usable', async ({ page }) => {
+    const written = await load(page);
+    const unusable = "Column Beds can't be used: check its cells.";
+    await cellInput(page, 0, 1).fill('x');
+    await expect(columnStatus(page)).toHaveText(unusable);
+    await cellInput(page, 0, 1).fill('-5');
+    await cellInput(page, 1, 1).fill('y');
+    expect(await written()).toEqual([unusable]);
+    // it is not true any more
+    await cellInput(page, 0, 1).fill('5');
+    expect(await written()).toEqual([unusable]);
+    await cellInput(page, 1, 1).fill('6');
+    await expect(columnStatus(page)).toHaveText('');
+    await cellInput(page, 1, 1).fill('y');
+    await expect(columnStatus(page)).toHaveText(unusable);
+    expect(await written()).toEqual([unusable, '', unusable]);
+  });
+
+  test('a chosen column stops the run', async ({ page }) => {
+    const written = await load(page);
+    await page.getByRole('combobox', { name: 'Use Beds as' }).selectOption('Input');
+    await cellInput(page, 0, 1).fill('x');
+    await expect(columnStatus(page)).toHaveText('Column Beds stops the run: check its cells.');
+    await cellInput(page, 0, 1).fill('y');
+    expect(await written()).toEqual(['Column Beds stops the run: check its cells.']);
+  });
+
+  test('renaming the column repeats nothing, and the message goes when the column is not used any more', async ({ page }) => {
+    const written = await load(page);
+    await page.getByRole('combobox', { name: 'Use Beds as' }).selectOption('Input');
+    await cellInput(page, 0, 1).fill('x');
+    const stops = 'Column Beds stops the run: check its cells.';
+    await expect(columnStatus(page)).toHaveText(stops);
+    const heading = page.locator('input[data-kind="header"][data-column="1"]');
+    await heading.press('End');
+    await heading.pressSequentially(' in use');
+    expect(await written()).toEqual([stops]);
+    await page.getByRole('combobox', { name: 'Use Beds in use as' }).selectOption('Not used');
+    expect(await written()).toEqual([stops, '']);
+  });
+
+  test('a heading that can\'t be used is named by its column\'s letter', async ({ page }) => {
+    const written = await load(page);
+    const heading = page.locator('input[data-kind="header"][data-column="1"]');
+    await heading.fill('');
+    await heading.pressSequentially('12');
+    await expect(columnStatus(page)).toHaveText("Column C can't be used: check its name.");
+    await heading.press('End');
+    await heading.pressSequentially(' beds');
+    await expect(columnStatus(page)).toHaveText('');
+    // one message while the number was typed, not one for each key
+    expect((await written()).filter((text) => text.includes('check its name'))).toHaveLength(1);
+  });
+
+  test('a load or a new column says nothing of its columns', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    const written = await load(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,Staff,Beds\nA,x,y\nB,1,2\n'));
+    await expect(page.locator('input[data-kind="header"]')).toHaveCount(2);
+    await page.locator('#modify-table > summary').click();
+    await page.getByRole('button', { name: 'Add columns' }).click();
+    await page.locator('input[data-kind="header"][data-column="2"]').pressSequentially('Cost');
+    await cellInput(page, 0, 2).fill('5');
+    expect(await written()).toEqual([]);
+    // what was said of a column goes with its data, also if the new column has the same problem
+    await cellInput(page, 1, 1).fill('');
+    await cellInput(page, 1, 2).fill('z');
+    await expect(columnStatus(page)).toHaveText("Column Cost can't be used: check its cells.");
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,A,B,C\nA,1,1,x\nB,1,2,1\n'));
+    await expect(columnStatus(page)).toHaveText('');
+  });
+});

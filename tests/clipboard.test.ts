@@ -3,6 +3,7 @@
  * text and writing the text to copy (src/ui/clipboard.ts), and putting the
  * cells in the table (src/ui/grid.ts).
  */
+import fs from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { cellsFromText, decimalExample, gridCells, pasteMark, readBlock, readPasted, screenTableCells, textFromCells } from '../src/ui/clipboard.ts';
 import { addRows, cell, claimNames, columnProblem, emptyGrid, gridFromCells, gridFromTable, gridToInput, gridToSave, letterOf, nameProblems, pasteCells, setCell, setName, unheadedLetters } from '../src/ui/grid.ts';
@@ -27,6 +28,34 @@ describe('cellsFromText', () => {
     expect(cellsFromText('5"\t"a""\tb\n""\tx\n')).toEqual([['5"', '"a""', 'b'], ['', 'x']]);
     expect(cellsFromText('"a\n""b""\tc"\t"d\n"\n')).toEqual([['a\n"b"\tc', 'd\n']]);
     expect(cellsFromText('"a"\n')).toEqual([['a']]);
+  });
+
+  test('the cells of a range that Excel copied', () => {
+    const { text } = JSON.parse(fs.readFileSync(new URL('./fixtures/excel-copied.json', import.meta.url), 'utf8')) as { text: string[] };
+    expect(cellsFromText(text.join(''))).toEqual([
+      ['DMU', 'Staff', 'Share', 'Money', 'Note', ''],
+      // 0.3333 and 1234, as they were shown
+      ['M\u0101ori', '1.5', '0.33', '1,234', 'line 1\nline 2', ''],
+      ['"North" ward', '-2.25', '', '1,234,567.5', 'a\tb', ''],
+      ['"B', '0.1', '12.00', '', '5"', ''],
+      // Excel copies the quotes of this name as they are, like those that other programs put around a cell
+      ['South', '0.0000001', '0.50', '7', 'say "hi"\nthere', ''],
+      ['=1+1', '3', '0.25', '8', 'x, y', ''],
+      ['"C', '1', '2', '3', 'x', ''],
+      ['6"', '4', '5', '6', 'y', ''],
+      ['', '', '', '', '', ''],
+    ]);
+  });
+
+  test('a quote that is closed in another cell is an ordinary character if every line then has the cells of the first row', () => {
+    expect(cellsFromText('N\tX\n"B\t5"\n')).toEqual([['N', 'X'], ['"B', '5"']]);
+    expect(cellsFromText('N\tX\n"B\t1\nC\t2\n5"\t3\n')).toEqual([['N', 'X'], ['"B', '1'], ['C', '2'], ['5"', '3']]);
+    // these are quotes around a cell
+    expect(cellsFromText('N\tX\n"a\tb"\t1\n')).toEqual([['N', 'X'], ['a\tb', '1']]);
+    expect(cellsFromText('N\tX\n1\t"a\nb"\n')).toEqual([['N', 'X'], ['1', 'a\nb']]);
+    expect(cellsFromText('"a\nb"\n"c\nd"\n')).toEqual([['a\nb'], ['c\nd']]);
+    // the first cell has quotes, so the program puts them around cells
+    expect(cellsFromText('"N"\tX\n"a\tb\nc"\t1\n')).toEqual([['N', 'X'], ['a\tb\nc', '1']]);
   });
 
   test('many quotes without a partner are read in a time that grows with the text only', () => {
@@ -83,6 +112,12 @@ describe('textFromCells', () => {
     const column = texts.map((text) => [text, 'x']);
     expect(cellsFromText(textFromCells(column))).toEqual(column);
     expect(cellsFromText(textFromCells([texts, texts]))).toEqual([texts, texts]);
+    // without a mark, the lines of these look like rows
+    for (const text of ['a\tb\nc', 'x\ty']) {
+      const table = [['N', 'X', 'Y'], [text, 'l1\nl2', 'z'], ['k', text, 'l1\nl2']];
+      expect(cellsFromText(textFromCells(table))).toEqual(table);
+      expect(cellsFromText(textFromCells(table.map((row) => row.slice(0, 2))))).toEqual(table.map((row) => row.slice(0, 2)));
+    }
     expect(cellsFromText(textFromCells(texts.map((text) => [text])))).toEqual(texts.map((text) => [text]));
   });
 });

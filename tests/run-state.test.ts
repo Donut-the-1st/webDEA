@@ -136,6 +136,18 @@ describe('dataKey', () => {
     expect(key(grid)).toBe(key(small()));
   });
 
+  test('another column with the same heading does not stand in for a chosen one that lost its heading', () => {
+    const columns = ['I1', 'O1', 'I1'];
+    const grid = table([['A', '1', '3', '1'], ['B', '4', '1', '4']], columns);
+    const before = key(grid);
+    grid.categories[0] = '';
+    claimNames(grid, ['input', 'output', null], [0]);
+    expect(key(grid)).not.toBe(before);
+    grid.categories[0] = 'I1';
+    claimNames(grid, ['input', 'output', null], [0]);
+    expect(key(grid)).toBe(before);
+  });
+
   test.each([
     [1000, 50],
     [5000, 250],

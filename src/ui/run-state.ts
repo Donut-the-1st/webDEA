@@ -46,10 +46,15 @@ export function settingsKey(params: Parameters): string {
   return JSON.stringify(PARAMETER_NAMES.filter((name) => name !== 'DATA_FILE' && name !== 'OUTPUT_FILE').map((name) => p[name]));
 }
 
-/** The column that a run is given under this name, or else one with this heading; undefined if there is none. */
+/**
+ * The column that a run is given under this name, or else the first with this
+ * heading; undefined if there is none. A column that has the name but lost its
+ * heading stops a run, so another with the heading does not stand in for it.
+ */
 function columnOf(grid: Grid, headings: readonly string[], category: string): number | undefined {
-  const columns = headings.flatMap((heading, c) => (heading === category ? [c] : []));
-  return columns.find((c) => grid.names?.[c]?.held && grid.names[c]!.name === category) ?? columns[0];
+  const holder = grid.names?.findIndex((own) => own?.held && own.name === category) ?? -1;
+  const column = holder < 0 ? headings.indexOf(category) : holder;
+  return headings[column] === category ? column : undefined;
 }
 
 /**

@@ -2332,6 +2332,21 @@ test('a save that waits for a run: later edits stay unsaved, and cancelling says
   await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
 });
 
+test('a save that waits for a run: Undo of a paste meanwhile leaves the table unsaved', async ({ page }) => {
+  await open(page);
+  await startLongRun(page);
+  const original = await cellInput(page, 0, 0).inputValue();
+  await paste(page, cellInput(page, 0, 0), '11\n12\n');
+  const downloading = page.waitForEvent('download', { timeout: 90_000 });
+  await page.getByRole('button', { name: 'Save data', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(cellInput(page, 0, 0)).toHaveValue(original);
+  const text = strFromU8(await bytesOf(await downloading));
+  expect(text.split('\n')[1]!.split(',')[1]).toBe('11');
+  // the file has the pasted value, and the table hasn't
+  await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
+});
+
 test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));
@@ -2491,6 +2506,40 @@ for (const [what, files] of [['worker', /solver\.worker.*\.js/], ['solver', /\.w
     await expect(page.locator('#run-error')).toHaveText('');
   });
 }
+
+test('what was said about a file read before the solver has loaded stays', async ({ page }) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.wasm/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.goto('./');
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  release();
+  await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\./);
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+});
+
+test('files are read and saved without the solver, and only a run fails', async ({ page }) => {
+  await page.route(/\.wasm/, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+  await page.goto('./');
+  await expect(page.locator('#messages')).toContainText('The solver could not be loaded');
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  await cellInput(page, 0, 0).fill('2');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save data', exact: true }).click();
+  expect(strFromU8(await bytesOf(await downloading))).toContain('A,2,3');
+  await useAs(page, 0).selectOption('Input');
+  await useAs(page, 1).selectOption('Output');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toContainText('could not be downloaded');
+  await page.unroute(/\.wasm/);
+  await runAndWait(page);
+  await expect(page.locator('#run-error')).toHaveText('');
+});
 
 test('the version of the solver is shown once a later download worked', async ({ page }) => {
   await page.route(/\.wasm/, (route) => route.fulfill({ status: 404, body: 'Not found' }));
@@ -4246,6 +4295,11 @@ test.describe('copying to Excel', () => {
     await startLongRun(page);
     await copyButton(page).click();
     await expect(page.locator('#messages .message')).toHaveText(['Note: Copied 1000 rows. Paste them into Excel.×']);
+    await page.locator('summary', { hasText: 'Add or remove rows and columns' }).click();
+    page.once('dialog', (question) => void question.accept());
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await copyButton(page).click();
+    await expect(page.locator('#messages .message')).toHaveText(['Note: There are no rows to copy.×']);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(status(page)).toHaveText('Cancelled.');
   });

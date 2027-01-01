@@ -308,6 +308,12 @@ test('a small number is noise only beside much larger values of the same categor
   expect(oneRow('InputOutputWeights', ['DMU', 'Efficiency', 'I1', 'O1'], ['A', 1, 5000, 3.2e-7])).toEqual(['A', '1.000000', '5000.000000', '3.2e-7']);
 });
 
+test('an original value or a target is never noise, however small', () => {
+  const targets = ['DMU', 'Category', 'Original', 'Target', 'Radial', 'Non-radial'];
+  expect(oneRow('Targets', targets, ['A', 'O1', 3.2e-7, 500, 0, 500])).toEqual(['A', 'O1', '3.2e-7', '500.000000', '0.000000', '500.000000']);
+  expect(oneRow('Targets', targets, ['A', 'I1', 500, 3.2e-7, -500, 3.2e-7])).toEqual(['A', 'I1', '500.000000', '3.2e-7', '-500.000000', '0.000000']);
+});
+
 test('the meanings of the status words', () => {
   expect(STATUS_MEANINGS['Infeasible']).toBe('No score exists for this DMU with these settings.');
   expect(STATUS_MEANINGS['Unbounded']).toBe('The score has no limit with these settings, so there is none to show.');

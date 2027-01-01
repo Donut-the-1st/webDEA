@@ -150,12 +150,15 @@ pydeaLink.textContent = PYDEA_COMMIT.slice(0, 7);
 pydeaLink.href = `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`;
 
 client.onVersion = (version) => void ($('highs-version').textContent = `HiGHS ${version}`);
+const loadingStatus = status.textContent;
+/** Files can be read and saved before HiGHS has loaded: what was said about them since stays. */
+const sayLoaded = (text: string): void => {
+  if (status.textContent === loadingStatus) status.textContent = text;
+};
 client.ready.then(
-  () => {
-    if (!state.running) status.textContent = 'Ready.';
-  },
+  () => sayLoaded('Ready.'),
   (error: Error) => {
-    status.textContent = `Error: ${error.message}`;
+    sayLoaded(`Error: ${error.message}`);
     // a run that waits for the solver reports the failure itself
     if (!state.running) showMessage('error', `The solver could not be loaded: ${error.message}`);
   },
@@ -984,7 +987,8 @@ async function saveData(fileName: string, sheet: string, existing?: Uint8Array):
     state.dataFile = { name: fileName, bytes, sheet: isXlsx ? sheet : '' };
     state.params = { ...state.params, DATA_FILE: fileName };
     const changed = state.dataRevision !== revision;
-    if (!changed) state.dataModified = false;
+    // also true after Undo of a paste: the file has the pasted cells, and the table hasn't
+    state.dataModified = changed;
     renderFileName();
     status.textContent = `Saved the data as ${fileName}.`;
     if (changed) showMessage('warning', `${fileName} does not have the changes made after you pressed Save. Save again to include them.`);
@@ -1025,11 +1029,17 @@ function showCopyStatus(text: string): void {
   status.replaceChildren(copyMessage);
 }
 
+/** Says what a copy did. During a run that is above the page, as the progress in the run bar would replace it. */
+function sayCopied(text: string): void {
+  if (state.running) copyMessage = showMessage('info', text);
+  else showCopyStatus(text);
+}
+
 /** Copies these cells, of which `rows` rows are below the headings. `instead` is the button to use if the browser refuses. */
 async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save data' | 'Save solution'): Promise<void> {
   copyMessage?.remove();
   copyMessage = null;
-  if (!rows) return showCopyStatus('There are no rows to copy.');
+  if (!rows) return sayCopied('There are no rows to copy.');
   try {
     // it is missing on a page that is not https or localhost
     await navigator.clipboard.writeText(textFromCells(cells));
@@ -1037,10 +1047,7 @@ async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save da
     copyMessage = showMessage('error', `The browser didn't allow copying. Use ${instead} instead.`);
     return;
   }
-  const text = `Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`;
-  // the progress of a run would replace it in the run bar
-  if (state.running) copyMessage = showMessage('info', text);
-  else showCopyStatus(text);
+  sayCopied(`Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`);
 }
 
 $('data-copy').addEventListener('click', () => {

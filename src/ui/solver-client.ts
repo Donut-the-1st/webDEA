@@ -5,7 +5,9 @@
  *
  * The page downloads the worker's script and HiGHS once and starts every
  * worker from those copies, so that saving and running work after a cancel
- * without a connection, and after the site was updated.
+ * without a connection, and after the site was updated. Only a run needs HiGHS:
+ * files are read and written as soon as there is a worker, also if HiGHS can't
+ * be downloaded.
  */
 import wasmUrl from 'highs/runtime?url'; // only its address: HiGHS itself runs in the worker
 import workerUrl from '../worker/solver.worker.ts?worker&url';
@@ -20,13 +22,6 @@ interface Pending {
   resolve: (response: unknown) => void;
   reject: (error: Error) => void;
   onProgress?: (done: number, total: number) => void;
-}
-
-/** What every worker is started from. */
-interface SolverFiles {
-  /** The worker script's address: a Blob's, or in development the script's own. */
-  scriptUrl: string;
-  module: WebAssembly.Module;
 }
 
 /** Downloads a file and reads it with `read`. */
@@ -46,24 +41,34 @@ async function download<T>(url: string, read: (response: Response) => Promise<T>
 const compile = async (response: Response): Promise<WebAssembly.Module> =>
   response.headers.get('Content-Type') === 'application/wasm' ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
 
-async function downloadFiles(): Promise<SolverFiles> {
+/** The address to start workers from: a Blob's, or in development the script's own. */
+async function downloadScript(): Promise<string> {
   // Vite's development server gives modules that import others, which a Blob can't
-  const script = import.meta.env.DEV ? null : download(workerUrl, (response) => response.text());
-  const [text, module] = await Promise.all([script, download(wasmUrl, compile)]);
-  return { scriptUrl: text === null ? workerUrl : URL.createObjectURL(new Blob([text], { type: 'text/javascript' })), module };
+  if (import.meta.env.DEV) return workerUrl;
+  const text = await download(workerUrl, (response) => response.text());
+  return URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
 }
 
+const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+/** Whether the worker needs HiGHS for this request. */
+const needsSolver = (message: WorkerRequest): boolean => message.type === 'run';
+
 export class SolverClient {
-  /** The running worker; none while the files are downloaded, and after its script failed, until the next request starts another. */
+  /** The running worker; none while its script is downloaded, and after its script failed, until the next request starts another. */
   private worker: Worker | null = null;
   /** A worker is being started, and gets what is in `waiting`. */
   private starting = false;
-  /** Requests made while there is no worker. */
+  /** HiGHS is being downloaded. */
+  private loading = false;
+  /** Requests made while there is no worker, and runs made while there is no HiGHS. */
   private waiting: WorkerRequest[] = [];
-  /** The downloaded files; none before the first download, and after one that failed. */
-  private files: SolverFiles | null = null;
-  /** A worker has started from `files`, so they are what they should be. */
-  private filesWork = false;
+  /** The downloaded script's address; none before the first download, and after one that failed. */
+  private scriptUrl: string | null = null;
+  /** A worker has answered, so the script is what it should be. */
+  private scriptWorks = false;
+  /** HiGHS, compiled; none before the first download, and after one that failed. */
+  private module: WebAssembly.Module | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   /** Resolves with the HiGHS version once the first worker has loaded it; rejects if it can't. */
@@ -92,8 +97,8 @@ export class SolverClient {
       this.pending.set(id, { resolve: resolve as (r: unknown) => void, reject, onProgress: options.onProgress });
       const message = { id, type, ...request } as WorkerRequest;
       const transfer = options.transfer ?? [];
-      if (this.worker) return this.worker.postMessage(message, { transfer });
-      // a copy, as postMessage makes: the page may change the data before the worker has started
+      if (this.worker && (this.module || !needsSolver(message))) return this.worker.postMessage(message, { transfer });
+      // a copy, as postMessage makes: the page may change the data before the worker gets it
       this.waiting.push(structuredClone(message, { transfer }));
       void this.start();
     });
@@ -114,23 +119,63 @@ export class SolverClient {
     for (const p of pending) p.reject(error);
   }
 
-  /** Starts a worker and gives it what is waiting. A cancel meanwhile only empties `waiting`: the download goes on. */
+  /** Gets what is missing, a worker or HiGHS or both. A cancel meanwhile only empties `waiting`: the downloads go on. */
   private async start(): Promise<void> {
-    if (this.starting) return;
+    await Promise.all([this.startWorker(), this.loadSolver()]);
+  }
+
+  private async startWorker(): Promise<void> {
+    if (this.starting || this.worker) return;
     this.starting = true;
     try {
-      this.files ??= await downloadFiles();
-      this.worker = this.createWorker(this.files);
-      for (const message of this.waiting) this.worker.postMessage(message);
-      this.waiting = [];
+      this.scriptUrl ??= await downloadScript();
+      this.worker = this.createWorker(this.scriptUrl);
+      if (this.module) this.giveSolver(this.worker, this.module);
+      this.sendWaiting();
     } catch (error) {
-      this.fail(error instanceof Error ? error : new Error(String(error)));
+      this.fail(asError(error));
     } finally {
       this.starting = false;
     }
   }
 
-  private createWorker({ scriptUrl, module }: SolverFiles): Worker {
+  private async loadSolver(): Promise<void> {
+    if (this.loading || this.module) return;
+    this.loading = true;
+    try {
+      this.module = await download(wasmUrl, compile);
+      if (this.worker) this.giveSolver(this.worker, this.module);
+      this.sendWaiting();
+    } catch (error) {
+      // only the runs that wait for it fail
+      this.rejectReady(asError(error));
+      const runs = this.waiting.filter(needsSolver);
+      this.waiting = this.waiting.filter((message) => !needsSolver(message));
+      for (const { id } of runs) {
+        const p = this.pending.get(id);
+        this.pending.delete(id);
+        p?.reject(asError(error));
+      }
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** The worker makes its runtime from this, before any run it is sent. */
+  private giveSolver(worker: Worker, module: WebAssembly.Module): void {
+    worker.postMessage({ type: 'init', module } satisfies WorkerInit);
+  }
+
+  /** Gives the worker, if there is one, the waiting requests that have what they need. */
+  private sendWaiting(): void {
+    const { worker, module } = this;
+    if (!worker) return;
+    const ready = this.waiting.filter((message) => module || !needsSolver(message));
+    this.waiting = this.waiting.filter((message) => !ready.includes(message));
+    for (const message of ready) worker.postMessage(message);
+  }
+
+  private createWorker(scriptUrl: string): Worker {
     const worker = new Worker(scriptUrl, { type: 'module' });
     worker.addEventListener('message', (event: MessageEvent<WorkerMessage>) => this.handle(event.data));
     worker.addEventListener('error', (event) => {
@@ -139,14 +184,13 @@ export class SolverClient {
       // starting it here would repeat without end when the script can't run
       worker.terminate();
       this.worker = null;
-      // files that never worked can be something else, such as a network's sign-in page
-      if (!this.filesWork) {
+      // a script that never worked can be something else, such as a network's sign-in page
+      if (!this.scriptWorks) {
         if (!import.meta.env.DEV) URL.revokeObjectURL(scriptUrl);
-        this.files = null;
+        this.scriptUrl = null;
       }
       this.fail(new Error(event.message || 'The solver worker failed to start'));
     });
-    worker.postMessage({ type: 'init', module } satisfies WorkerInit);
     return worker;
   }
 
@@ -157,9 +201,9 @@ export class SolverClient {
   }
 
   private handle(message: WorkerMessage): void {
+    this.scriptWorks = true;
     switch (message.type) {
       case 'ready':
-        this.filesWork = true;
         this.onVersion(message.highsVersion);
         this.resolveReady(message.highsVersion);
         break;

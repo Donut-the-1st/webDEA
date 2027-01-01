@@ -37,6 +37,7 @@ import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import { dataFileBytes, describeBadCells, readCsvData, readDataFile, readXlsxData } from '../src/io/index.ts';
 import type { Grid } from '../src/ui/grid.ts';
 import {
+  advancedOptions,
   categoricalChoices,
   checkRestrictions,
   leaveOutRestrictions,
@@ -427,6 +428,59 @@ describe('options', () => {
     const { lines, value } = checkRestrictions('I1 <= 1; A <= 2;; B <= 3 ;\n ; \nO1 <= 1;I1 >= 0', 'ABS_WEIGHT_RESTRICTIONS', ['I1', 'O1'], ['I1', 'O1']);
     expect(lines.map((l) => l.error)).toEqual(['There is no column called A. There is no column called B.', undefined, undefined]);
     expect(value).toBe('I1 <= 1; A <= 2; B <= 3; O1 <= 1; I1 >= 0');
+  });
+});
+
+describe('advanced options that are on', () => {
+  const on = (values: Partial<Record<string, string>>) => advancedOptions({ ...defaultParameters(), ...values });
+
+  test('none by default, whatever the basic settings', () => {
+    expect(on({})).toEqual([]);
+    expect(on({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS;NIRS', ORIENTATION: 'both', DATA_FILE: 'a.csv' })).toEqual([]);
+  });
+
+  test.each<[string, Partial<Record<string, string>>, string[]]>([
+    ['measure', { MODEL_TYPE: 'SBM' }, ['SBM']],
+    ['form', { DEA_FORM: 'multi' }, ['Multiplier form']],
+    ['tolerance', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: ' 0.01 ' }, ['Multiplier form', 'Tolerance 0.01']],
+    ['tolerance 0', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '0.0' }, ['Multiplier form']],
+    ['empty tolerance', { DEA_FORM: 'multi', MULTIPLIER_MODEL_TOLERANCE: '' }, ['Multiplier form']],
+    ['tolerance without the multiplier form', { MULTIPLIER_MODEL_TOLERANCE: '0.01' }, []],
+    ['two phase', { MAXIMIZE_SLACKS: 'yes' }, ['Two phase']],
+    ['super efficiency', { USE_SUPER_EFFICIENCY: 'yes' }, ['Super efficiency']],
+    ['peel the onion', { PEEL_THE_ONION: 'yes' }, ['Peel the onion']],
+    ['missing values', { MISSING_VALUES: 'Dummy values' }, ['Dummy values']],
+    ['missing values, not set', { MISSING_VALUES: '' }, []],
+    ['categorical variable', { CATEGORICAL_CATEGORY: 'Size' }, ['Categorical: Size']],
+    ['one non-discretionary', { NON_DISCRETIONARY_CATEGORIES: 'I1' }, ['1 non-discretionary column']],
+    ['two non-discretionary', { NON_DISCRETIONARY_CATEGORIES: 'I1; I2' }, ['2 non-discretionary columns']],
+    ['one weakly disposable', { WEAKLY_DISPOSAL_CATEGORIES: 'I1' }, ['1 weakly disposable column']],
+    ['two weakly disposable', { WEAKLY_DISPOSAL_CATEGORIES: 'I1; I2' }, ['2 weakly disposable columns']],
+    ['one restriction', { VIRTUAL_WEIGHT_RESTRICTIONS: 'I1 <= 1' }, ['1 weight restriction']],
+    ['restrictions of all kinds', { ABS_WEIGHT_RESTRICTIONS: 'I1 <= 1; I2 <= 1', PRICE_RATIO_RESTRICTIONS: 'I1/I2 <= 1' }, ['3 weight restrictions']],
+  ])('%s', (_, values, texts) => {
+    expect(on(values)).toEqual(texts);
+  });
+
+  test('in this order', () => {
+    expect(
+      on({
+        MODEL_TYPE: 'SBM',
+        DEA_FORM: 'multi',
+        MULTIPLIER_MODEL_TOLERANCE: '0.01',
+        MAXIMIZE_SLACKS: 'yes',
+        USE_SUPER_EFFICIENCY: 'yes',
+        PEEL_THE_ONION: 'yes',
+        MISSING_VALUES: 'dummy values',
+        CATEGORICAL_CATEGORY: 'Size',
+        NON_DISCRETIONARY_CATEGORIES: 'I1',
+        WEAKLY_DISPOSAL_CATEGORIES: 'I1;I2',
+        ABS_WEIGHT_RESTRICTIONS: 'I1 <= 1',
+      }),
+    ).toEqual([
+      'SBM', 'Multiplier form', 'Tolerance 0.01', 'Two phase', 'Super efficiency', 'Peel the onion', 'Dummy values', 'Categorical: Size',
+      '1 non-discretionary column', '2 weakly disposable columns', '1 weight restriction',
+    ]);
   });
 });
 

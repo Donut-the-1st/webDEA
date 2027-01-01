@@ -6,7 +6,8 @@
  * with data-result="tab > DMU > column", with the model after the tab and the
  * peer or category after the DMU where the table has them, such as
  * "Targets, Input orientation, CRS > H1 > Nurses > Target". It starts with
- * "Super efficiency > " if that is ticked too. Names of the page are in <strong>.
+ * "Super efficiency > " if that is ticked too, or with "Output orientation > "
+ * if that is chosen instead of the input orientation. Names of the page are in <strong>.
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -160,6 +161,11 @@ test('the results in the guide are those of a run of the example', async ({ page
   await runAndWait(page);
   for (const [place, text] of await results(page, 'Super efficiency > ')) found.set(place, text);
 
+  await page.getByRole('checkbox', { name: /^Super efficiency/ }).uncheck();
+  await page.getByRole('radio', { name: 'Output: Increase outputs', exact: true }).check();
+  await runAndWait(page);
+  for (const [place, text] of await results(page, 'Output orientation > ')) found.set(place, text);
+
   for (const [place, text] of claims) {
     const result = found.get(place);
     expect(result, place).toBeDefined();
@@ -187,7 +193,24 @@ test('the names that the guide uses are on the page', async ({ page }) => {
   // a tab is filled when it is opened
   await page.getByRole('tab', { name: 'Targets', exact: true }).click();
   await read();
+  await page.getByRole('checkbox', { name: 'CRS: Constant' }).uncheck();
+  const openRanks = () => page.getByRole('tab', { name: 'Onion rank', exact: true }).click();
   await page.getByRole('checkbox', { name: /^Super efficiency/ }).check();
+  await runAndWait(page);
+  await openRanks();
+  await expect(page.locator('#solution-view')).toContainText('Extreme efficient');
+  await read();
+  // a tolerance that is too large stops peel the onion, and a DMU then has no valid score although there are no weight restrictions
+  await page.getByRole('checkbox', { name: /^Super efficiency/ }).uncheck();
+  await page.getByRole('radio', { name: /^Multiplier/ }).check();
+  for (const [tolerance, rank] of [['0.000006', 'Not ranked: peel the onion stopped early'], ['0.00001', 'Infeasible/unbounded']] as const) {
+    await page.locator('#tolerance').fill(tolerance);
+    await runAndWait(page);
+    await expect(page.locator('#solution-view')).toContainText('No valid score: weight restrictions are inconsistent with the data');
+    await openRanks();
+    await expect(page.locator('#solution-view')).toContainText(rank);
+    await read();
+  }
   await page.getByRole('tab', { name: 'Data', exact: true }).click();
   await paste(page, page.locator('input[data-kind="cell"]').first(), '1\t2\r\n3\t4\r\n');
   await expect(page.locator('#paste-message')).toContainText('Undo');

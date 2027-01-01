@@ -93,7 +93,7 @@
       </ol>
 
       <h3 id="example-meaning">What the scores mean</h3>
-      <p>An <dfn>efficiency score</dfn> says how well a DMU turns its inputs into outputs, compared with the other DMUs in the data. We ran the example with the orientation <strong>Input: Reduce inputs</strong>, so the score is the share of its inputs that a DMU should need for the outputs it has. A score of 1 means that no mix of DMUs in the data does the same with less of every input. We call such a DMU efficient.</p>
+      <p>An <dfn>efficiency score</dfn> says how well a DMU turns its inputs into outputs, compared with the other DMUs in the data. It does this by comparing the DMU with a <dfn>mix</dfn>, which is parts of one or more DMUs added up. The <dfn>orientation</dfn> says whether a DMU should use less or produce more. We ran the example with <strong>Input: Reduce inputs</strong>, so the score is the share of its inputs that a DMU should need for the outputs it has. A score of 1 means that no mix of DMUs in the data does the same with less of every input. We call such a DMU efficient.</p>
       <p>We can take the first hospital, H1, as an example. It has three results:</p>
       <ul>
         <li><span data-result="Efficiency > H1 > CRS">0.954560</span> with CRS</li>
@@ -118,9 +118,9 @@
           <tr><th scope="row">Inpatients</th><td class="num" data-result="Targets, Input orientation, CRS > H1 > Inpatients > Original">101,225</td><td class="num" data-result="Targets, Input orientation, CRS > H1 > Inpatients > Target">101,225</td></tr>
         </tbody>
       </table>
-      <p>The mix treats the same patients as H1 with fewer doctors and fewer nurses, which is what we expect from a score below 1. Its doctors are about 95% of H1's, the same as the score. Its nurses are fewer still. What is left to save after all inputs are reduced to the score is called <dfn>slack</dfn>.</p>
+      <p>The mix treats the same patients as H1 with fewer doctors and fewer nurses, which is what we expect from a score below 1. Its doctors are about 95% of H1's, the same as the score. Its nurses are fewer still. What is left to save after all inputs are reduced to the score is called <dfn>slack</dfn>. An output can have slack too: the mix for H4 treats <span data-result="Targets, Input orientation, CRS > H4 > Outpatients > Non-radial">35,914</span> more outpatients than H4 itself.</p>
       <p><strong>VRS</strong> stands for variable returns to scale. It takes size into account, so the lambdas of a DMU's peers must add up to 1. H1 has the fewest doctors and the fewest nurses of the 14 hospitals. No mix that adds up to one whole hospital can have fewer, so H1 has to score 1. A score of 1 with VRS can therefore mean that there is nothing of a similar size to compare with, and not that the DMU does especially well.</p>
-      <p><strong>IRS</strong> stands for increasing returns to scale. It means that H1 is smaller than the size that works best in this data, so if it grew, its outputs could grow by a larger share than its inputs. This fits the two scores: H1 loses only when size is not taken into account.</p>
+      <p><strong>IRS</strong> stands for increasing returns to scale. It means that H1 works at a smaller scale than the size that works best in this data, so if it grew, its outputs could grow by a larger share than its inputs. This fits the two scores: H1 loses only when size is not taken into account.</p>
 
       <h2 id="data">Use your own data</h2>
 
@@ -146,14 +146,14 @@
       <h3 id="data-run">Load it and run it with your choices</h3>
       <ol>
         <li>Press <strong>Load data…</strong> and choose your file. If the workbook has more than one sheet, webDEA asks which to use. You can also type into the table, or paste from Excel.</li>
-        <li>In the row <strong>Use column as</strong>, choose <strong>Input</strong> or <strong>Output</strong> for each column that you want in the model. You need at least one of each. The others stay <strong>Not used</strong>.</li>
+        <li>In the row <strong>Use column as</strong>, choose <strong>Input</strong> or <strong>Output</strong> for each column that you want in the <dfn>model</dfn>, which is the calculation that compares the DMUs. You need at least one of each. The others stay <strong>Not used</strong>.</li>
         <li>Choose the options on the <strong>Parameters</strong> tab. They are explained under <a href="#options">Options</a>.</li>
         <li>Press <strong>Run</strong>. <strong>Cancel</strong> stops a run that takes too long.</li>
       </ol>
       <p>If you load a corrected file later, the columns with the same headings keep their choices and weight restrictions. A message lists them, along with any that are not in the new file.</p>
 
       <h3 id="data-paste">Paste from Excel</h3>
-      <p>To paste a whole table, copy it in Excel with its headings and names. Then click the top left cell of webDEA's table, which is the empty heading above the DMU names, and press Ctrl+V (⌘V on a Mac). This replaces the data on the page. If you start at any other cell, only the cells you paste change, and the table grows if it is too small. <strong>Undo</strong> brings back what was there, until you change or save something else.</p>
+      <p>To paste a whole table, copy it in Excel with its headings and names. Then click the heading cell above the DMU names, to the left of the other headings (it may be empty), and press Ctrl+V (⌘V on a Mac). This replaces the data on the page. If you start at any other cell, only the cells you paste change, and the table grows if it is too small. <strong>Undo</strong> brings back what was there, until you change or save something else.</p>
       <p>Excel copies numbers as it shows them, so 0.3333 shown as 0.33 arrives as 0.33. Show enough decimals in Excel before you copy, or load the file instead, which keeps every digit.</p>
 
       <h3 id="data-problems">Common problems</h3>
@@ -247,16 +247,16 @@
         <dt><strong>Super efficiency: Rank the efficient DMUs</strong></dt>
         <dd>Leaves each DMU out of its own comparison. Efficient DMUs can then score above 1, so they no longer all have the same score.</dd>
         <dt><strong>Peel the onion: Sort DMUs into tiers</strong></dt>
-        <dd>Puts the efficient DMUs in tier 1, takes them away and runs the rest again for tier 2, and so on until every DMU has a tier.</dd>
+        <dd>Puts the efficient DMUs in tier 1, takes them away and runs the rest again for tier 2, and so on until every DMU has a tier. It stops early if a DMU has no score.</dd>
         <dt><strong>Missing values</strong></dt>
         <dd>
           <p><strong>Leave DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
-          <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input, or for any output, is still left out.</p>
+          <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input is still left out, and so is one that lacks an input and has 0 for all its others. The same goes for outputs.</p>
         </dd>
         <dt><strong>Non-discretionary</strong></dt>
         <dd>Marks a column that the DMUs can't control, such as the number of people who live nearby. The score doesn't ask a DMU to change it, but it still counts in the comparison.</dd>
         <dt><strong>Weakly disposable</strong></dt>
-        <dd>Marks a column that can't have slack, so the mix of peers has to match its target exactly. It is used for things that can't be reduced or given up freely, such as pollution.</dd>
+        <dd>Marks a column that can't have slack. Without weight restrictions or a multiplier tolerance above 0, the mix of peers then matches its target exactly. It is used for things that can't be reduced or given up freely, such as pollution.</dd>
         <dt><strong>Categorical variable</strong></dt>
         <dd>A column with a whole number for the group of each DMU, where a lower number means worse conditions. A DMU is compared only with DMUs in its own group or a lower one. Choose <strong>Categorical</strong> in the row <strong>Use column as</strong>.</dd>
       </dl>
@@ -275,6 +275,7 @@
 
       <h3 id="options-together">What can't be combined</h3>
       <p>webDEA turns off some options that don't work together, and says why below them. With the other combinations in this table, the run stops with a message.</p>
+      <p>Choosing SBM also switches to the envelopment form and unticks two phase and super efficiency. Choosing the multiplier form unticks two phase. They stay off if you change back.</p>
       <table>
         <thead>
           <tr><th scope="col">Option</th><th scope="col">Can't be used with</th></tr>
@@ -289,7 +290,7 @@
       </table>
 
       <h2 id="results">Results</h2>
-      <p>The results are on the <strong>Solution</strong> tab. Each combination of returns to scale and orientation is a model. <strong>Efficiency</strong> shows all models side by side. The other tabs show one model at a time, which you choose under <strong>Model</strong> if there is more than one.</p>
+      <p>The results are on the <strong>Solution</strong> tab. Each combination of returns to scale and orientation is a model of its own. <strong>Efficiency</strong> shows all models side by side. The other tabs show one model at a time, which you choose under <strong>Model</strong> if there is more than one.</p>
       <p>Numbers have six decimals on the page. A very small one is written like 1.7e-7, which means 1.7 with the decimal point moved seven places to the left: 0.00000017.</p>
       <p>If you change the data or the settings after a run, a notice says <strong>These results are out of date.</strong> Press <strong>Run</strong> to update them, or undo the change.</p>
 
@@ -306,28 +307,32 @@
         <dt><strong>Weighted data</strong></dt>
         <dd>Each weight multiplied by the DMU's own value, which shows how much each column counts in its score. There is no such tab with SBM.</dd>
         <dt><strong>Targets</strong></dt>
-        <dd>The values of the mix that a DMU is compared with. <strong>Original</strong> is the DMU's own value and <strong>Target</strong> is that of the mix. <strong>Radial</strong> is the change that the score asks for, and <strong>Non-radial</strong> is the slack. For H1's nurses in the example with CRS, the original <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Original">20,980</span>, the radial change of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Radial">−953</span> and the non-radial one of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Non-radial">−1,039</span> add up to the target of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Target">18,988</span>.</dd>
+        <dd>The values of the mix that a DMU is compared with. <strong>Original</strong> is the DMU's own value and <strong>Target</strong> is that of the mix. <strong>Radial</strong> is the change that the score asks for, and <strong>Non-radial</strong> is the slack. For H1's nurses in the example with CRS, the original <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Original">20,980</span>, the radial change of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Radial">−953</span> and the non-radial one of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Non-radial">−1,039</span> add up to the target of <span data-result="Targets, Input orientation, CRS > H1 > Nurses > Target">18,988</span>. With weight restrictions or a multiplier tolerance above 0, the non-radial part is only the difference that is left, and not always slack. An input can then have a positive one, which means that the mix uses more of it than the score asks for.</dd>
         <dt><strong>Onion rank</strong></dt>
-        <dd>The tier of each DMU, if you chose peel the onion.</dd>
+        <dd>
+          <p>The tier of each DMU, if you chose peel the onion. If that stopped early, the DMUs without a tier, including some that have a score, show <strong>Infeasible/unbounded</strong>, <strong>Not ranked: peel the onion stopped early</strong> or <strong>Not ranked: weight restrictions are inconsistent with the data</strong>.</p>
+          <p>With super efficiency, another column has the super efficiency score within the tier. <strong>Extreme efficient (super efficiency infeasible)</strong> there means that the rest of the tier has nothing to compare the DMU with.</p>
+        </dd>
         <dt><strong>Parameters</strong></dt>
         <dd>The settings of the run, and any DMUs that were left out because of missing values.</dd>
       </dl>
       <p>Some DMUs have several sets of peers, weights and targets that are equally right. webDEA shows one of them, and another program can show another. The scores are the same.</p>
 
       <h3 id="results-scale">Returns to scale labels</h3>
-      <p>If you run both CRS and VRS with the radial measure, each DMU also gets a label that says how its size compares with the size that works best in the data:</p>
+      <p>If you run both CRS and VRS with the radial measure, each DMU also gets a label that compares the scale it works at with the size that works best in the data:</p>
       <dl>
         <dt>CRS (constant)</dt>
-        <dd>The DMU has the same score with CRS and VRS, so its size costs it nothing.</dd>
+        <dd>The DMU has the same score with CRS and VRS, so its scale costs it nothing.</dd>
         <dt>IRS (increasing)</dt>
-        <dd>The DMU is smaller than the best size. H1 is an example.</dd>
+        <dd>The DMU works at a smaller scale than the best size. H1 is an example.</dd>
         <dt>DRS (decreasing)</dt>
-        <dd>The DMU is larger than the best size. H14 is an example, with the label <span data-result="Efficiency > H14 > Returns to scale">DRS</span>. It has the most doctors, nurses and patients of the 14 hospitals.</dd>
+        <dd>The DMU works at a larger scale than the best size. H14 is an example, with the label <span data-result="Efficiency > H14 > Returns to scale">DRS</span>. It treats the most patients of the 14 hospitals.</dd>
       </dl>
+      <p>A DMU that uses a lot can still have the label IRS, because the input orientation judges the scale by the outputs. H5 has more doctors than most of the hospitals, but it treats fewer patients than H6, and its label is <span data-result="Efficiency > H5 > Returns to scale">IRS</span>. The output orientation judges the scale by the inputs, so a DMU can have another label there. H7, for example, has <span data-result="Efficiency > H7 > Returns to scale">IRS</span> with the input orientation and <span data-result="Output orientation > Efficiency > H7 > Returns to scale">DRS</span> with the output orientation.</p>
       <p>CRS is also the name of an option. The option says how to run the model, and the label says something about one DMU.</p>
 
       <h3 id="results-peers">Peers that are not efficient</h3>
-      <p>Normally every peer scores 1. With some options a peer can itself score below 1, or have no score. These are super efficiency, absolute and virtual weight restrictions, a multiplier tolerance above 0, and dummy values together with a weight restriction. It can also happen, rarely, if the data has zeros or a weakly disposable column. The peer is then a correct part of the comparison, but not an example of best practice, because its own score was worked out under different conditions. With super efficiency and CRS, for example, H10 in the example scores <span data-result="Super efficiency > Efficiency > H10 > CRS">1.039640</span> and has the peer H9, which scores only <span data-result="Super efficiency > Efficiency > H9 > CRS">0.994563</span>. <strong>Peers</strong> always lists such a peer. <strong>Peer count</strong> can leave it out, or show its lambda without a column for the peer. Numbers in that row can then be under the wrong name, so use <strong>Peers</strong> to check.</p>
+      <p>Normally every peer scores 1. With some options a peer can itself score below 1, or have no score. These are super efficiency, absolute and virtual weight restrictions, a multiplier tolerance above 0, and dummy values together with a weight restriction. It can also happen, rarely, if the data has zeros or a weakly disposable column. The peer is then a correct part of the comparison, but not an example of best practice, usually because its own score was worked out under different conditions. With super efficiency and CRS, for example, H10 in the example scores <span data-result="Super efficiency > Efficiency > H10 > CRS">1.039640</span> and has the peer H9, which scores only <span data-result="Super efficiency > Efficiency > H9 > CRS">0.994563</span>. <strong>Peers</strong> always lists such a peer. <strong>Peer count</strong> can leave it out, or show its lambda without a column for the peer. Numbers in that row can then be under the wrong name, so use <strong>Peers</strong> to check.</p>
 
       <h3 id="results-status">Words instead of a score</h3>
       <p>Sometimes a DMU has one of these words instead of a score. The page explains the word below the table.</p>
@@ -345,6 +350,7 @@
         </tbody>
       </table>
       <p>The solver is the part of webDEA that does the calculations. The example shows how a score can fail to exist: with super efficiency and VRS, H14 is <span data-result="Super efficiency > Efficiency > H14 > VRS">Infeasible</span>. It treats the most patients of all 14 hospitals. Once it is left out of its own comparison, no mix that adds up to one hospital treats as many, so there is nothing to compare it with.</p>
+      <p>The last of these words also appears without weight restrictions, if a multiplier tolerance above 0 is too large for the data.</p>
 
       <h2 id="saving">Saving and limits</h2>
 
@@ -372,21 +378,22 @@
       <p><strong>Save data</strong> and <strong>Save data as…</strong> save the data table, with any changes you made on the page. The file you loaded is not changed: your browser downloads a new one.</p>
 
       <h3 id="saving-leave">Before you close the page</h3>
-      <p>webDEA keeps nothing between visits. Your data stays on your computer, as the page on <a href="legal.html#privacy">privacy</a> explains, so nobody else has a copy either. Save what you want to keep before you close or reload the page.</p>
-      <p>Your browser asks before you leave if there is edited data, results or settings that you have not saved. Copying results does not count as saving them. There are two things it doesn't warn about:</p>
+      <p>webDEA keeps nothing between visits. It doesn't send your data anywhere either, as the page on <a href="legal.html#privacy">privacy</a> explains, so what you don't save can't be recovered. Save what you want to keep before you close or reload the page.</p>
+      <p>Your browser asks before you leave if there is edited data, results or settings that you have not saved. Copying results does not count as saving them. webDEA doesn't ask in these cases:</p>
       <ul>
-        <li>A new run replaces the results of the last one without asking.</li>
+        <li>A new run replaces the results of the last one.</li>
+        <li>Loading an example, or data with none of the columns you chose, clears your choices of columns and your weight restrictions.</li>
         <li>Options that you changed before you loaded an example or other data may not count as unsaved.</li>
       </ul>
 
       <h3 id="saving-limits">Limits</h3>
       <dl>
         <dt>Large data</dt>
-        <dd>In our tests, a run with 1,500 DMUs took between 5 and 20 seconds. One with 5,000 took one to two minutes, and saving its results about 45 seconds. 10,000 DMUs could be run, but the results were too large to save.</dd>
+        <dd>We tested on a Windows 11 computer with 32 logical processors, with 4 models in a run, or 2 in the multiplier form. A run with 1,500 DMUs took between 5 and 20 seconds. One with 5,000 took one to two minutes, and saving its results about 45 seconds. 10,000 DMUs could be run, but the results were too large to save. Your computer may take longer.</dd>
         <dt>Units</dt>
         <dd>Without weight restrictions and with a multiplier tolerance of 0, scores don't depend on the units of a column, so you can use dollars or thousands of dollars. The exception is a column with both a very large value and values of 0.000000001 or less, which may be taken as 0. The peers and targets of two phase can depend on the units.</dd>
         <dt>Very different sizes</dt>
-        <dd>If the largest value of a column is more than 10,000 times its smallest, a run takes longer. From about 10 million times, a score in the multiplier form can, very rarely, be wrong, so check it with the envelopment form. From about 10 billion times, both can be wrong.</dd>
+        <dd>If the largest value of a column is more than 10,000 times its smallest, a run takes longer: about 2 to 6 times as long in our tests with 1,500 DMUs. From about 10 million times, a score in the multiplier form can, very rarely, be wrong, so check it with the envelopment form. From about 10 billion times, both can be wrong.</dd>
         <dt>Browsers</dt>
         <dd>webDEA is made for current versions of Chrome, Edge, Firefox and Safari. It is tested with the engines of all four, but not in Safari itself.</dd>
         <dt>Internet connection</dt>

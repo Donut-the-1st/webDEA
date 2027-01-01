@@ -440,6 +440,43 @@ test.describe('the focus around a run', () => {
     await expect(page.locator('#data-file')).toBeFocused();
   });
 
+  test('a second run opens the result tab again that had the focus, if the new results have it', async ({ page }) => {
+    await open(page);
+    await chooseExample(page, 'page181');
+    await expect(status(page)).toHaveText(/^Loaded the example Hospitals/);
+    await openAdvanced(page);
+    await page.locator('input[value="PEEL_THE_ONION"]').check();
+    await runAndWait(page);
+    const tab = (name: string) => page.locator('#solution-view').getByRole('tab', { name, exact: true });
+    const runAgainWithFocusOn = async (name: string) => {
+      await tab(name).click();
+      // a marker, which goes when the results are drawn again
+      await page.locator('#solution-view > *').first().evaluate((element) => element.setAttribute('data-old', ''));
+      await runButton(page).click();
+      await tab(name).focus();
+      await expect(page.locator('[data-old]')).toHaveCount(0, { timeout: 90_000 });
+      await solved(page);
+    };
+    // slow enough to move the focus during the run
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, ...message: unknown[]) {
+        setTimeout(() => (post as (...a: unknown[]) => void).apply(this, message), 1000);
+      } as typeof post;
+    });
+    await runAgainWithFocusOn('Targets');
+    await expect(tab('Targets')).toBeFocused();
+    await expect(tab('Targets')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'Targets' })).toBeVisible();
+    await expect(tab('Efficiency')).toHaveAttribute('tabindex', '-1');
+    // the table on the open tab is the one that is copied
+    await expect(page.locator('#solution-view [role="tabpanel"]:visible')).toHaveCount(1);
+    await page.locator('input[value="PEEL_THE_ONION"]').uncheck();
+    await runAgainWithFocusOn('Onion rank');
+    await expect(tab('Onion rank')).toHaveCount(0);
+    await expect(tab('Efficiency')).toBeFocused();
+  });
+
   test('a run that fails moves it to the error', async ({ page }) => {
     const answer = await openWithSolverHeld(page);
     await pressRun(page);

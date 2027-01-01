@@ -81,7 +81,8 @@ let open: ScreenTable | null = null;
 /** The table on the open tab, with the rows of all its pages; null without a solution. */
 export const openTable = (): ScreenTable | null => open;
 
-export function renderSolution(container: HTMLElement, sheets: readonly OutputSheet[]): void {
+/** Shows the sheets, with the tab called `label` open if there is one, or else the first. */
+export function renderSolution(container: HTMLElement, sheets: readonly OutputSheet[], label?: string): void {
   if (!sheets.length) {
     shown = undefined;
     open = null;
@@ -92,6 +93,7 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
   shown = sheets;
 
   const tabs = screenTabs(sheets);
+  const first = Math.max(0, tabs.findIndex((tab) => tab.label === label));
   const tablist = el('div', { className: 'tabs sheet-tabs', role: 'tablist', 'aria-label': 'Solution sheets' });
   /** The model chosen on any tab; each tab that has it shows it. */
   let chosen: string | undefined;
@@ -106,9 +108,9 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
     const tabId = `sheet-tab-${i}`;
     const panelId = `sheet-panel-${i}`;
     tablist.append(
-      el('button', { type: 'button', role: 'tab', id: tabId, 'aria-controls': panelId, 'aria-selected': String(i === 0), tabindex: i === 0 ? 0 : -1 }, tab.label),
+      el('button', { type: 'button', role: 'tab', id: tabId, 'aria-controls': panelId, 'aria-selected': String(i === first), tabindex: i === first ? 0 : -1 }, tab.label),
     );
-    const panel = el('div', { role: 'tabpanel', id: panelId, 'aria-labelledby': tabId, hidden: i !== 0 });
+    const panel = el('div', { role: 'tabpanel', id: panelId, 'aria-labelledby': tabId, hidden: i !== first });
     const area = el('div');
     const radios = tab.models.map((model) => {
       const radio = el('input', { type: 'radio', name: `sheet-model-${i}` });
@@ -144,5 +146,5 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
 
   container.replaceChildren(tablist, ...panels.map(({ panel }) => panel));
   setUpTabs(tablist, (tab) => panels.find(({ panel }) => panel.id === tab.getAttribute('aria-controls'))?.show());
-  panels[0]!.show();
+  panels[first]!.show();
 }

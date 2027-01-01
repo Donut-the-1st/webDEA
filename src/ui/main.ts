@@ -1458,6 +1458,7 @@ function moveFocus(element: HTMLElement): void {
   element.focus({ preventScroll: document.querySelector('.run-bar')!.contains(element) });
 }
 
+const openResultTab = () => document.querySelector<HTMLElement>('#solution-view [role="tab"][aria-selected="true"]');
 const runErrorText = (): HTMLElement => document.querySelector<HTMLElement>('#run-error .run-error-text')!;
 
 async function run(): Promise<void> {
@@ -1510,11 +1511,13 @@ async function run(): Promise<void> {
     progress.value = 1;
     // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
     state.solution = { sheets: result.sheets, params, dataFile, saved: false, categories, key };
-    renderSolutionTab();
+    // the results are drawn again: who is in them stays on the tab with the same name
+    const openTab = $('solution-view').contains(document.activeElement) ? openResultTab()?.textContent : undefined;
+    renderSolutionTab(openTab ?? undefined);
     // a user who is on the Data tab stays there, also in a dialog, which during a
     // run can only be one of that tab; the status and the other tab's * say that there are results
     if (!dialogIsOpen() && !$('panel-data').contains(document.activeElement)) mainTabs.select($('tab-solution'));
-    next = () => document.querySelector<HTMLElement>('#solution-view [role="tab"][aria-selected="true"]') ?? $('tab-solution');
+    next = () => openResultTab() ?? $('tab-solution');
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
     for (const warning of result.warnings) showMessage('warning', warning);
     for (const error of result.errors) showMessage('error', error);
@@ -1590,9 +1593,10 @@ function renderUsedOptions(): void {
   line.textContent = used.length ? `Advanced options used: ${used.join(', ')}` : '';
 }
 
-function renderSolutionTab(): void {
+/** `openTab` is the result tab to open, if there is one with this name. */
+function renderSolutionTab(openTab?: string): void {
   const solution = state.solution;
-  renderSolution($('solution-view'), solution?.sheets ?? []);
+  renderSolution($('solution-view'), solution?.sheets ?? [], openTab);
   renderUsedOptions();
   renderOutOfDate();
   $<HTMLButtonElement>('solution-save').disabled = !solution;

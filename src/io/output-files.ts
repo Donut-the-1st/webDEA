@@ -70,6 +70,11 @@ export function safeCsvText(text: string): string {
   return /[",\r\n]/.test(neutral) ? `"${neutral.replace(/"/g, '""')}"` : neutral;
 }
 
+/** Text without the `'` that safeCsvText puts before a formula. */
+export function unguardedText(text: string): string {
+  return text.length > 2 && text.startsWith("'") && FORMULA_START.test(text.slice(1)) ? text.slice(1) : text;
+}
+
 /**
  * How csv files are written: `pydea` is pyDEA's text (pyDeaCsvField);
  * `safe` also catches formulas pyDEA misses (safeCsvText).

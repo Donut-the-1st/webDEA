@@ -715,6 +715,9 @@ describe('a title above the headings (spec section 6)', () => {
   test('the messages are pyDEA\'s', () => {
     const guess = guessOf(TITLE)!;
     expect(describeTitle(guess)).toBe('Row 1 looks like a title: Bank branches 2025. Use row 3 as the headings? Row 3 has: DMU, I, O.');
+    // for pasted cells, whose rows are not those of a file
+    expect(describeTitle(guess, 'paste')).toBe('Row 1 of the pasted cells looks like a title: Bank branches 2025. Use row 3 as the headings? Row 3 has: DMU, I, O.');
+    expect(describeLeftOutRows(guess, 'paste')).toBe('Rows 1 to 2 of the pasted cells, above the headings, were left out. Saved data will not include them.');
     expect(describeLeftOutRows(guess)).toBe('Rows 1 to 2, above the headings, were left out. Saved data will not include them.');
     expect(describeLeftOutRows(guessOf('T\nDMU,I,O\n')!)).toBe('Row 1, above the headings, was left out. Saved data will not include it.');
   });

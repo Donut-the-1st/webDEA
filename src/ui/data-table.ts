@@ -7,6 +7,7 @@
  * "Add or remove rows and columns" panel is open. The table holds no state of its own beyond the page and the
  * selection: the controller owns the grid and is told about every edit.
  */
+import { cellsFromText } from './clipboard.ts';
 import { el } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, isUnnamed, letterOf, markedProblem, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
@@ -18,6 +19,10 @@ export interface TableEvents {
   header(column: number, text: string): void;
   dmuHeader(text: string): void;
   role(column: number, role: ColumnUse | null): void;
+  /** Adds an empty row at the end, and draws the table. */
+  addRow(): void;
+  /** Several cells pasted from this row (-1 for the headings) and column (-1 for the DMU names) on. */
+  paste(row: number, column: number, cells: string[][]): void;
 }
 
 /** A few words for the column's problem, under its "Use as" list; the full text is its tooltip and description. */
@@ -55,6 +60,7 @@ export class DataTable {
     wrap.addEventListener('input', (event) => this.onInput(event));
     wrap.addEventListener('change', (event) => this.onChange(event));
     wrap.addEventListener('keydown', (event) => this.onKeydown(event));
+    wrap.addEventListener('paste', (event) => this.onPaste(event));
   }
 
   private get pages(): number {
@@ -299,7 +305,26 @@ export class DataTable {
     if (all) all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
   }
 
-  /** Up and down arrows (and Enter) move between rows of the same column, as in a spreadsheet. */
+  /** Several cells go to the controller; the browser pastes one itself, into the text of the cell. */
+  private onPaste(event: ClipboardEvent): void {
+    const { kind, row, column } = (event.target as HTMLInputElement).dataset;
+    if (!kind || !['cell', 'name', 'header', 'dmu-header'].includes(kind)) return;
+    const cells = cellsFromText(event.clipboardData?.getData('text/plain') ?? '');
+    if (cells.length < 2 && (cells[0]?.length ?? 0) < 2) return;
+    event.preventDefault();
+    this.events.paste(Number(row ?? -1), Number(column ?? -1), cells);
+  }
+
+  /** Puts the cursor in a cell, a name (column -1) or a heading (row -1), on its page. */
+  focusCell(row: number, column: number): void {
+    const page = Math.floor(row / this.pageSize) + 1;
+    if (row >= 0 && page !== this.page) this.goTo(page);
+    const kind = row < 0 ? (column < 0 ? 'dmu-header' : 'header') : column < 0 ? 'name' : 'cell';
+    const place = `${row < 0 ? '' : `[data-row="${row}"]`}${column < 0 ? '' : `[data-column="${column}"]`}`;
+    this.wrap.querySelector<HTMLInputElement>(`input[data-kind="${kind}"]${place}`)?.focus();
+  }
+
+  /** Up and down arrows (and Enter) move between rows of the same column, as in a spreadsheet. Enter in the last row adds one. */
   private onKeydown(event: KeyboardEvent): void {
     const input = event.target as HTMLInputElement;
     if (input.type !== 'text' || !['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return;
@@ -313,10 +338,15 @@ export class DataTable {
       event.preventDefault();
       target.focus();
       target.select();
-    } else if (!up && event.key !== 'ArrowUp' && this.page < this.pages && tr.parentElement?.tagName === 'TBODY') {
+    } else if (!up && tr.parentElement?.tagName === 'TBODY') {
+      const last = this.page === this.pages;
+      if (last && event.key !== 'Enter') return;
       event.preventDefault();
-      this.goTo(this.page + 1);
-      this.wrap.querySelector<HTMLInputElement>(`tbody tr:first-child > :nth-child(${index + 1}) input[type="text"]`)?.focus();
+      if (last) this.events.addRow();
+      // the new row can be the first of a new page
+      const nextPage = this.page < this.pages;
+      if (nextPage) this.goTo(this.page + 1);
+      this.wrap.querySelector<HTMLInputElement>(`tbody tr:${nextPage ? 'first' : 'last'}-child > :nth-child(${index + 1}) input[type="text"]`)?.focus();
     }
   }
 

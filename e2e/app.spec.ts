@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { Download, Page } from '@playwright/test';
+import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
@@ -3372,5 +3372,489 @@ test.describe('advanced options', () => {
     await option(page, 'measure', 'SBM').check();
     const panel = page.locator('#panel-params');
     expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('pasting from Excel', () => {
+  const WARDS = 'DMU,Staff,Beds,Patients\nA,20,15,10\nB,19,13,15\nC,25,16,16\n';
+  const WARDS_COPIED = 'DMU\tStaff\tBeds\tPatients\r\nA\t20\t15\t10\r\nB\t19\t13\t15\r\nC\t25\t16\t16\r\n';
+  const nameInput = (page: Page, row: number) => page.locator(`input[data-kind="name"][data-row="${row}"]`);
+  const corner = (page: Page) => page.locator('#dmu-header');
+  const pasted = (page: Page) => page.locator('#paste-message');
+  const undo = (page: Page) => page.getByRole('button', { name: 'Undo', exact: true });
+  const inputs = (page: Page) => page.locator('#input-categories th[scope="row"]');
+  const fileName = (page: Page) => page.locator('#data-file-name');
+  const absoluteBox = (page: Page) => page.locator('#weights-ABS_WEIGHT_RESTRICTIONS');
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'Decimal mark' });
+
+  /** Pastes this text where the cursor is put, as the browser does; says whether the page handled it itself. */
+  async function paste(page: Page, at: Locator, text: string): Promise<boolean> {
+    await at.focus();
+    return at.evaluate((element, copied) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', copied);
+      data.setData('text/html', '<table><tr><td>HTML</td></tr></table>');
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+      // not every browser takes the data of an event that a script makes
+      if (event.clipboardData?.getData('text/plain') !== copied) {
+        Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : 'HTML') } });
+      }
+      return !element.dispatchEvent(event);
+    }, text);
+  }
+
+  async function loadWards(page: Page): Promise<void> {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(WARDS));
+    await expect(page.locator('#status')).toHaveText('Loaded data.csv: 3 DMUs.');
+  }
+
+  /** The texts of the table, with the headings. */
+  const tableTexts = (page: Page) =>
+    page.locator('table.data').evaluate((table) =>
+      [...table.querySelectorAll('tr.headers, tbody tr')].map((row) => [...row.querySelectorAll<HTMLInputElement>('input[type="text"]')].map((input) => input.value)),
+    );
+
+  /** Collects the questions of window.confirm, and answers them. */
+  function answerConfirm(page: Page, accept: boolean): string[] {
+    const asked: string[] = [];
+    page.on('dialog', (question) => {
+      asked.push(question.message());
+      void (accept ? question.accept() : question.dismiss());
+    });
+    return asked;
+  }
+
+  test('the hint says how', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('#paste-hint')).toHaveText('You can also paste cells copied from Excel: click the cell where they should start, then press Ctrl+V (⌘V on a Mac).');
+  });
+
+  test('a whole table in the empty page, then a run', async ({ page }) => {
+    await open(page);
+    const asked = answerConfirm(page, true);
+    expect(await paste(page, corner(page), WARDS_COPIED)).toBe(true);
+    await expect(pasted(page)).toContainText('Pasted 4 rows and 4 columns.');
+    await expect(pasted(page)).toHaveAttribute('role', 'status');
+    await expect(fileName(page)).toHaveText('File: *');
+    await expect(corner(page)).toBeFocused();
+    expect(await tableTexts(page)).toEqual(WARDS.trim().split('\n').map((line) => line.split(',')));
+    expect(asked).toEqual([]);
+    await useAs(page, 0).selectOption('Input');
+    await useAs(page, 2).selectOption('Output');
+    await runAndWait(page);
+    await expect(page.getByRole('tab', { name: 'Efficiency', exact: true })).toBeVisible();
+  });
+
+  test('a whole table over chosen columns in another order keeps the choices by heading', async ({ page }) => {
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    await useAs(page, 1).selectOption('Input');
+    await useAs(page, 2).selectOption('Output');
+    await absoluteBox(page).evaluate((box) => {
+      (box as HTMLTextAreaElement).value = 'Staff <= 0.5';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await paste(page, corner(page), 'DMU\tPatients\tStaff\nX\t1\t2\nY\t3\t4\n');
+    await expect(useAs(page, 0)).toHaveValue('output');
+    await expect(useAs(page, 1)).toHaveValue('input');
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(absoluteBox(page)).toHaveValue('Staff <= 0.5');
+    await expect(page.locator('#messages .message')).toHaveText(['Warning: Kept your choices for Staff and Patients. Not in the pasted table: Beds.×']);
+    await expect(nameInput(page, 2)).toHaveCount(0);
+
+    // Undo brings it all back, and takes away what was said about the paste
+    await undo(page).click();
+    await expect(fileName(page)).toHaveText('File: data.csv');
+    await expect(inputs(page)).toHaveText(['Staff', 'Beds']);
+    for (const [column, use] of [[0, 'input'], [1, 'input'], [2, 'output']] as const) await expect(useAs(page, column)).toHaveValue(use);
+    await expect(absoluteBox(page)).toHaveValue('Staff <= 0.5');
+    expect(await tableTexts(page)).toEqual(WARDS.trim().split('\n').map((line) => line.split(',')));
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+    await expect(pasted(page)).toBeEmpty();
+    await expect(corner(page)).toBeFocused();
+  });
+
+  test('a whole table asks about unsaved edits, and is pasted only if they can go', async ({ page }) => {
+    await loadWards(page);
+    await cellInput(page, 0, 0).fill('21');
+    const asked = answerConfirm(page, false);
+    expect(await paste(page, corner(page), 'DMU\tX\nQ\t1\n')).toBe(true);
+    await expect.poll(() => asked).toEqual(['The data has changes that are not saved. Discard them?']);
+    await expect(cellInput(page, 0, 0)).toHaveValue('21');
+    await expect(headerInput(page, 0)).toHaveValue('Staff');
+    await expect(pasted(page)).toBeEmpty();
+    // a single row of headings is not a whole table
+    await paste(page, corner(page), 'Ward\tNurses\n');
+    await expect(headerInput(page, 0)).toHaveValue('Nurses');
+    await expect(headerInput(page, 1)).toHaveValue('Beds');
+    await expect(corner(page)).toHaveValue('Ward');
+    expect(asked).toHaveLength(1);
+  });
+
+  test('a whole table: a heading that is a number can be used, and a column without one is named', async ({ page }) => {
+    await open(page);
+    await paste(page, corner(page), 'DMU\t2019\t\nA\t1\t2\nB\t3\t4\n');
+    await expect(useAs(page, 0)).toBeEnabled();
+    await expect(page.locator('#messages .heading-warning > div')).toHaveText(['Column C has values but no heading. Type a heading to use it.']);
+    await undo(page).click();
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+  });
+
+  test('a block in the middle leaves the rest alone', async ({ page }) => {
+    await loadWards(page);
+    await paste(page, cellInput(page, 1, 1), '"a ""b"""\t\r\n7\r\n');
+    await expect(pasted(page)).toContainText('Pasted 2 rows and 2 columns.');
+    await expect(cellInput(page, 1, 1)).toBeFocused();
+    expect(await tableTexts(page)).toEqual([['DMU', 'Staff', 'Beds', 'Patients'], ['A', '20', '15', '10'], ['B', '19', 'a "b"', ''], ['C', '25', '7', '16']]);
+    await expect(cellInput(page, 1, 1)).toHaveAttribute('aria-invalid', 'true');
+    await expect(cellInput(page, 1, 2)).toHaveAttribute('aria-invalid', 'false');
+    await expect(fileName(page)).toHaveText('File: data.csv*');
+    await undo(page).click();
+    await expect(fileName(page)).toHaveText('File: data.csv');
+    await expect(cellInput(page, 1, 1)).toHaveValue('13');
+    await expect(cellInput(page, 1, 1)).toBeFocused();
+  });
+
+  test('a line break in a cell does not split it, and HTML in one is text', async ({ page }) => {
+    await open(page);
+    await paste(page, nameInput(page, 0), '"Ward\n1"\t1\r\n<b>Ward</b> 2\t2\r\n');
+    await expect(nameInput(page, 1)).toHaveValue('<b>Ward</b> 2');
+    await expect(cellInput(page, 0, 0)).toHaveValue('1');
+    await expect(cellInput(page, 1, 0)).toHaveValue('2');
+    await expect(nameInput(page, 2)).toHaveValue('');
+    await expect(headerInput(page, 0)).toHaveValue('Category1');
+  });
+
+  test('the table grows, and one cell is left to the browser', async ({ page }) => {
+    await loadWards(page);
+    expect(await paste(page, cellInput(page, 0, 0), '5\r\n')).toBe(false);
+    await expect(pasted(page)).toBeEmpty();
+    await paste(page, cellInput(page, 2, 2), '1\t2\n3\t4\n');
+    await expect(headerInput(page, 3)).toHaveValue('Category4');
+    await expect(nameInput(page, 3)).toHaveValue('DMU4');
+    await expect(cellInput(page, 3, 3)).toHaveValue('4');
+    await undo(page).click();
+    await expect(headerInput(page, 3)).toHaveCount(0);
+    await expect(nameInput(page, 3)).toHaveCount(0);
+  });
+
+  test('on the second page, it starts at the row shown there and can go past its end', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,I\n${Array.from({ length: 110 }, (_, i) => `D${i},1`).join('\n')}\n`));
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await paste(page, cellInput(page, 95, 0), Array.from({ length: 10 }, (_, i) => `${i + 10}\n`).join(''));
+    await expect(cellInput(page, 95, 0)).toBeFocused();
+    await expect(cellInput(page, 94, 0)).toHaveValue('1');
+    await expect(cellInput(page, 99, 0)).toHaveValue('14');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(cellInput(page, 104, 0)).toHaveValue('19');
+    await expect(cellInput(page, 105, 0)).toHaveValue('1');
+    // Undo shows the page of the paste again
+    await undo(page).click();
+    await expect(cellInput(page, 95, 0)).toBeFocused();
+    await expect(cellInput(page, 95, 0)).toHaveValue('1');
+  });
+
+  test('Undo after a paste over a chosen heading restores the choice and its restriction', async ({ page }) => {
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    await useAs(page, 1).selectOption('Input');
+    await useAs(page, 2).selectOption('Output');
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    await absoluteBox(page).fill('Staff <= 0.5\nNurses <= 1');
+    await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+    const errors = page.locator('#weights-ABS_WEIGHT_RESTRICTIONS-errors li');
+    await expect(errors).toHaveText(['Line 2: There is no column called Nurses.']);
+    await paste(page, headerInput(page, 0), 'Nurses\tStaff\n1\t2\n');
+    await expect(inputs(page)).toHaveText(['Nurses', 'Staff']);
+    await undo(page).click();
+    await expect(inputs(page)).toHaveText(['Staff', 'Beds']);
+    await expect(absoluteBox(page)).toHaveValue('Staff <= 0.5\nNurses <= 1');
+    await expect(errors).toHaveText(['Line 2: There is no column called Nurses.']);
+    await expect(page.locator('#weights-warning')).toHaveText(NOTICE);
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+    await expect(useAs(page, 0)).toHaveValue('input');
+    // the names still follow the headings
+    await headerInput(page, 0).fill('Workers');
+    await expect(inputs(page)).toHaveText(['Workers', 'Beds']);
+    await expect(absoluteBox(page)).toHaveValue('Workers <= 0.5\nNurses <= 1');
+  });
+
+  test('Undo stays after a run and brings back the notice about the results as it was', async ({ page }) => {
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    await useAs(page, 2).selectOption('Output');
+    await runAndWait(page);
+    const notice = page.locator('#solution-notice');
+    await expect(notice).toBeEmpty();
+    await page.getByRole('tab', { name: 'Data', exact: true }).click();
+    await paste(page, cellInput(page, 0, 0), '30\n31\n');
+    await expect(notice).toContainText('You changed the data');
+    await undo(page).click();
+    await expect(notice).toBeEmpty();
+    await paste(page, cellInput(page, 0, 0), '30\n31\n');
+    await runAndWait(page);
+    await expect(notice).toBeEmpty();
+    await page.getByRole('tab', { name: 'Data', exact: true }).click();
+    await undo(page).click();
+    await expect(notice).toContainText('You changed the data');
+    await expect(cellInput(page, 0, 0)).toHaveValue('20');
+  });
+
+  const changes: Record<string, (page: Page) => Promise<unknown>> = {
+    'a cell': (page) => cellInput(page, 2, 2).fill('9'),
+    'a name': (page) => nameInput(page, 2).fill('Z'),
+    'the heading of the names': (page) => corner(page).fill('Ward'),
+    'a choice': (page) => useAs(page, 0).selectOption('Input'),
+    'an option': (page) => page.locator('input[name="rts"][value="CRS"]').check(),
+    'a restriction': async (page) => {
+      await page.getByRole('tab', { name: 'Weights editor' }).click();
+      await absoluteBox(page).fill('x');
+    },
+    'a row added': async (page) => {
+      await page.locator('#modify-table summary').click();
+      await page.getByRole('button', { name: 'Add rows' }).click();
+    },
+    'a column added': async (page) => {
+      await page.locator('#modify-table summary').click();
+      await page.getByRole('button', { name: 'Add columns' }).click();
+    },
+    'the data saved': async (page) => {
+      const downloading = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Save data', exact: true }).click();
+      await downloading;
+    },
+    'an example loaded': async (page) => {
+      answerConfirm(page, true);
+      await page.locator('#sample').selectOption('page181');
+    },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    test(`Undo goes after a change: ${what}`, async ({ page }) => {
+      await loadWards(page);
+      await paste(page, cellInput(page, 0, 0), '1\n2\n');
+      await expect(undo(page)).toBeVisible();
+      await change(page);
+      await expect(pasted(page)).toBeEmpty();
+    });
+  }
+
+  test('the decimal mark is asked only if a comma leaves it open, and Cancel pastes nothing', async ({ page }) => {
+    await loadWards(page);
+    await paste(page, cellInput(page, 0, 0), '1.234\n987\n');
+    await expect(cellInput(page, 0, 0)).toHaveValue('1.234');
+    await expect(pasted(page)).toContainText('Pasted 2 rows and 1 column.');
+
+    await paste(page, cellInput(page, 0, 0), '1,234\t5\n');
+    await expect(dialog(page)).toContainText('In the pasted cells, is 1,234 one thousand two hundred and thirty-four, or a little more than one?');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(cellInput(page, 0, 0)).toHaveValue('1.234');
+    await expect(cellInput(page, 0, 0)).toBeFocused();
+    // nothing changed, so the earlier paste can still be undone
+    await expect(undo(page)).toBeVisible();
+
+    await paste(page, cellInput(page, 0, 0), '1,234\t5\n');
+    await dialog(page).getByRole('button', { name: 'Point is the decimal mark: 1,234 is read as 1234' }).click();
+    await expect(cellInput(page, 0, 0)).toHaveValue('1234');
+    await expect(pasted(page)).toContainText('Pasted 1 row and 2 columns.');
+
+    await paste(page, cellInput(page, 0, 0), '2,5\n12.34\n');
+    await expect(dialog(page)).toContainText('The pasted cells write numbers in two ways. Which is their decimal mark?');
+    await dialog(page).getByRole('button', { name: /^Comma/ }).click();
+    await expect(cellInput(page, 0, 0)).toHaveValue('2.5');
+    await expect(cellInput(page, 1, 0)).toHaveValue('12.34?');
+    // a clear mark is not asked about, and a name with a comma is not a value
+    await paste(page, nameInput(page, 0), '1,234\t1,234.5\n');
+    await expect(nameInput(page, 0)).toHaveValue('1,234');
+    await expect(cellInput(page, 0, 0)).toHaveValue('1234.5');
+  });
+
+  test('the decimal mark of a whole table: Cancel keeps the data', async ({ page }) => {
+    await loadWards(page);
+    await paste(page, corner(page), 'DMU\tX\nQ\t1,234\n');
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(fileName(page)).toHaveText('File: data.csv');
+    await expect(headerInput(page, 0)).toHaveValue('Staff');
+    await expect(pasted(page)).toBeEmpty();
+    await paste(page, corner(page), 'DMU\tX\nQ\t1,234\n');
+    await dialog(page).getByRole('button', { name: /^Comma/ }).click();
+    await expect(cellInput(page, 0, 0)).toHaveValue('1.234');
+    await expect(fileName(page)).toHaveText('File: *');
+  });
+
+  test('a file chosen while the question is open takes its place, and nothing is pasted', async ({ page }) => {
+    await loadWards(page);
+    const file = (name: string, text: string) => ({ ...csvFile(text), name });
+    await paste(page, cellInput(page, 0, 0), '1,234\t5\n');
+    await expect(dialog(page)).toContainText('In the pasted cells');
+    // it asks for its own decimal mark in the same dialog
+    await page.locator('#data-file').setInputFiles(file('semi.csv', 'DMU;F\nA;5.678\n'));
+    await expect(dialog(page)).toContainText('In this file, is 5.678');
+    await dialog(page).getByRole('button', { name: /^Point/ }).click();
+    await expect(fileName(page)).toHaveText('File: semi.csv');
+    await expect(dialog(page)).toBeHidden();
+    await expect(cellInput(page, 0, 0)).toHaveValue('5.678');
+
+    for (const at of [cellInput(page, 0, 0), corner(page)]) {
+      await paste(page, at, 'DMU\tX\nQ\t1,234\n');
+      await expect(dialog(page)).toContainText('In the pasted cells');
+      await page.locator('#data-file').setInputFiles(csvFile(WARDS));
+      await expect(fileName(page)).toHaveText('File: data.csv');
+      await expect(dialog(page)).toBeHidden();
+      await expect(pasted(page)).toBeEmpty();
+      await expect(cellInput(page, 0, 0)).toHaveValue('20');
+      await page.locator('#data-file').setInputFiles(file('other.csv', 'DMU,F\nA,1\n'));
+      await expect(fileName(page)).toHaveText('File: other.csv');
+    }
+  });
+
+  test('a pasted table takes the place of a file that is still being loaded', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles({ ...csvFile('Survey 2019,,\nDMU,V,W\nT,1,2\n'), name: 'titled.csv' });
+    await expect(page.locator('#title-question')).toContainText('Survey 2019');
+    await paste(page, corner(page), WARDS_COPIED);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(headerInput(page, 0)).toHaveValue('Staff');
+    await expect(page.locator('#status')).toHaveText('Pasted a table: 3 DMUs.');
+    await expect(fileName(page)).toHaveText('File: *');
+  });
+
+  test('a paste at a heading from a later page shows the first page, where its values are', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${Array.from({ length: 110 }, (_, i) => `D${i},1,2`).join('\n')}\n`));
+    const shown = page.locator('#data-page');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    // headings alone change no row
+    await paste(page, headerInput(page, 0), 'X\tY\n');
+    await expect(headerInput(page, 1)).toHaveValue('Y');
+    await expect(shown).toHaveValue('2');
+    await paste(page, headerInput(page, 0), 'Z\n7\n8\n');
+    await expect(shown).toHaveValue('1');
+    await expect(cellInput(page, 0, 0)).toHaveValue('7');
+    await expect(headerInput(page, 0)).toBeFocused();
+    await undo(page).click();
+    await expect(shown).toHaveValue('2');
+    await expect(headerInput(page, 0)).toHaveValue('X');
+  });
+
+  test('a title above the headings of a whole table asks, before the decimal mark, and Cancel pastes nothing', async ({ page }) => {
+    const title = page.getByRole('dialog', { name: 'Title above the headings' });
+    const TITLED = 'Survey 2019\r\nDMU\tStaff\tOut\r\nA\t1\t2\r\n';
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    await paste(page, corner(page), TITLED);
+    await expect(title).toContainText('Row 1 of the pasted cells looks like a title: Survey 2019. Use row 2 as the headings? Row 2 has: DMU, Staff, Out.');
+    await title.getByRole('button', { name: 'Cancel' }).click();
+    await expect(title).toBeHidden();
+    await expect(fileName(page)).toHaveText('File: data.csv');
+    await expect(headerInput(page, 1)).toHaveValue('Beds');
+    await expect(pasted(page)).toBeEmpty();
+
+    await paste(page, corner(page), TITLED);
+    await title.getByRole('button', { name: 'Yes' }).click();
+    await expect(pasted(page)).toContainText('Pasted 2 rows and 3 columns.');
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(useAs(page, 0)).toHaveValue('input');
+    expect(await tableTexts(page)).toEqual([['DMU', 'Staff', 'Out'], ['A', '1', '2']]);
+    const leftOut = 'Warning: Row 1 of the pasted cells, above the headings, was left out. Saved data will not include it.×';
+    await expect(page.locator('#messages .message')).toHaveText(['Note: Kept your choices for Staff.×', leftOut]);
+    await undo(page).click();
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+    await expect(headerInput(page, 1)).toHaveValue('Beds');
+
+    // as Excel copies it, with the blank cells beside the title, and a value to ask about
+    await paste(page, corner(page), 'Survey 2019\t\t\r\n\t\t\r\nDMU\tStaff\tOut\r\nA\t1,234\t2\r\n');
+    await title.getByRole('button', { name: 'Yes' }).click();
+    await expect(title).toBeHidden();
+    await expect(dialog(page)).toContainText('In the pasted cells, is 1,234');
+    await dialog(page).getByRole('button', { name: /^Point/ }).click();
+    await expect(cellInput(page, 0, 0)).toHaveValue('1234');
+    await expect(page.locator('#messages')).toContainText('Rows 1 to 2 of the pasted cells, above the headings, were left out.');
+  });
+
+  test('No to the question about a title uses its row as the headings', async ({ page }) => {
+    await open(page);
+    await paste(page, corner(page), 'Survey 2019\nDMU\tStaff\tOut\nA\t1\t2\n');
+    await page.locator('#title-dialog').getByRole('button', { name: 'No' }).click();
+    await expect(pasted(page)).toContainText('Pasted 3 rows and 3 columns.');
+    expect(await tableTexts(page)).toEqual([['Survey 2019', '', ''], ['DMU', 'Staff', 'Out'], ['A', '1', '2']]);
+    await expect(page.locator('#messages .heading-warning > div')).toHaveCount(2);
+  });
+
+  test('Undo brings back the warning about the saved parameters file', async ({ page }) => {
+    await loadWards(page);
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    await absoluteBox(page).fill('Nurses <= 1');
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+    const save = async () => {
+      const downloading = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Save parameters' }).click();
+      await downloading;
+    };
+    await save();
+    const warning = page.locator('#messages .message', { hasText: 'Nurses' });
+    await expect(warning).toHaveCount(1);
+    const text = (await warning.textContent())!;
+    await paste(page, corner(page), 'DMU\tX\nQ\t1\n');
+    await expect(warning).toHaveCount(0);
+    await undo(page).click();
+    await expect(warning).toHaveText([text]);
+    // the next save still replaces it
+    await save();
+    await expect(warning).toHaveCount(1);
+
+    // a file saved after the paste has no such restriction
+    await paste(page, corner(page), 'DMU\tX\nQ\t1\n');
+    await save();
+    await undo(page).click();
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+  });
+
+  test('5,000 rows and 10 columns', async ({ page }) => {
+    await open(page);
+    const rows = Array.from({ length: 5000 }, (_, r) => [`D${r}`, ...Array.from({ length: 10 }, (_, c) => r + c + 1)].join('\t'));
+    await paste(page, corner(page), `DMU\t${Array.from({ length: 10 }, (_, c) => `C${c}`).join('\t')}\n${rows.join('\n')}\n`);
+    await expect(pasted(page)).toContainText('Pasted 5001 rows and 11 columns.');
+    await expect(page.locator('#data-pager')).toContainText('5000 rows');
+    await paste(page, cellInput(page, 0, 0), rows.map((row) => row.split('\t').slice(1).join('\t')).join('\n'));
+    await expect(pasted(page)).toContainText('Pasted 5000 rows and 10 columns.');
+    await undo(page).click();
+    await expect(page.locator('#data-pager')).toContainText('5000 rows');
+  });
+});
+
+test.describe('Enter in the last row', () => {
+  const row = (page: Page, r: number) => page.locator(`tbody input[data-kind="cell"][data-row="${r}"][data-column="1"]`);
+
+  test('adds a row and moves to it, and Arrow Down does not', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,2\nB,3,4\n'));
+    await expect(row(page, 1)).toHaveValue('4');
+    await row(page, 1).press('ArrowDown');
+    await expect(row(page, 2)).toHaveCount(0);
+    await row(page, 1).press('Shift+Enter');
+    await expect(row(page, 0)).toBeFocused();
+    await row(page, 0).press('Enter');
+    await expect(row(page, 1)).toBeFocused();
+    await expect(row(page, 2)).toHaveCount(0);
+    await row(page, 1).press('Enter');
+    await expect(row(page, 2)).toBeFocused();
+    await page.keyboard.type('7');
+    await expect(row(page, 2)).toHaveValue('7');
+    await expect(row(page, 1)).toHaveValue('4');
+    await expect(page.locator('input[data-kind="name"][data-row="2"]')).toHaveValue('DMU3');
+    // in the headings it adds nothing
+    await page.locator('input[data-kind="header"][data-column="1"]').press('Enter');
+    await expect(row(page, 3)).toHaveCount(0);
+  });
+
+  test('goes to a new page if this one is full', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${Array.from({ length: 50 }, (_, i) => `D${i},1,2`).join('\n')}\n`));
+    await row(page, 49).press('Enter');
+    await expect(row(page, 50)).toBeFocused();
+    await expect(page.locator('#data-page')).toHaveValue('2');
   });
 });

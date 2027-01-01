@@ -151,9 +151,19 @@ export function decimalMark(values: readonly string[]): DecimalMark | 'ask' | nu
 function semicolonValue(mark: DecimalMark | undefined): ToValue {
   return (text) => {
     if (mark === undefined) return dependsOnMark(text) ? text : readNumber(text, '.');
-    const value = readNumber(text, mark);
-    return typeof value === 'string' && isPyFloat(value) ? `${value}?` : value;
+    return valueAsRead(text, mark);
   };
+}
+
+/** A value read with this decimal mark, see semicolonValue. */
+export function valueAsRead(text: string, mark: DecimalMark): number | string {
+  const value = readNumber(text, mark);
+  return typeof value === 'string' && isPyFloat(value) ? `${value}?` : value;
+}
+
+/** The value to ask about when values don't settle their decimal mark: one that is a number under both marks, if there is one. */
+export function valueToAskAbout(values: readonly string[]): string | undefined {
+  return values.find(isUnclear) ?? values.find(dependsOnMark);
 }
 
 function pyFloatOrText(text: string): number | string {
@@ -205,7 +215,7 @@ function cellName(cell: string | number | boolean | Date): Name {
  * one filled cell and a later row has at least three. The first row below it
  * with at least two filled cells is offered as the headings.
  */
-function findTitle(grid: Cell[][]): TitleGuess | undefined {
+export function findTitle(grid: Cell[][]): TitleGuess | undefined {
   const rows = grid.flatMap((row, index) => {
     const filled = filledColumns(row);
     return filled.length ? [{ cells: filled.map((column) => cellName(row[column]!)), line: index + 1 }] : [];
@@ -298,17 +308,20 @@ export function describeBlankHeadings(table: DataTable): string[] {
   return table.categories.flatMap((category, i) => (category === '' ? [blankHeadingMessage(columnLetter(table.columns[i]!))] : []));
 }
 
+/** What a message about a title says after the row, by where the cells are from. */
+const ROWS_OF = { file: '', paste: ' of the pasted cells' };
+
 /** pyDEA's describe_title, as its window asks it. */
-export function describeTitle({ title, titleRow, headingRow, headings }: TitleGuess): string {
-  return `Row ${titleRow} looks like a title: ${title}. Use row ${headingRow} as the headings? Row ${headingRow} has: ${headings.join(', ')}.`;
+export function describeTitle({ title, titleRow, headingRow, headings }: TitleGuess, source: keyof typeof ROWS_OF = 'file'): string {
+  return `Row ${titleRow}${ROWS_OF[source]} looks like a title: ${title}. Use row ${headingRow} as the headings? Row ${headingRow} has: ${headings.join(', ')}.`;
 }
 
 /** pyDEA's describe_left_out_rows: what was left out when the headings below a title were used. */
-export function describeLeftOutRows({ titleRow, headingRow }: TitleGuess): string {
+export function describeLeftOutRows({ titleRow, headingRow }: TitleGuess, source: keyof typeof ROWS_OF = 'file'): string {
   const last = headingRow - 1;
   return last === titleRow
-    ? `Row ${last}, above the headings, was left out. Saved data will not include it.`
-    : `Rows ${titleRow} to ${last}, above the headings, were left out. Saved data will not include them.`;
+    ? `Row ${last}${ROWS_OF[source]}, above the headings, was left out. Saved data will not include it.`
+    : `Rows ${titleRow} to ${last}${ROWS_OF[source]}, above the headings, were left out. Saved data will not include them.`;
 }
 
 /** A semicolon file's table, with decimal commas or points (docs/differences.md). */
@@ -318,7 +331,7 @@ function readSemicolonRows(grid: Cell[][], mark: DecimalMark | undefined): Omit<
   const found = mark ?? decimalMark(texts);
   const table = readRows(grid, semicolonValue(found === ',' || found === '.' ? found : undefined));
   if (found !== 'ask') return table;
-  return { ...table, decimalQuestion: (texts.find(isUnclear) ?? texts.find(dependsOnMark))! };
+  return { ...table, decimalQuestion: valueToAskAbout(texts)! };
 }
 
 /** A row, read with ',' as the delimiter, that shows the file is delimited by ';': one cell, with semicolons and no commas. */

@@ -135,6 +135,7 @@ table.data .column-problem { display: block; color: var(--invalid-text); font-si
 table.data .column-select td { padding: 0.15rem 0.3rem; font-size: 0.85rem; text-align: center; }
 table.data label.select-column, table.data label.select-all { display: inline-flex; gap: 0.25rem; align-items: center; font-size: 0.85rem; }
 .table-wrap:not(.selecting) .select-ui { display: none; }
+.paste-message:not(:empty) { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
 .hint { font-size: 0.875rem; margin: 0.25rem 0 0.5rem; }
 
 .pager { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem; }

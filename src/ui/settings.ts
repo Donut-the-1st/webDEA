@@ -237,14 +237,14 @@ export function missingFromData(params: Parameters, categories: readonly string[
   return [params.INPUT_CATEGORIES, params.OUTPUT_CATEGORIES].flatMap((value) => parameterList(value).filter((c) => !categories.includes(c)).sort());
 }
 
-/** The columns the parameters choose: the inputs, the outputs and the categorical variable. */
+/** The columns the parameters choose, each once: the inputs, the outputs and the categorical variable. */
 export function chosenNames(params: Parameters): string[] {
-  return [...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), params.CATEGORICAL_CATEGORY].filter(Boolean);
+  return [...new Set([...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES), params.CATEGORICAL_CATEGORY])].filter(Boolean);
 }
 
-/** The message after another file was loaded: whose choices it kept, and the chosen columns it does not have. */
-export function describeKept(kept: readonly string[], missing: readonly string[]): string {
-  return `Kept your choices for ${shortList(kept)}.${missing.length ? ` Not in this file: ${shortList(missing)}.` : ''}`;
+/** The message after the data was replaced: whose choices were kept, and the chosen columns that the new data, called `source`, does not have. */
+export function describeKept(kept: readonly string[], missing: readonly string[], source = 'this file'): string {
+  return `Kept your choices for ${shortList(kept)}.${missing.length ? ` Not in ${source}: ${shortList(missing)}.` : ''}`;
 }
 
 /**

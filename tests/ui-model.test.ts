@@ -470,6 +470,7 @@ describe('the message about the choices kept for another file', () => {
   test('names the columns kept, and those that the file does not have', () => {
     expect(describeKept(['Staff', 'Beds'], ['Nurses'])).toBe('Kept your choices for Staff and Beds. Not in this file: Nurses.');
     expect(describeKept(['Staff'], [])).toBe('Kept your choices for Staff.');
+    expect(describeKept(['Staff'], ['Beds'], 'the pasted table')).toBe('Kept your choices for Staff. Not in the pasted table: Beds.');
   });
 
   test('names three of a long list', () => {
@@ -480,6 +481,8 @@ describe('the message about the choices kept for another file', () => {
     const params = { ...defaultParameters(), INPUT_CATEGORIES: 'B;A', OUTPUT_CATEGORIES: 'O' };
     expect(chosenNames(params)).toEqual(['B', 'A', 'O']);
     expect(chosenNames({ ...params, CATEGORICAL_CATEGORY: 'K' })).toEqual(['B', 'A', 'O', 'K']);
+    // a parameters file can name a column twice
+    expect(chosenNames({ ...params, OUTPUT_CATEGORIES: 'A;O', CATEGORICAL_CATEGORY: 'O' })).toEqual(['B', 'A', 'O']);
   });
 });
 

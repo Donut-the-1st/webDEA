@@ -1041,7 +1041,7 @@ test('weight restrictions go with their data, and stay when only the options are
   await expect(absolute).toHaveValue('I1 <= 0.5\nnot a restriction');
   await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
   await expect(page.locator('#weights-warning')).not.toBeEmpty();
-  // other data: the old restrictions and their errors are gone, though the category name is the same
+  // other data: the old restrictions and their errors are gone, though the category name is the same, because no column is chosen
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nX,10,2\nY,20,7\n'));
   await expect(status).toHaveText(/2 DMUs/);
   await expect(absolute).toHaveValue('');
@@ -1175,6 +1175,23 @@ test.describe('choices when another file is loaded', () => {
     await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
     await expect(messages(page)).toHaveCount(0);
     await expect(outputs(page)).not.toHaveText(['I1']);
+  });
+
+  test('the message goes when a parameters file replaces the choices, and stays when it is loaded without data', async ({ page }) => {
+    await chooseAll(page, '');
+    await load(page, CORRECTED);
+    await expect(messages(page)).toHaveCount(1);
+    const params = paramsFile('<DATA_FILE> {new.csv}\n<INPUT_CATEGORIES> {Staff}\n<OUTPUT_CATEGORIES> {Patients}\n');
+    const withoutData = page.getByLabel('Load without data');
+    await withoutData.check();
+    await page.locator('#params-file').setInputFiles([params]);
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+    await expect(inputs(page)).toHaveText(['Staff', 'Beds', 'Nurses']);
+    await expect(messages(page)).toHaveCount(1);
+    await withoutData.uncheck();
+    await page.locator('#params-file').setInputFiles([params]);
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(messages(page)).toHaveCount(0);
   });
 
   test('a file that is not loaded changes nothing', async ({ page }) => {

@@ -327,9 +327,10 @@ let keptMessage: HTMLElement | null = null;
  * Replaces the data. With `keep`, the columns that are chosen keep their use,
  * marks and weight restrictions if the new data has their headings. Without
  * it, or if the data has none of them, these start empty (pyDEA's clear_all,
- * then show_data). The options always stay.
+ * then show_data). The options always stay. `source` is what the message
+ * about the kept choices calls the new data.
  */
-function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean): void {
+function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean, source?: string): void {
   const before = { params: currentParams(), texts: { ...state.weightTexts } };
   // they are about the columns of the data being replaced
   keptMessage?.remove();
@@ -369,7 +370,7 @@ function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean): void {
     state.storedTexts = { ...before.texts };
     showChoices();
     checkWeights();
-    const lines = [describeKept(kept, missing), ...describeNamedColumns(names)];
+    const lines = [describeKept(kept, missing, source), ...describeNamedColumns(names)];
     keptMessage = showMessage(missing.length || lines.length > 1 ? 'warning' : 'info', el('div', {}, ...lines.map((line) => el('div', {}, line))));
   } else {
     renderTable();
@@ -977,6 +978,9 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   const unused = missing ? [...missing.map(notInData), ...unusedMarks(loaded, params, missing)] : [];
   // with the data kept, the weights editor stays as it is, with lines not validated yet, as in pyDEA
   if (missing) {
+    // the file's choices replace those that were kept
+    keptMessage?.remove();
+    keptMessage = null;
     // it shows every restriction of the file, also one that can't be used
     for (const { name } of RESTRICTION_KINDS) state.weightTexts[name] = restrictionsText(params[name]);
     state.storedTexts = { ...state.weightTexts };

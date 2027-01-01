@@ -645,6 +645,8 @@ interface BeforePaste {
   state: Pick<typeof state, 'roles' | 'params' | 'weightTexts' | 'storedTexts' | 'weightLines' | 'dataFile' | 'dataModified'>;
   /** The lines of the warning about columns without a heading. */
   headingLines: string[];
+  /** The warning about the last saved parameters file, if the paste took it away. */
+  savedWarning: HTMLElement | null;
   /** The first row of the page that was shown. */
   firstRow: number;
   /** Where the cells were pasted. */
@@ -668,6 +670,7 @@ function stateBeforePaste(row: number, column: number): BeforePaste {
     // not the file, which can be large and is never changed
     state: { ...structuredClone({ roles, params, weightTexts, storedTexts, weightLines }), dataFile, dataModified },
     headingLines: headingLines(),
+    savedWarning: null,
     firstRow: (table.page - 1) * table.pageSize,
     row,
     column,
@@ -697,6 +700,10 @@ function undoPaste(): void {
   if (headingLines().length !== before.headingLines.length) {
     headingWarning?.remove();
     showHeadingWarning(before.headingLines);
+  }
+  if (before.savedWarning) {
+    savedWarning = before.savedWarning;
+    $('messages').append(savedWarning);
   }
   showRunError('');
   table.page = Math.floor(before.firstRow / table.pageSize) + 1;
@@ -751,6 +758,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
     const before = stateBeforePaste(row, column);
     const earlier = new Set($('messages').children);
     if (load) {
+      if (savedWarning?.isConnected) before.savedWarning = savedWarning;
       useGrid(gridFromCells(block), null, true, 'the pasted table');
       markDataModified();
       if (leftOut) showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
@@ -1199,6 +1207,8 @@ $('params-save').addEventListener('click', () => {
     );
   }
   savedWarning?.remove();
+  // Undo must not bring back the one about an earlier file
+  if (beforePaste) beforePaste.savedWarning = null;
   const unusable = describeUnusableRestrictions(params, new Set(columnNames(state.grid)));
   savedWarning = unusable.length ? showMessage('warning', el('div', {}, ...unusable.map((line) => el('div', {}, line)))) : null;
 });

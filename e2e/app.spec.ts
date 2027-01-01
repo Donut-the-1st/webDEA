@@ -3783,6 +3783,35 @@ test.describe('pasting from Excel', () => {
     await expect(page.locator('#messages .heading-warning > div')).toHaveCount(2);
   });
 
+  test('Undo brings back the warning about the saved parameters file', async ({ page }) => {
+    await loadWards(page);
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    await absoluteBox(page).fill('Nurses <= 1');
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+    const save = async () => {
+      const downloading = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Save parameters' }).click();
+      await downloading;
+    };
+    await save();
+    const warning = page.locator('#messages .message', { hasText: 'Nurses' });
+    await expect(warning).toHaveCount(1);
+    const text = (await warning.textContent())!;
+    await paste(page, corner(page), 'DMU\tX\nQ\t1\n');
+    await expect(warning).toHaveCount(0);
+    await undo(page).click();
+    await expect(warning).toHaveText([text]);
+    // the next save still replaces it
+    await save();
+    await expect(warning).toHaveCount(1);
+
+    // a file saved after the paste has no such restriction
+    await paste(page, corner(page), 'DMU\tX\nQ\t1\n');
+    await save();
+    await undo(page).click();
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+  });
+
   test('5,000 rows and 10 columns', async ({ page }) => {
     await open(page);
     const rows = Array.from({ length: 5000 }, (_, r) => [`D${r}`, ...Array.from({ length: 10 }, (_, c) => r + c + 1)].join('\t'));

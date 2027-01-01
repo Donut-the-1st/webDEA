@@ -820,11 +820,10 @@ interface Sample {
   data: DeaData;
 }
 
-$<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
-  const select = event.target as HTMLSelectElement;
-  const key = select.value;
-  select.value = '';
-  if (!key || !confirmDiscardData()) return;
+// a button, because the arrow keys choose in the list on their way to an example
+$('load-sample').addEventListener('click', async () => {
+  const key = $<HTMLSelectElement>('sample').value;
+  if (!confirmDiscardData()) return;
   const load = newLoad();
   startLoad(load);
   const revision = state.dataRevision;

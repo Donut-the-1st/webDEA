@@ -18,7 +18,7 @@ Once the page has loaded webDEA will work without an internet connection.
 
 If you do not have any data handy, there are some examples built in.
 
-1. Open webDEA and choose **Hospitals (14 DMUs)** under **Example data**. This also chooses the inputs and outputs for you.
+1. Open webDEA and choose **Hospitals (14 DMUs)** under **Example data**, then press **Load example**. This also chooses the inputs and outputs for you.
 2. Press **Run**. The **Solution** tab will open and show the efficiency scores. If you have run more than one model, their scores are side by side, and the other tabs have a **Model** choice above the table.
 3. Have a look through the other tabs, then press **Save solution** if you want to keep the results.
 

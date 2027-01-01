@@ -12,7 +12,7 @@ import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
-import { csvFile, open, openAdvanced, runAndWait } from './page.ts';
+import { chooseExample, csvFile, open, openAdvanced, runAndWait } from './page.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pydeaData = (name: string) => path.join(root, 'tests/reference/data/pydea-tests', name);
@@ -1152,7 +1152,7 @@ test.describe('choices when another file is loaded', () => {
     await load(page, 'DMU,I1,O1\nA,1,2\nB,2,2\n');
     await expect(messages(page)).toHaveCount(0);
     await roleList(page, 'I1').selectOption('Output');
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
     await expect(messages(page)).toHaveCount(0);
     await expect(outputs(page)).not.toHaveText(['I1']);
@@ -1790,7 +1790,7 @@ test('the Solution tab shows names as they are', async ({ page }) => {
  * In the multiplier form, because the envelopment form can end before a test has looked at the page.
  */
 async function startLongRun(page: Page): Promise<void> {
-  await page.locator('#sample').selectOption('book1');
+  await chooseExample(page, 'book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
   await openAdvanced(page);
@@ -1884,7 +1884,7 @@ test('an example that is slow to arrive asks before it replaces edits made meanw
     await page.locator('#data-file').setInputFiles([OTHER]);
     await expect(page.locator('#status')).toHaveText(/^Loaded other\.csv/);
     const requested = page.waitForRequest('**/samples/book1.json');
-    await page.locator('#sample').selectOption('book1');
+    await chooseExample(page, 'book1');
     await requested;
     await cellInput.fill('7');
     expect(asked).toEqual([]);
@@ -2020,7 +2020,7 @@ test.describe('only the file that was chosen last is loaded', () => {
 
     await page.locator('#data-file').setInputFiles([TITLED_TOO]);
     await expect(openDialogs(page)).toHaveCount(1);
-    await page.locator('#sample').selectOption('book1');
+    await chooseExample(page, 'book1', 'script');
     await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
     await settle(page);
     await expect(fileName(page)).toHaveText('File: book1.csv');
@@ -2032,7 +2032,7 @@ test.describe('only the file that was chosen last is loaded', () => {
       await route.continue();
     });
     const requested = page.waitForRequest('**/samples/book1.json');
-    await page.locator('#sample').selectOption('book1');
+    await chooseExample(page, 'book1');
     await requested;
     await page.locator('#data-file').setInputFiles([OTHER]);
     await expect(fileName(page)).toHaveText('File: other.csv');
@@ -2202,7 +2202,7 @@ test.describe('only the file that was chosen last is loaded', () => {
     await page.route('**/samples/book1.json', (route) => route.abort());
     await page.locator('#data-file').setInputFiles([TITLED_TOO]);
     await expect(openDialogs(page)).toHaveCount(1);
-    await page.locator('#sample').selectOption('book1');
+    await chooseExample(page, 'book1', 'script');
     await expect(page.locator('#messages')).toContainText('Could not load the example');
     await expect(openDialogs(page)).toHaveCount(0);
     await expect(page.locator('#status')).toHaveText('Ready.');
@@ -2229,7 +2229,7 @@ test('saving the edited data as csv', async ({ page }) => {
 
 test('a save that waits for a run: later edits stay unsaved, and cancelling says the file was not saved', async ({ page }) => {
   await open(page);
-  await page.locator('#sample').selectOption('book1');
+  await chooseExample(page, 'book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
   const save = page.getByRole('button', { name: 'Save data', exact: true });
@@ -2266,7 +2266,7 @@ test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
 
 test('a worker that can\'t load is tried once per request, and works again when it can', async ({ page }) => {
   await open(page);
-  await page.locator('#sample').selectOption('book1');
+  await chooseExample(page, 'book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   await page.evaluate(() => {
     const Original = window.Worker;
@@ -2285,7 +2285,7 @@ test('a worker that can\'t load is tried once per request, and works again when 
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.waitForTimeout(1000);
   expect(await workers()).toBe(1);
-  await page.locator('#sample').selectOption('page181');
+  await chooseExample(page, 'page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(page.locator('#run-error')).toContainText('The run failed');
@@ -2296,7 +2296,7 @@ test('a worker that can\'t load is tried once per request, and works again when 
 
 test('a large run shows progress and can be cancelled, and the next run works', async ({ page }) => {
   await open(page);
-  await page.locator('#sample').selectOption('book1');
+  await chooseExample(page, 'book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
   await page.locator('input[name="orientation"][value="both"]').check();
@@ -2307,7 +2307,7 @@ test('a large run shows progress and can be cancelled, and the next run works', 
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
   for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).uncheck();
   await page.locator('input[name="orientation"][value="input"]').check();
-  await page.locator('#sample').selectOption('page181');
+  await chooseExample(page, 'page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   await runAndWait(page);
   await expect(page.getByRole('tab', { name: 'Peers' })).toBeVisible();
@@ -2326,11 +2326,11 @@ async function savedScores(page: Page, fileName: string): Promise<Map<string, nu
 /** Solves Hospitals, then starts a long run of Book1 and cancels it. `before` is called once Book1 is loaded. */
 async function solveThenCancel(page: Page, before: () => Promise<unknown>): Promise<void> {
   await open(page);
-  await page.locator('#sample').selectOption('page181');
+  await chooseExample(page, 'page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   await runAndWait(page);
   await page.getByRole('tab', { name: 'Data', exact: true }).click();
-  await page.locator('#sample').selectOption('book1');
+  await chooseExample(page, 'book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
   await page.locator('input[name="orientation"][value="both"]').check();
@@ -2381,7 +2381,7 @@ for (const again of ['after', 'before']) {
       await route.continue().catch(() => {}); // the worker that asked may be gone
     });
     await page.goto('./');
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
     const run = page.getByRole('button', { name: 'Run', exact: true });
     await run.click();
@@ -2405,7 +2405,7 @@ for (const [what, files] of [['worker', /solver\.worker.*\.js/], ['solver', /\.w
     await page.goto('./');
     const alerts = page.getByRole('alert').filter({ hasText: /\S/ });
     await expect(alerts).toHaveText(/The solver could not be loaded: .*could not be downloaded \(HTTP status 404\)/);
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.locator('#run-error')).toContainText('The run failed');
@@ -2422,7 +2422,7 @@ test('the solver loads when the server gives its file another type', async ({ pa
     await route.fulfill({ response, headers: { ...response.headers(), 'content-type': 'application/octet-stream' } });
   });
   await open(page);
-  await page.locator('#sample').selectOption('page181');
+  await chooseExample(page, 'page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   await runAndWait(page);
 });
@@ -2433,7 +2433,7 @@ test('a page in place of the worker script is not kept: the next Run downloads t
   await page.goto('./');
   await expect(page.locator('#messages')).toContainText('The solver could not be loaded');
   await page.unroute(/solver\.worker.*\.js/);
-  await page.locator('#sample').selectOption('page181');
+  await chooseExample(page, 'page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   await runAndWait(page);
 });
@@ -2815,7 +2815,7 @@ test('saving after a title in merged cells is left out keeps the headings and me
 /** Opens the example Hospitals with these options, and solves it. */
 async function solveHospitals(page: Page, options: { rts: string[]; orientation?: string; twoPhase?: boolean; peel?: boolean }): Promise<void> {
   await open(page);
-  await page.locator('#sample').selectOption('page181');
+  await chooseExample(page, 'page181');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   for (const value of ['CRS', 'VRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).setChecked(options.rts.includes(value));
   if (options.orientation) await page.locator(`input[name="orientation"][value="${options.orientation}"]`).check();
@@ -2929,7 +2929,7 @@ test('16 models fit on the page, and their box scrolls with the arrow keys', asy
 
 test('a long table has pages of 200 rows', async ({ page }) => {
   await open(page);
-  await page.locator('#sample').selectOption('book1');
+  await chooseExample(page, 'book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   await runAndWait(page);
   const rows = tableBox(page).locator('tbody tr');
@@ -3059,7 +3059,7 @@ test.describe('results that are out of date', () => {
       await page.getByRole('button', { name: 'Clear all' }).click();
     }],
     ['an example is loaded', 'the data and the settings', async (page) => {
-      await page.locator('#sample').selectOption('page181');
+      await chooseExample(page, 'page181');
       await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
     }],
     ['a used heading is renamed', 'the data and the settings', async (page) => {
@@ -3124,7 +3124,7 @@ test.describe('results that are out of date', () => {
 
   test('a change while the run is going on marks its results', async ({ page }) => {
     await open(page);
-    await page.locator('#sample').selectOption('book1');
+    await chooseExample(page, 'book1');
     await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.locator('#cancel')).toBeEnabled();
@@ -3185,7 +3185,7 @@ test.describe('advanced options', () => {
     await open(page);
     await expect(page.locator('#model-inputs')).toHaveText('None. Choose Input in the Use column as row above a column of the data table.');
     await expect(page.locator('#model-outputs')).toHaveText('None. Choose Output in the Use column as row above a column of the data table.');
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#model-inputs')).toHaveText('Doctors, Nurses');
     await expect(page.locator('#model-outputs')).toHaveText('Outpatients, Inpatients');
   });
@@ -3307,7 +3307,7 @@ test.describe('advanced options', () => {
 
   test('the table of marks says which columns are inputs and which are outputs', async ({ page }) => {
     await open(page);
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#model-inputs')).toHaveText('Doctors, Nurses');
     await openAdvanced(page);
     for (const [name, columns] of [['Inputs', ['Doctors', 'Nurses']], ['Outputs', ['Outpatients', 'Inpatients']]] as const) {
@@ -3347,7 +3347,7 @@ test.describe('advanced options', () => {
   test('at 320 pixels the open section fits', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await open(page);
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#model-inputs')).toHaveText('Doctors, Nurses');
     await openAdvanced(page);
     await option(page, 'measure', 'SBM').check();
@@ -3608,7 +3608,7 @@ test.describe('pasting from Excel', () => {
     },
     'an example loaded': async (page) => {
       answerConfirm(page, true);
-      await page.locator('#sample').selectOption('page181');
+      await chooseExample(page, 'page181');
     },
   };
   for (const [what, change] of Object.entries(changes)) {
@@ -3945,7 +3945,7 @@ test.describe('copying to Excel', () => {
     await page.getByRole('tab', { name: 'Solution' }).click();
     await expect(copyButton(page)).toBeDisabled();
     await page.locator('#tab-data').click();
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(status(page)).toHaveText(/^Loaded the example/);
     await page.locator('input[name="rts"][value="CRS"]').check();
     await page.locator('input[name="rts"][value="VRS"]').check();
@@ -3990,7 +3990,7 @@ test.describe('copying to Excel', () => {
 
   test('every row of 1000 DMUs, from any page', async ({ page }) => {
     await openWithClipboard(page);
-    await page.locator('#sample').selectOption('book1');
+    await chooseExample(page, 'book1');
     await expect(status(page)).toHaveText(/^Loaded the example Book1/);
     await copyButton(page).click();
     await expect(status(page)).toHaveText('Copied 1000 rows. Paste them into Excel.');
@@ -4096,7 +4096,7 @@ test.describe('leaving the page', () => {
 
   async function loadExample(page: Page): Promise<void> {
     await clearStatus(page);
-    await page.locator('#sample').selectOption('page181');
+    await chooseExample(page, 'page181');
     await expect(page.locator('#status')).toHaveText(/^Loaded the example/);
   }
 

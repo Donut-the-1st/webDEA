@@ -6,6 +6,9 @@ export const $ = <T extends HTMLElement>(id: string): T => {
   return element as T;
 };
 
+/** The class of a cell with a number. On paper, one longer than 17 digits and a point wraps, and can't push columns off the page. */
+export const numberClass = (text: string): string => (text.length > 18 ? 'num long' : 'num');
+
 type Attributes = Record<string, string | number | boolean | undefined>;
 
 /** Creates an element with attributes (false and undefined are left out) and children. */

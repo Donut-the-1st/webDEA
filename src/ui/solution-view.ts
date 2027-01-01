@@ -6,12 +6,13 @@
  * shown in pages.
  */
 import type { OutputSheet, SheetSection } from '../io/index.ts';
-import { el, setUpTabs } from './dom.ts';
+import { el, numberClass, setUpTabs } from './dom.ts';
 import { pageCount } from './grid.ts';
 import { efficiencyTable, modelLabel, modelTable, parametersTable, screenTabs, screenText, STATUS_MEANINGS } from './screen-tables.ts';
 import type { ScreenCell, ScreenHeading, ScreenTab, ScreenTable } from './screen-tables.ts';
 
 const ROWS_PER_PAGE = 200;
+const NO_SOLUTION = 'Run a model to see its solution here.';
 
 function headingCell({ text, span, numeric }: ScreenHeading, scope: 'col' | 'colgroup'): HTMLTableCellElement {
   const attributes = { colspan: span > 1 ? span : undefined, className: numeric ? 'num' : undefined };
@@ -23,7 +24,7 @@ function bodyCell(cell: ScreenCell | null, column: number, numeric: boolean): HT
   const text = cell ? screenText(cell) : '';
   // on the Targets sheet, a DMU's score is below its name
   if (column === 0 && cell && (cell.kind === 'name' || typeof cell.value === 'string')) return el('th', { scope: 'row' }, text);
-  return el('td', { className: numeric ? 'num' : undefined }, text);
+  return el('td', { className: numeric ? numberClass(text) : undefined }, text);
 }
 
 /** The table with its rows from `from` up to, but not including, `to`. */
@@ -44,9 +45,18 @@ function drawRows(table: ScreenTable, from: number, to: number): HTMLTableElemen
   return el('table', { className: 'sheet' }, el('caption', { className: 'visually-hidden' }, caption), ...groups, head, body);
 }
 
+const drawNotes = (table: ScreenTable): Node[] => table.notes.map((note) => el('p', { className: 'sheet-note' }, note));
+
+/** What the status words in the table mean, if it has any. */
+function drawMeanings(table: ScreenTable): Node[] {
+  if (!table.statuses.length) return [];
+  const lines = table.statuses.map((status) => el('p', {}, el('strong', {}, `${status}: `), STATUS_MEANINGS[status] ?? ''));
+  return [el('div', { className: 'status-meanings' }, ...lines)];
+}
+
 /** The table in its box, with its notes above it, and the pages and the meanings of its status words below. */
 function drawTable(table: ScreenTable, label: string, name: string): Node[] {
-  const notes = table.notes.map((note) => el('p', { className: 'sheet-note' }, note));
+  const notes = drawNotes(table);
   // focusable, so that the arrow keys scroll it in every browser
   const box = el('div', { className: 'table-wrap', role: 'region', 'aria-label': name, tabindex: 0 });
   const content: Node[] = [box];
@@ -66,27 +76,32 @@ function drawTable(table: ScreenTable, label: string, name: string): Node[] {
   next.addEventListener('click', () => ((page = Math.min(pages, page + 1)), draw()));
   draw();
   if (pages > 1) content.push(el('nav', { className: 'pager', 'aria-label': `${label} pages` }, previous, position, next));
-  if (table.statuses.length) {
-    const lines = table.statuses.map((status) => el('p', {}, el('strong', {}, `${status}: `), STATUS_MEANINGS[status] ?? ''));
-    content.push(el('div', { className: 'status-meanings' }, ...lines));
-  }
+  content.push(...drawMeanings(table));
   return content;
 }
 
 /** The sheets on the page, so that they aren't drawn again when only their saving changed. */
 let shown: readonly OutputSheet[] | undefined;
 
-let open: ScreenTable | null = null;
+/** The open tab's table, and its tab and model in words. */
+let open: { table: ScreenTable; title: string } | null = null;
 
 /** The table on the open tab, with the rows of all its pages; null without a solution. */
-export const openTable = (): ScreenTable | null => open;
+export const openTable = (): ScreenTable | null => open?.table ?? null;
+
+/** The open tab for printing, with its `details` below the title: all rows on one page, and the chosen model as text. */
+export function printedSolution(details: readonly Node[]): Node[] {
+  if (!open) return [el('h2', {}, 'Solution'), el('p', {}, NO_SOLUTION)];
+  const { table, title } = open;
+  return [el('h2', {}, title), ...details, ...drawNotes(table), drawRows(table, 0, table.rows.length), ...drawMeanings(table)];
+}
 
 /** Shows the sheets, with the tab called `label` open if there is one, or else the first. */
 export function renderSolution(container: HTMLElement, sheets: readonly OutputSheet[], label?: string): void {
   if (!sheets.length) {
     shown = undefined;
     open = null;
-    container.replaceChildren(el('p', { className: 'muted' }, 'Run a model to see its solution here.'));
+    container.replaceChildren(el('p', { className: 'muted' }, NO_SOLUTION));
     return;
   }
   if (sheets === shown) return;
@@ -127,19 +142,20 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
     panel.append(area);
 
     let drawn: number | undefined;
-    let table: ScreenTable;
+    let result: { table: ScreenTable; title: string };
     /** Draws the tab when it is first opened, as a large run has big sheets, and when it has to show another model. */
     const show = () => {
       const m = Math.max(0, tab.models.findIndex((model) => model.model === chosen));
       if (m === drawn) {
-        open = table;
+        open = result;
         return;
       }
       drawn = m;
       const model = tab.models[m];
       if (radios[m]) radios[m].checked = true;
-      table = open = tableOf(tab, model);
-      area.replaceChildren(...drawTable(table, tab.label, radios.length > 1 ? `${tab.label}: ${modelLabel(model!)}` : tab.label));
+      const title = model ? `${tab.label}: ${modelLabel(model)}` : tab.label;
+      result = open = { table: tableOf(tab, model), title };
+      area.replaceChildren(...drawTable(result.table, tab.label, radios.length > 1 ? title : tab.label));
     };
     return { panel, show };
   });

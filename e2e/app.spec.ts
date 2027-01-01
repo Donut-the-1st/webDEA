@@ -4302,3 +4302,266 @@ test.describe('leaving the page', () => {
     expect(await warns(page)).toBe(false);
   });
 });
+
+test.describe('printing', () => {
+  /** What the browser does before it prints, and after. */
+  async function startPrinting(page: Page): Promise<void> {
+    await page.evaluate(() => void window.dispatchEvent(new Event('beforeprint')));
+    await page.emulateMedia({ media: 'print' });
+  }
+  async function endPrinting(page: Page): Promise<void> {
+    await page.emulateMedia({ media: null });
+    await page.evaluate(() => void window.dispatchEvent(new Event('afterprint')));
+  }
+  /** The text on the page, without what is hidden and what is in text boxes. */
+  const shownText = (page: Page) => page.evaluate(() => document.body.innerText);
+  const shownRows = (page: Page) => page.evaluate(() => [...document.querySelectorAll('tbody tr')].filter((row) => row.getClientRects().length).length);
+  const shownControls = (page: Page) =>
+    page.evaluate(() => [...document.querySelectorAll('button, input, select, textarea, progress, a, .run-bar')].filter((e) => e.getClientRects().length).length);
+  const pagesOf = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+
+  async function solveBook1(page: Page): Promise<void> {
+    await open(page);
+    await chooseExample(page, 'book1');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+    await runAndWait(page);
+  }
+
+  test('a long result prints every row, and the same page of rows comes back', async ({ page, browserName }) => {
+    await solveBook1(page);
+    const pages = page.getByRole('navigation', { name: 'Efficiency pages' });
+    await pages.getByRole('button', { name: 'Next page' }).press('Enter');
+    await tableBox(page).evaluate((box) => (box.scrollTop = 300));
+    await tableBox(page).focus();
+    const names = () => tableBox(page).locator('tbody th').allTextContents();
+    const before = await names();
+
+    await startPrinting(page);
+    expect(await shownRows(page)).toBe(1000);
+    expect(await shownControls(page)).toBe(0);
+    const text = await shownText(page);
+    expect(text).toContain('Data from file: book1.csv');
+    expect(text).toContain('Efficiency');
+    expect(text).not.toContain('Page 2 of 5');
+    // no box that scrolls, and nothing beside the page
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+    await endPrinting(page);
+    expect(await shownRows(page)).toBeLessThan(300);
+    expect(await names()).toEqual(before);
+    await expect(pages).toContainText('Page 2 of 5');
+    await expect(tableBox(page)).toBeFocused();
+    expect(await tableBox(page).evaluate((box) => box.scrollTop)).toBe(300);
+
+    // only Chromium makes a PDF from a test
+    if (browserName !== 'chromium') return;
+    expect(pagesOf(await page.pdf({ format: 'A4' }))).toBeGreaterThan(10);
+    expect(await names()).toEqual(before);
+    await expect(tableBox(page)).toBeFocused();
+    expect(await tableBox(page).evaluate((box) => box.scrollTop)).toBe(300);
+  });
+
+  test('the chosen model is printed as text, with the notes and the notice', async ({ page }) => {
+    await solveHospitals(page, { rts: ['CRS', 'VRS'], twoPhase: true });
+    await solutionTab(page, 'Peers').click();
+    await page.getByRole('radio', { name: 'Input orientation, VRS', exact: true }).check();
+    await startPrinting(page);
+    let text = await shownText(page);
+    expect(text).toContain('Peers: Input orientation, VRS\n');
+    expect(text).not.toContain('Input orientation, CRS');
+    expect(text).toContain('Advanced options used: ');
+    expect(text).not.toContain('out of date');
+    await endPrinting(page);
+
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+    await startPrinting(page);
+    expect(await shownText(page)).toContain('These results are out of date. You changed the settings after this run.');
+    await endPrinting(page);
+
+    await page.locator('input[value="MAXIMIZE_SLACKS"]').uncheck();
+    await runAndWait(page);
+    await solutionTab(page, 'Targets').click();
+    await startPrinting(page);
+    text = await shownText(page);
+    expect(text).toContain('Super efficiency: for a DMU with efficiency above 1');
+    expect(text).not.toContain('out of date');
+  });
+
+  test('a single model is named too, and the meaning of a status is printed', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,1\nB,2,3\nC,4,4\n'));
+    await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+    await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+    await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
+    await openAdvanced(page);
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+    await runAndWait(page);
+    await solutionTab(page, 'Targets').click();
+    await startPrinting(page);
+    const text = await shownText(page);
+    expect(text).toContain('Targets: Input orientation, VRS');
+    expect(text).toContain('Infeasible: No score exists for this DMU with these settings.');
+  });
+
+  test('the data table prints every row as text, and typing goes on as before', async ({ page, browserName }) => {
+    await open(page);
+    await chooseExample(page, 'book1');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+    await page.locator('#modify-table summary').click();
+    await page.getByRole('button', { name: 'Next page', exact: true }).click();
+    await page.locator('input[data-kind="select-row"][data-row="52"]').check();
+    const edited = page.locator('input[data-kind="cell"][data-row="70"][data-column="1"]');
+    await edited.fill('12.');
+    await edited.evaluate((input: HTMLInputElement) => input.setSelectionRange(1, 2));
+    const place = () =>
+      page.evaluate(() => {
+        const input = document.activeElement as HTMLInputElement;
+        const box = document.getElementById('data-table-wrap')!;
+        return [input.dataset.row, input.dataset.column, input.value, input.selectionStart, input.selectionEnd, box.scrollTop, box.scrollLeft, window.scrollY];
+      });
+    const before = await place();
+
+    await startPrinting(page);
+    // the browser can say so twice
+    await page.evaluate(() => void window.dispatchEvent(new Event('beforeprint')));
+    expect(await shownRows(page)).toBe(1000);
+    expect(await shownControls(page)).toBe(0);
+    const text = await shownText(page);
+    expect(text).toContain('File: book1.csv*');
+    expect(text).toContain('12.');
+    expect(text).toContain('Use column as');
+    expect(text).toContain('Output');
+    expect(text).not.toContain('Press Enter');
+    await endPrinting(page);
+    expect(await shownRows(page)).toBeLessThan(100);
+    expect(await place()).toEqual(before);
+    await page.evaluate(() => void window.dispatchEvent(new Event('afterprint')));
+    expect(await place()).toEqual(before);
+    await expect(page.locator('input[data-kind="select-row"][data-row="52"]')).toBeChecked();
+
+    if (browserName !== 'chromium') return;
+    expect(pagesOf(await page.pdf({ format: 'A4' }))).toBeGreaterThan(10);
+    expect(await place()).toEqual(before);
+  });
+
+  /** How wide the print is at the width of an A4 page, as a part of it. Chrome makes a page that is too wide smaller, but only to two thirds: it cuts off what is beyond 1.5. */
+  async function printedWidth(page: Page): Promise<number> {
+    await page.setViewportSize({ width: 698, height: 1000 });
+    await startPrinting(page);
+    return page.evaluate(() => Math.max(...[...document.querySelectorAll('tr')].map((row) => row.getBoundingClientRect().right)) / document.documentElement.clientWidth);
+  }
+
+  test('the scores of 16 models fit on a page, and are not broken', async ({ page }) => {
+    await solveHospitals(page, { rts: ['CRS', 'VRS', 'NIRS', 'NDRS'], orientation: 'both', twoPhase: true });
+    expect(await printedWidth(page)).toBeLessThan(1.5);
+    const lines = await page.evaluate(() =>
+      [...document.querySelectorAll('tbody td.num')].filter((cell) => cell.getClientRects().length).map((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getClientRects().length;
+      }),
+    );
+    expect(lines).toHaveLength(14 * 16);
+    expect(Math.max(...lines)).toBe(1);
+  });
+
+  for (const columns of [6, 7, 9, 10, 30]) {
+    test(`a data table with ${columns} columns of long numbers fits on a page`, async ({ page }) => {
+      await open(page);
+      const line = (name: string, value: (c: number) => string) => [name, ...Array.from({ length: columns }, (_, c) => value(c))].join();
+      // one cell with a text without spaces, in the first column
+      const rows = [line('DMU', (c) => `VeryLongCategoryName${c}`), line('AHospitalWithAVeryLongName', () => '64371596.998346107'), line('B', (c) => (c ? '-4371596.99834e-100' : 'x'.repeat(200)))];
+      await page.locator('#data-file').setInputFiles(csvFile(rows.join('\n')));
+      await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+      expect(await printedWidth(page)).toBeLessThan(1.5);
+    });
+  }
+
+  test('a late end of printing does not move a page that is in use again', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => window.scrollTo(0, 150));
+    await page.locator('input[data-kind="name"][data-row="2"]').focus();
+    await startPrinting(page);
+    await page.emulateMedia({ media: null });
+    const later = page.locator('input[data-kind="name"][data-row="4"]');
+    await later.click();
+    await page.keyboard.type('Later');
+    await page.evaluate(() => window.scrollTo(0, 40));
+    // Firefox still moves the page a little, to keep what is shown in place
+    const moved = await page.evaluate(() => new Promise<number>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrollY)))));
+    expect(moved).toBeLessThan(100);
+    await endPrinting(page);
+    await expect(later).toBeFocused();
+    await expect(later).toHaveValue('Later');
+    expect(await page.evaluate(() => window.scrollY)).toBe(moved);
+  });
+
+  test('without a solution and with an empty table, what is there is printed', async ({ page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await open(page);
+    await startPrinting(page);
+    expect(await shownText(page)).toContain('File: none');
+    expect(await shownRows(page)).toBe(20);
+    await endPrinting(page);
+    await page.getByRole('tab', { name: 'Solution', exact: true }).click();
+    await startPrinting(page);
+    expect(await shownText(page)).toContain('Run a model to see its solution here.');
+    await endPrinting(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('a run that ends, and an edit, while printing are on the page afterwards', async ({ page }) => {
+    await solveHospitals(page, { rts: ['CRS'] });
+    await startPrinting(page);
+    await page.locator('input[name="rts"][value="VRS"]').dispatchEvent('click');
+    await page.locator('#run').dispatchEvent('click');
+    await expect(page.locator('#solution-view thead tr').last().locator('th')).toHaveText(['DMU', 'CRS', 'VRS', 'Returns to scale']);
+    await endPrinting(page);
+    await expect(tableBox(page).locator('thead tr').last().locator('th')).toHaveText(['DMU', 'CRS', 'VRS', 'Returns to scale']);
+    await expect(tableBox(page).locator('tbody tr')).toHaveCount(14);
+    await expect(page.locator('#solution-notice')).toBeEmpty();
+    // the next print has the new results
+    await startPrinting(page);
+    expect(await shownText(page)).toContain('VRS');
+  });
+
+  test('an open dialog is not printed, and stays open', async ({ page }) => {
+    await open(page);
+    await chooseExample(page, 'page181');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+    await page.getByRole('button', { name: 'Save data as…' }).click();
+    const name = page.locator('#save-name');
+    await name.fill('mine');
+    await startPrinting(page);
+    expect(await shownControls(page)).toBe(0);
+    expect(await shownRows(page)).toBe(14);
+    expect(await shownText(page)).not.toContain('Save data as');
+    await endPrinting(page);
+    await expect(page.locator('#save-dialog')).toBeVisible();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('mine');
+  });
+
+  test('the colours are light, also in dark mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await solveHospitals(page, { rts: ['CRS'] });
+    await openAdvanced(page);
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+    const colours = () =>
+      page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll('.out-of-date, table.sheet thead th')]
+          .filter((e) => e.getClientRects().length)
+          .map((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].map((c) => Math.max(...c.match(/\d+/g)!.slice(0, 3).map(Number)))),
+      );
+    await startPrinting(page);
+    const printed = await colours();
+    expect(printed.length).toBeGreaterThan(2);
+    for (const [background, text] of printed) {
+      expect(background).toBeGreaterThan(240);
+      expect(text).toBeLessThan(50);
+    }
+    await endPrinting(page);
+    expect((await colours())[0]![0]).toBeLessThan(50);
+  });
+});

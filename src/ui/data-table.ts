@@ -9,7 +9,7 @@
  */
 import { shortList } from '../io/read-data.ts';
 import { cellsFromText } from './clipboard.ts';
-import { el } from './dom.ts';
+import { el, numberClass } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, isUnnamed, letterOf, markedProblem, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
 import type { ColumnUse } from './settings.ts';
@@ -166,6 +166,28 @@ export class DataTable {
     this.headingsResized.disconnect();
     this.headingsResized.observe(table.tHead!);
     this.renderPager();
+  }
+
+  /** The whole table as text, for printing: the rows of all pages, without the boxes that select them. */
+  printed(): HTMLTableElement {
+    const { grid, roles } = this;
+    const uses = grid.categories.map((_, c) => {
+      const role = roles[c] ?? null;
+      const use = role ? role[0]!.toUpperCase() + role.slice(1) : 'Not used';
+      const problem = unusable(grid, c, role);
+      return el('td', { className: 'num' }, problem ? `${use} (${problem.reason})` : use);
+    });
+    const headings = grid.categories.map((name, c) => {
+      const letter = grid.fileLetters?.[c];
+      return el('th', { scope: 'col', className: 'num' }, name || (letter ? `Column ${letter}` : ''));
+    });
+    const body = el('tbody');
+    grid.rows.forEach((row, r) => {
+      const cells = grid.categories.map((_, c) => el('td', { className: numberClass(cell(grid, r, c)) }, cell(grid, r, c)));
+      body.append(el('tr', {}, el('th', { scope: 'row' }, row.name), ...cells));
+    });
+    const head = el('thead', {}, el('tr', {}, el('th', { scope: 'row' }, 'Use column as'), ...uses), el('tr', {}, el('th', { scope: 'col' }, grid.dmuHeader), ...headings));
+    return el('table', { className: 'sheet' }, head, body);
   }
 
   private textInput(id: string | undefined, value: string, label: string, attributes: Record<string, string | number> = {}): HTMLInputElement {

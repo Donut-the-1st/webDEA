@@ -921,7 +921,8 @@ const notInData = (name: string) => `The parameters name <${name}>, which is not
  * parameters file.
  */
 async function loadParameters(files: File[], load: Load): Promise<void> {
-  const isData = (f: File) => ['.xlsx', '.csv'].includes(fileExtension(f.name).toLowerCase());
+  // an .xls file can't be read, but it is no parameters file: loading it says what to do
+  const isData = (f: File) => ['.xlsx', '.csv', '.xls'].includes(fileExtension(f.name).toLowerCase());
   // a data file can have no extension (pyDEA reads it by its content), so a
   // .txt file is taken as the parameters file first
   const others = files.filter((f) => !isData(f));

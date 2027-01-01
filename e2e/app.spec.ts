@@ -1740,9 +1740,13 @@ test('an .xls file can be chosen, and the page says what to do with it', async (
     await expect(page.locator('#input-categories th[scope="row"]')).toHaveText(['I1', 'I2']);
     await messages.getByRole('button').click();
   }
-  // also with its parameters file, which is then not loaded
-  await page.locator('#params-file').setInputFiles([paramsFile('<DATA_FILE> {wards.xls}\n'), old('wards.xls')]);
-  await expect(messages).toHaveText(["Error: webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.×"]);
+  // also with its parameters file, which is then not loaded, also if that has no extension
+  await expect(page.locator('#params-file')).toHaveAttribute('accept', '.txt,.xlsx,.csv,.xls,text/plain');
+  for (const name of ['params.txt', 'params']) {
+    await page.locator('#params-file').setInputFiles([old('wards.xls'), { ...paramsFile('<DATA_FILE> {wards.xls}\n'), name }]);
+    await expect(messages).toHaveText(["Error: webDEA can't read .xls files. Open it in Excel, save it as .xlsx, then load that file.×"]);
+    await messages.getByRole('button').click();
+  }
   await expect(page.locator('#params-file-name')).toHaveText('Parameters loaded from file: none');
 });
 

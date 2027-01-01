@@ -22,6 +22,12 @@ async function open(page: Page): Promise<void> {
   await expect(page.locator('#status')).toHaveText('Ready.', { timeout: 60_000 });
 }
 
+/** Opens the Advanced options section, if it is closed. */
+async function openAdvanced(page: Page): Promise<void> {
+  const section = page.locator('#advanced');
+  if ((await section.getAttribute('open')) === null) await section.locator('summary').click();
+}
+
 async function bytesOf(download: Download): Promise<Uint8Array> {
   return new Uint8Array(fs.readFileSync((await download.path())!));
 }
@@ -193,6 +199,7 @@ test('a column is an input or an output, and retyping keeps a category\'s marks 
   await expect(useAs).toHaveValue('input');
   await expect(useAs).toBeFocused();
   await expect(page.locator('#output-categories')).toContainText('None.');
+  await openAdvanced(page);
   await page.getByRole('checkbox', { name: 'I1 is non-discretionary' }).check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   await page.getByLabel('Enter absolute weight restrictions:').fill('I1 <= 0.5');
@@ -219,6 +226,7 @@ test('a column whose name was a duplicate keeps its marks and restrictions once 
   const header = (c: number) => page.locator(`input[data-kind="header"][data-column="${c}"]`);
   await header(1).fill('I2');
   await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+  await openAdvanced(page);
   await page.getByRole('checkbox', { name: 'I1 is non-discretionary' }).check();
   // retyping a cell passes through a value the column can't have
   const cellInput = page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
@@ -239,6 +247,7 @@ test('restrictions follow their columns when a new name is a duplicate for a whi
   await page.locator('#data-file').setInputFiles(csvFile('DMU,A,B,O1\nX,2,1,3\nY,4,3,2\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   for (const name of ['A', 'B']) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption('Input');
+  await openAdvanced(page);
   await page.getByRole('checkbox', { name: 'A is non-discretionary' }).check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   const absolute = page.getByLabel('Enter absolute weight restrictions:');
@@ -259,6 +268,7 @@ test('chosen columns whose headings are swapped are renamed, and run as a file w
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   const use = (name: string) => page.getByRole('combobox', { name: `Use ${name} as`, exact: true });
   for (const [name, role] of [['I1', 'Input'], ['I2', 'Input'], ['O1', 'Output']] as const) await use(name).selectOption(role);
+  await openAdvanced(page);
   await page.getByRole('checkbox', { name: 'I1 is weakly disposable' }).check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   const absolute = page.getByLabel('Enter absolute weight restrictions:');
@@ -301,6 +311,7 @@ test('a chosen column that takes the name of another column does not get its wei
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,I3,O1\nA,5,10,3,1\nB,8,5,4,1\nC,7,9,2,1\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   for (const [name, role] of [['I1', 'Input'], ['I2', 'Input'], ['O1', 'Output']] as const) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption(role);
+  await openAdvanced(page);
   await page.locator('input[name="form"][value="multi"]').check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   const absolute = page.getByLabel('Enter absolute weight restrictions:');
@@ -331,6 +342,7 @@ test('a restriction on the right name of a mistyped heading is left out when the
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,Stafff,O1\nA,5,10,1\nB,8,5,1\nC,7,9,1\n'));
   await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
   for (const [name, role] of [['I1', 'Input'], ['Stafff', 'Input'], ['O1', 'Output']] as const) await page.getByRole('combobox', { name: `Use ${name} as`, exact: true }).selectOption(role);
+  await openAdvanced(page);
   await page.locator('input[name="form"][value="multi"]').check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   const absolute = page.getByLabel('Enter absolute weight restrictions:');
@@ -438,6 +450,7 @@ test('a chosen column with a bad value stays chosen and stops the run; unticked,
 
 test('a chosen column keeps its marks and restrictions through a bad value and a bad heading', async ({ page }) => {
   await chooseTwoInputs(page);
+  await openAdvanced(page);
   await page.getByRole('checkbox', { name: 'I2 is non-discretionary' }).check();
   await page.getByRole('tab', { name: 'Weights editor' }).click();
   const absolute = page.getByLabel('Enter absolute weight restrictions:');
@@ -844,6 +857,7 @@ test('missing values: a column with empty cells can be chosen, and both options 
   await useAs('O1').selectOption('Output');
 
   // the control is a labelled group of radio buttons that works with the keyboard
+  await openAdvanced(page);
   const group = page.getByRole('group', { name: 'Missing values' });
   const leaveOut = group.getByRole('radio', { name: 'Leave DMU out' });
   const dummy = group.getByRole('radio', { name: 'Dummy values' });
@@ -910,6 +924,7 @@ test('options follow pyDEA\'s rules', async ({ page }) => {
   // the last returns to scale stays ticked
   await option('rts', 'VRS').click();
   await expect(option('rts', 'VRS')).toBeChecked();
+  await openAdvanced(page);
   await option('form', 'multi').check();
   await expect(option('flag', 'MAXIMIZE_SLACKS')).toBeDisabled();
   await option('measure', 'SBM').check();
@@ -1541,6 +1556,7 @@ async function startLongRun(page: Page): Promise<void> {
   await page.locator('#sample').selectOption('book1');
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
   for (const value of ['CRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+  await openAdvanced(page);
   await page.locator('input[name="form"][value="multi"]').check();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
 }
@@ -2566,6 +2582,7 @@ async function solveHospitals(page: Page, options: { rts: string[]; orientation?
   await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
   for (const value of ['CRS', 'VRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).setChecked(options.rts.includes(value));
   if (options.orientation) await page.locator(`input[name="orientation"][value="${options.orientation}"]`).check();
+  await openAdvanced(page);
   if (options.twoPhase) await page.locator('input[value="MAXIMIZE_SLACKS"]').check();
   if (options.peel) await page.locator('input[value="PEEL_THE_ONION"]').check();
   await runAndWait(page);
@@ -2644,6 +2661,7 @@ test('a status instead of a score is explained below the table', async ({ page }
   await runAndWait(page);
   const meanings = page.locator('#solution-view .status-meanings');
   await expect(meanings).toHaveCount(0);
+  await openAdvanced(page);
   await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
   await runAndWait(page);
   await expect(scoreOf(page, 'C')).toHaveText('Infeasible');
@@ -2741,6 +2759,7 @@ test.describe('results that are out of date', () => {
 
   test('every setting counts, also the marks and the tolerance', async ({ page }) => {
     await solveSmall(page);
+    await openAdvanced(page);
     for (const box of [page.getByLabel('I1 is weakly disposable'), page.locator('input[value="PEEL_THE_ONION"]')]) {
       await box.check();
       await expect(notice(page)).toHaveText(outOfDate('the settings'));
@@ -2788,6 +2807,7 @@ test.describe('results that are out of date', () => {
 
   test('a run that fails keeps the earlier results with the notice, and they are saved with their own parameters', async ({ page }) => {
     await solveSmall(page);
+    await openAdvanced(page);
     await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
     await dataTab(page);
     await page.getByRole('combobox', { name: 'Use I1 as', exact: true }).selectOption('Not used');
@@ -2831,6 +2851,7 @@ test.describe('results that are out of date', () => {
     await solveSmall(page);
     const line = page.locator('#solution-options');
     await expect(line).toBeHidden();
+    await openAdvanced(page);
     await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
     await page.getByRole('tab', { name: 'Weights editor' }).click();
     await page.getByLabel('Enter absolute weight restrictions:').fill('I1 <= 9\nO1 <= 9');
@@ -2841,5 +2862,139 @@ test.describe('results that are out of date', () => {
     await page.locator('#tab-params').click();
     await page.locator('input[value="USE_SUPER_EFFICIENCY"]').uncheck();
     await expect(line).toHaveText('Advanced options used: Super efficiency, 2 weight restrictions');
+  });
+});
+
+test.describe('advanced options', () => {
+  const section = (page: Page) => page.locator('#advanced');
+  const heading = (page: Page) => page.locator('#advanced > summary');
+  const option = (page: Page, name: string, value: string) => page.locator(`input[name="${name}"][value="${value}"]`);
+  const parameters = (rows: string) => ({
+    name: 'p.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {I1}\n<OUTPUT_CATEGORIES> {O1}\n<RETURN_TO_SCALE> {VRS}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n${rows}`),
+  });
+  const data = csvFile('DMU,I1,O1\nA,1,3\nB,4,1\nC,2,4\n');
+
+  async function load(page: Page, rows: string): Promise<void> {
+    await open(page);
+    await page.locator('#params-file').setInputFiles([parameters(rows), data]);
+    await expect(page.locator('#status')).toHaveText('Loaded parameters from p.txt.');
+  }
+
+  test('the section starts closed, and opens with the keyboard', async ({ page }) => {
+    await open(page);
+    await expect(section(page)).not.toHaveAttribute('open');
+    await expect(heading(page)).toHaveText('Advanced options None on');
+    await expect(option(page, 'measure', 'SBM')).toBeHidden();
+    await expect(option(page, 'rts', 'CRS')).toBeVisible();
+    await expect(option(page, 'orientation', 'non')).toBeHidden();
+    await heading(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(option(page, 'measure', 'SBM')).toBeVisible();
+    await expect(page.locator('#advanced .why').filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('the columns in the model are listed above the options', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('#model-inputs')).toHaveText('None. Choose Input in the Use column as row above a column of the data table.');
+    await expect(page.locator('#model-outputs')).toHaveText('None. Choose Output in the Use column as row above a column of the data table.');
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#model-inputs')).toHaveText('Doctors, Nurses');
+    await expect(page.locator('#model-outputs')).toHaveText('Outpatients, Inpatients');
+  });
+
+  test('loading a parameters file leaves the section closed, and its heading lists what is on', async ({ page }) => {
+    await load(page, '<USE_SUPER_EFFICIENCY> {yes}\n<ABS_WEIGHT_RESTRICTIONS> {I1 <= 9; O1 <= 9}\n');
+    await expect(section(page)).not.toHaveAttribute('open');
+    await expect(heading(page)).toHaveText('Advanced options On: Super efficiency, 2 weight restrictions');
+  });
+
+  test('the heading follows every change, and the section stays open', async ({ page }) => {
+    await load(page, '');
+    await expect(heading(page)).toHaveText('Advanced options None on');
+    await openAdvanced(page);
+    await option(page, 'form', 'multi').check();
+    await expect(heading(page)).toHaveText('Advanced options On: Multiplier form');
+    await page.locator('#tolerance').fill('0.1');
+    await expect(heading(page)).toHaveText('Advanced options On: Multiplier form, Tolerance 0.1');
+    await option(page, 'form', 'env').check();
+    await page.getByLabel('I1 is weakly disposable').check();
+    await expect(heading(page)).toHaveText('Advanced options On: 1 weakly disposable column');
+    // the mark goes with the column
+    await page.getByRole('combobox', { name: 'Use I1 as', exact: true }).selectOption('Not used');
+    await expect(heading(page)).toHaveText('Advanced options None on');
+    // a restriction counts once it is typed, as in the notice above the results, and validating it changes nothing
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    await page.getByLabel('Enter absolute weight restrictions:').fill('O1 <= 9');
+    await expect(heading(page)).toHaveText('Advanced options On: 1 weight restriction');
+    await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+    await expect(heading(page)).toHaveText('Advanced options On: 1 weight restriction');
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,X,Y\nA,1,3\n'));
+    await expect(heading(page)).toHaveText('Advanced options None on');
+    await expect(section(page)).toHaveAttribute('open');
+  });
+
+  test('SBM shows Non-oriented, and says why other options are not available', async ({ page }) => {
+    await open(page);
+    await openAdvanced(page);
+    const blocked = [option(page, 'form', 'multi'), option(page, 'flag', 'MAXIMIZE_SLACKS'), option(page, 'flag', 'USE_SUPER_EFFICIENCY')];
+    const reasons = section(page).locator('.why').filter({ visible: true });
+    await option(page, 'measure', 'SBM').check();
+    await expect(option(page, 'orientation', 'non')).toBeVisible();
+    await expect(reasons).toHaveText(['Not available with SBM', 'Not available with SBM', 'Not available with SBM']);
+    for (const control of blocked) {
+      await expect(control).toBeDisabled();
+      await expect(control).toHaveAccessibleDescription('Not available with SBM');
+    }
+    await option(page, 'measure', 'radial').check();
+    await expect(option(page, 'orientation', 'non')).toBeHidden();
+    await expect(reasons).toHaveCount(0);
+    for (const control of blocked) await expect(control).toHaveAccessibleDescription('');
+    await option(page, 'form', 'multi').check();
+    await expect(reasons).toHaveText(['Needs the envelopment form']);
+    await expect(blocked[1]!).toHaveAccessibleDescription('Needs the envelopment form');
+  });
+
+  test('a loaded combination that the page does not offer can be undone, and the reasons fit it', async ({ page }) => {
+    await load(page, '<MODEL_TYPE> {SBM}\n<DEA_FORM> {multi}\n<USE_SUPER_EFFICIENCY> {yes}\n');
+    await expect(heading(page)).toHaveText('Advanced options On: SBM, Multiplier form, Super efficiency');
+    await openAdvanced(page);
+    const reasons = section(page).locator('.why').filter({ visible: true });
+    // only two phase is blocked: the others are on, and can be turned off
+    await expect(reasons).toHaveText(['Not available with SBM']);
+    await expect(option(page, 'flag', 'MAXIMIZE_SLACKS')).toHaveAccessibleDescription('Not available with SBM');
+    await option(page, 'flag', 'USE_SUPER_EFFICIENCY').uncheck();
+    await expect(option(page, 'flag', 'USE_SUPER_EFFICIENCY')).toHaveAccessibleDescription('Not available with SBM');
+
+    // Non-oriented without SBM: shown until another orientation is chosen
+    await load(page, '<MODEL_TYPE> {radial}\n<ORIENTATION> {non}\n');
+    await expect(option(page, 'orientation', 'non')).toBeVisible();
+    await expect(option(page, 'orientation', 'non')).toBeChecked();
+    await option(page, 'orientation', 'input').check();
+    await expect(option(page, 'orientation', 'non')).toBeHidden();
+  });
+
+  test('an error about the tolerance says where it is, and leaves the section closed', async ({ page }) => {
+    await load(page, '<DEA_FORM> {multi}\n');
+    await openAdvanced(page);
+    await page.locator('#tolerance').fill('');
+    await heading(page).click();
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#run-error')).toHaveText(
+      'Error: Parameter <MULTIPLIER_MODEL_TOLERANCE> must be set for the multiplier form, for example to 0. Change Multiplier tolerance under Advanced options on the Parameters tab.',
+    );
+    await expect(section(page)).not.toHaveAttribute('open');
+  });
+
+  test('at 320 pixels the open section fits', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await open(page);
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#model-inputs')).toHaveText('Doctors, Nurses');
+    await openAdvanced(page);
+    await option(page, 'measure', 'SBM').check();
+    const panel = page.locator('#panel-params');
+    expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   });
 });

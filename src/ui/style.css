@@ -71,6 +71,16 @@ fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0 0 0.75
 fieldset.inline { border: 0; padding: 0; margin: 0 0 0.5rem; }
 fieldset.inline legend { font-weight: 600; padding: 0; margin-bottom: 0.15rem; }
 fieldset.inline label { margin-right: 0.9rem; white-space: nowrap; }
+/* an option on a line of its own, its text beside the box also when it wraps */
+fieldset label.opt { display: flex; gap: 0.4rem; align-items: baseline; margin: 0.15rem 0; white-space: normal; }
+fieldset label.opt[hidden] { display: none; }
+.why { margin: 0 0 0.25rem 1.5rem; color: var(--muted); font-size: 0.875rem; }
+.model-columns p { margin: 0; overflow-wrap: anywhere; }
+.advanced { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; }
+.advanced summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.advanced[open] summary { margin-bottom: 0.6rem; }
+.advanced p.small { margin: 0.25rem 0 0.5rem; }
+.advanced .on { color: var(--muted); font-weight: 400; }
 legend { font-weight: 600; }
 .field { margin: 0.5rem 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
 .field.weights { display: block; margin-bottom: 1rem; }
@@ -131,7 +141,11 @@ table.data label.select-column, table.data label.select-all { display: inline-fl
 
 table.categories { width: 100%; }
 table.categories th, table.categories td { padding: 0.2rem 0.4rem; border-bottom: 1px solid var(--border); text-align: center; font-size: 0.9rem; }
-table.categories th[scope='row'], table.categories thead th:first-child { text-align: left; }
+table.categories th[scope='row'], table.categories thead th:first-child, table.categories td.none { text-align: left; }
+/* the names get the room that the other columns leave, and a long one is broken */
+table.categories thead th:first-child { width: 100%; }
+table.categories th[scope='row'] { overflow-wrap: anywhere; }
+@media (max-width: 30rem) { table.categories th, table.categories td { padding: 0.2rem 0.1rem; font-size: 0.75rem; } }
 
 ul.errors { color: var(--invalid-text); margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; }
 

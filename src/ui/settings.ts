@@ -129,6 +129,24 @@ export function unavailable(params: Parameters) {
   };
 }
 
+export type BlockedOption = 'twoPhase' | 'superEfficiency' | 'multiplier';
+
+/** Why each unavailable option can't be chosen. Non-oriented has no reason, as it is hidden instead. */
+export function blockedReasons(params: Parameters): Partial<Record<BlockedOption, string>> {
+  const off = unavailable(params);
+  const sbm = 'Not available with SBM';
+  return {
+    ...(off.twoPhase && { twoPhase: isSbm(params) ? sbm : 'Needs the envelopment form' }),
+    ...(off.superEfficiency && { superEfficiency: sbm }),
+    ...(off.multiplier && { multiplier: sbm }),
+  };
+}
+
+/** An error that stops a run, with the place of the option it is about if its message gives only the parameter's name: the option can be in a closed section. */
+export function withPlace(error: string): string {
+  return error.startsWith('Parameter <MULTIPLIER_MODEL_TOLERANCE>') ? `${error}. Change Multiplier tolerance under Advanced options on the Parameters tab.` : error;
+}
+
 /** The categorical variable's choices: usable categories that are neither inputs nor outputs. */
 export function categoricalChoices(params: Parameters, usable: readonly string[]): string[] {
   return usable.filter((c) => roleOf(params, c) === null);

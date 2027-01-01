@@ -38,6 +38,7 @@ import { dataFileBytes, describeBadCells, readCsvData, readDataFile, readXlsxDat
 import type { Grid } from '../src/ui/grid.ts';
 import {
   advancedOptions,
+  blockedReasons,
   categoricalChoices,
   checkRestrictions,
   leaveOutRestrictions,
@@ -57,6 +58,7 @@ import {
   setReturnsToScale,
   setRole,
   unavailable,
+  withPlace,
 } from '../src/ui/settings.ts';
 
 const grid = (): Grid => ({
@@ -355,6 +357,37 @@ describe('options', () => {
     expect(unavailable(p).twoPhase).toBe(true);
     // a box a parameters file ticked can still be unticked
     expect(unavailable({ ...p, MAXIMIZE_SLACKS: 'yes' }).twoPhase).toBe(false);
+  });
+
+  test('a blocked option has a reason', () => {
+    const sbm = 'Not available with SBM';
+    const reasons = (values: Partial<Record<string, string>>) => blockedReasons({ ...defaultParameters(), ...values });
+    expect(reasons({})).toEqual({});
+    expect(reasons({ MODEL_TYPE: 'SBM' })).toEqual({ twoPhase: sbm, superEfficiency: sbm, multiplier: sbm });
+    expect(reasons({ DEA_FORM: 'multi' })).toEqual({ twoPhase: 'Needs the envelopment form' });
+    // a parameters file can have both: two phase would still be blocked in the envelopment form
+    expect(reasons({ MODEL_TYPE: 'SBM', DEA_FORM: 'multi' })).toEqual({ twoPhase: sbm, superEfficiency: sbm });
+  });
+
+  test('exactly the blocked options have a reason', () => {
+    for (const MODEL_TYPE of ['radial', 'SBM', ' SBM ', '']) {
+      for (const DEA_FORM of ['env', 'multi']) {
+        for (const MAXIMIZE_SLACKS of ['', 'yes']) {
+          for (const USE_SUPER_EFFICIENCY of ['', 'yes']) {
+            const p = { ...defaultParameters(), MODEL_TYPE, DEA_FORM, MAXIMIZE_SLACKS, USE_SUPER_EFFICIENCY };
+            const off = unavailable(p);
+            const reasons = blockedReasons(p);
+            for (const name of ['twoPhase', 'superEfficiency', 'multiplier'] as const) expect([name, name in reasons]).toEqual([name, off[name]]);
+          }
+        }
+      }
+    }
+  });
+
+  test('only an error about the tolerance gets its place on the page', () => {
+    const place = 'Change Multiplier tolerance under Advanced options on the Parameters tab.';
+    expect(withPlace('Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <a>')).toBe(`Parameter <MULTIPLIER_MODEL_TOLERANCE> must be a number, not <a>. ${place}`);
+    expect(withPlace('Category <MULTIPLIER_MODEL_TOLERANCE> does not exist')).toBe('Category <MULTIPLIER_MODEL_TOLERANCE> does not exist');
   });
 
   test('loading a parameters file: pyDEA\'s warnings and defaults', () => {

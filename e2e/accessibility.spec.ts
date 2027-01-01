@@ -386,3 +386,36 @@ test.describe('the focus around a run', () => {
     await expect(page.getByRole('tab', { name: 'Weights editor' })).toBeFocused();
   });
 });
+
+test('a cell that gets the focus is not behind the fixed headings of the table', async ({ page }) => {
+  await open(page);
+  await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${Array.from({ length: 50 }, (_, i) => `D${i},1,2`).join('\n')}\n`));
+  await expect(status(page)).toHaveText('Loaded data.csv: 50 DMUs.');
+  const box = page.locator('#data-table-wrap');
+  const cellInput = (row: number, column: number) => page.locator(`input[data-kind="cell"][data-row="${row}"][data-column="${column}"]`);
+  /** How far the focused cell is above the lower edge of the headings; 0 or less if it is in view. */
+  const hidden = () => page.evaluate(() => document.querySelector('table.data thead')!.getBoundingClientRect().bottom - document.activeElement!.getBoundingClientRect().top);
+  const goUp = async () => {
+    // the page measures the headings just after they changed
+    await expect.poll(() => box.evaluate((element) => parseFloat(getComputedStyle(element).scrollPaddingTop) - element.querySelector('thead')!.getBoundingClientRect().height)).toBeGreaterThan(0);
+    // from a cell right below the headings
+    await cellInput(40, 0).focus();
+    await box.evaluate((element, target) => {
+      const row = element.querySelector(`input[data-row="${target}"]`)!.closest('tr')!;
+      element.scrollTop += row.getBoundingClientRect().top - element.querySelector('thead')!.getBoundingClientRect().bottom;
+    }, 20);
+    await cellInput(20, 0).focus();
+    for (const key of ['ArrowUp', 'ArrowUp', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'ArrowUp']) {
+      await page.keyboard.press(key);
+      await expect.poll(hidden, { message: key }).toBeLessThanOrEqual(0);
+    }
+    // two rows by arrow, one by the four tabs, and one more
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.row)).toBe('16');
+  };
+  await goUp();
+  // the headings get taller: boxes to select columns, and a column that can't be used
+  await page.locator('#modify-table > summary').click();
+  await cellInput(0, 1).fill('x');
+  await expect(box).toContainText("Can't use: check its cells");
+  await goUp();
+});

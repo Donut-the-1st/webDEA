@@ -52,6 +52,12 @@ export class DataTable {
   private readonly wrap: HTMLElement;
   private readonly pager: HTMLElement;
   private readonly events: TableEvents;
+  /** The fixed headings cover the top of the box: a cell that gets the focus is scrolled clear of them. Their height changes with the boxes and notes in them. */
+  private readonly headingsResized = new ResizeObserver(() => {
+    const height = this.wrap.querySelector('thead')?.getBoundingClientRect().height;
+    // not while the tab is hidden. A little more than the headings: WebKit brings only the text of a cell in view, not its edge
+    if (height) this.wrap.style.scrollPaddingTop = `${height + 8}px`;
+  });
 
   constructor(wrap: HTMLElement, pager: HTMLElement, events: TableEvents) {
     this.wrap = wrap;
@@ -112,6 +118,8 @@ export class DataTable {
       body,
     );
     this.wrap.replaceChildren(table);
+    this.headingsResized.disconnect();
+    this.headingsResized.observe(table.tHead!);
     this.renderPager();
   }
 

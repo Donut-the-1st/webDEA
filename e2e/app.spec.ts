@@ -3643,6 +3643,20 @@ test.describe('pasting from Excel', () => {
     await expect(cellInput(page, 95, 0)).toHaveValue('1');
   });
 
+  test('Undo takes away the ticks for removal that were made after the paste', async ({ page }) => {
+    await loadWards(page);
+    await page.locator('#modify-table summary').click();
+    await paste(page, corner(page), 'DMU\tX\tY\nQ\t1\t2\n');
+    await expect(headerInput(page, 0)).toHaveValue('X');
+    const columnB = page.locator('input[data-kind="select-column"][data-column="0"]');
+    await columnB.check();
+    await undo(page).click();
+    await expect(headerInput(page, 0)).toHaveValue('Staff');
+    await expect(columnB).not.toBeChecked();
+    await page.getByRole('button', { name: 'Remove selected columns' }).click();
+    await expect(headerInput(page, 0)).toHaveValue('Staff');
+  });
+
   test('Undo after a paste over a chosen heading restores the choice and its restriction', async ({ page }) => {
     await loadWards(page);
     await useAs(page, 0).selectOption('Input');

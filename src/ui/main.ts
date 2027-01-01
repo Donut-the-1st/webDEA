@@ -767,6 +767,7 @@ function undoPaste(): void {
   showRunError('');
   table.page = Math.floor(before.firstRow / table.pageSize) + 1;
   table.selectedRows.clear();
+  table.selectedColumns.clear();
   renderTable();
   renderFileName();
   renderWeights();

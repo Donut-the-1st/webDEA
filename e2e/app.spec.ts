@@ -2332,6 +2332,21 @@ test('a save that waits for a run: later edits stay unsaved, and cancelling says
   await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
 });
 
+test('a save that waits for a run: Undo of a paste meanwhile leaves the table unsaved', async ({ page }) => {
+  await open(page);
+  await startLongRun(page);
+  const original = await cellInput(page, 0, 0).inputValue();
+  await paste(page, cellInput(page, 0, 0), '11\n12\n');
+  const downloading = page.waitForEvent('download', { timeout: 90_000 });
+  await page.getByRole('button', { name: 'Save data', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(cellInput(page, 0, 0)).toHaveValue(original);
+  const text = strFromU8(await bytesOf(await downloading));
+  expect(text.split('\n')[1]!.split(',')[1]).toBe('11');
+  // the file has the pasted value, and the table hasn't
+  await expect(page.locator('#data-file-name')).toHaveText('File: book1.csv*');
+});
+
 test('a run without inputs reports pyDEA\'s error', async ({ page }) => {
   await open(page);
   await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));

@@ -987,7 +987,8 @@ async function saveData(fileName: string, sheet: string, existing?: Uint8Array):
     state.dataFile = { name: fileName, bytes, sheet: isXlsx ? sheet : '' };
     state.params = { ...state.params, DATA_FILE: fileName };
     const changed = state.dataRevision !== revision;
-    if (!changed) state.dataModified = false;
+    // also true after Undo of a paste: the file has the pasted cells, and the table hasn't
+    state.dataModified = changed;
     renderFileName();
     status.textContent = `Saved the data as ${fileName}.`;
     if (changed) showMessage('warning', `${fileName} does not have the changes made after you pressed Save. Save again to include them.`);

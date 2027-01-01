@@ -15,7 +15,8 @@ import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
 import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
-import { DataTable, describeUnusable } from './data-table.ts';
+import { DataTable, describeUnusable, unusable } from './data-table.ts';
+import type { Unusable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
   addColumns,
@@ -190,7 +191,7 @@ new ResizeObserver(([bar]) => {
 
 const table = new DataTable($('data-table-wrap'), $('data-pager'), {
   cell(row, column, text) {
-    const before = unusableNow(column);
+    const before = unusableColumns();
     const edit = setCell(state.grid, row, column, text);
     markDataModified();
     if (edit.namedRow !== undefined || edit.namedColumn !== undefined) {
@@ -204,7 +205,7 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     }
     // a column named by this edit has a new heading
     columnsChanged(edit.namedColumn === undefined ? [column] : undefined);
-    announceColumn(column, before);
+    announceColumns(before, [column]);
   },
   name(row, text) {
     setName(state.grid, row, text);
@@ -212,11 +213,11 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     columnsChanged([]);
   },
   header(column, text) {
-    const before = unusableNow(column);
+    const before = unusableColumns();
     state.grid.categories[column] = text;
     markDataModified();
     columnsChanged();
-    announceColumn(column, before);
+    announceColumns(before, [column]);
   },
   dmuHeader(text) {
     state.grid.dmuHeader = text;
@@ -305,29 +306,35 @@ function columnsChanged(edited?: readonly number[], renamed = false): void {
   renderAfterCategories();
 }
 
-const unusableNow = (column: number) => (column < state.grid.categories.length ? describeUnusable(state.grid, column, state.roles[column] ?? null) : null);
+/** What is wrong with each column, by its place. */
+const unusableColumns = (): (Unusable | null)[] => state.grid.categories.map((_, c) => unusable(state.grid, c, state.roles[c] ?? null));
 
-/** The column that the status (#column-status) says became unusable, and why. */
-let announced: { column: number; problem: string } | null = null;
+const sameProblem = (a: Unusable | null | undefined, b: Unusable | null | undefined): boolean => a?.stops === b?.stops && a?.reason === b?.reason;
+
+/** The columns that the status (#column-status) says became unusable, and why. */
+let announced = new Map<number, Unusable>();
 
 /**
- * After an edit of a column: tells a screen reader if it became unusable, or
- * for another reason than `before`. Not in the run bar: on a small screen the
- * sentence takes two lines there, and would move the Run button.
+ * After an edit or a paste: tells a screen reader which columns became
+ * unusable, or for another reason than `before`; only those in `edited`, if
+ * it is given. Not in the run bar: on a small screen the text takes two lines
+ * there, and would move the Run button.
  */
-function announceColumn(column: number, before: ReturnType<typeof describeUnusable>): void {
-  const now = unusableNow(column);
+function announceColumns(before: readonly (Unusable | null)[], edited?: readonly number[]): void {
   // only a change, so that a screen reader isn't given the same sentence for every key
-  if (!now || now.problem === before?.problem) return;
-  announced = { column, problem: now.problem };
-  $('column-status').textContent = now.text;
+  const changed = unusableColumns().flatMap((now, c) => (now && !sameProblem(now, before[c]) && (!edited || edited.includes(c)) ? [[c, now] as const] : []));
+  if (!changed.length) return;
+  announced = new Map(changed);
+  $('column-status').textContent = describeUnusable(changed.map(([, now]) => now));
 }
 
-/** Takes what the status says of a column away once it is no longer so, or is about data that was replaced. */
+/** Takes what the status says of columns away once it is no longer so, or is about columns that were replaced or removed. */
 function updateColumnStatus(replaced = false): void {
-  if (!announced || (!replaced && unusableNow(announced.column)?.problem === announced.problem)) return;
+  if (!announced.size) return;
+  const now = unusableColumns();
+  if (!replaced && [...announced].every(([c, problem]) => sameProblem(now[c], problem))) return;
   $('column-status').textContent = '';
-  announced = null;
+  announced.clear();
 }
 
 function renderTable(): void {
@@ -831,6 +838,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
 /** Pastes a block into the table. The columns are checked and the page is drawn once, not for each cell. */
 function pasteBlock(row: number, column: number, block: string[][], width: number): void {
   const headings = [...state.grid.categories];
+  const before = unusableColumns();
   pasteCells(state.grid, row, column, block);
   // pasted, or given to a column without one (setCell)
   const newHeadings = (row < 0 && column + block[0]!.length > 0) || state.grid.categories.some((name, c) => name !== headings[c]);
@@ -843,6 +851,7 @@ function pasteBlock(row: number, column: number, block: string[][], width: numbe
   }
   renderTable();
   columnsChanged(newHeadings ? undefined : Array.from({ length: width }, (_, j) => column + j).filter((c) => c >= 0));
+  announceColumns(before);
 }
 
 interface Sample {

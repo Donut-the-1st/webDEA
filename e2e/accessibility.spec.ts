@@ -633,6 +633,45 @@ test.describe('a column that becomes unusable', () => {
     expect((await written()).filter((text) => text.includes('check its name'))).toHaveLength(1);
   });
 
+  test('a paste says it once for all its columns, chosen ones first', async ({ page }) => {
+    const written = await load(page);
+    await page.getByRole('combobox', { name: 'Use Staff as' }).selectOption('Input');
+    await paste(page, cellInput(page, 0, 0), 'x\ty\tz\nx\ty\tz\n');
+    const text = "Column Staff stops the run: check its cells. Columns Beds and Patients can't be used: check their cells.";
+    await expect(columnStatus(page)).toHaveText(text);
+    // the same again is no change
+    await paste(page, cellInput(page, 0, 0), 'a\tb\tc\n');
+    expect(await written()).toEqual([text]);
+    await page.locator('#paste-message').getByRole('button', { name: 'Undo' }).click();
+    await paste(page, cellInput(page, 0, 0), '1\t2\t3\n4\t5\t6\n');
+    await expect(columnStatus(page)).toHaveText('');
+    expect(await written()).toEqual([text, '']);
+  });
+
+  test('a paste over many columns names three, and Undo takes the message away', async ({ page }) => {
+    await load(page);
+    await paste(page, cellInput(page, 0, 0), `${Array(6).fill('x').join('\t')}\n`);
+    await expect(columnStatus(page)).toHaveText("Columns Staff, Beds, Patients and 3 more can't be used: check their cells.");
+    await page.locator('#paste-message').getByRole('button', { name: 'Undo' }).click();
+    await expect(columnStatus(page)).toHaveText('');
+  });
+
+  test('pasted headings are named by their columns\' letters', async ({ page }) => {
+    await load(page);
+    await page.getByRole('combobox', { name: 'Use Staff as' }).selectOption('Input');
+    await page.getByRole('combobox', { name: 'Use Beds as' }).selectOption('Input');
+    await paste(page, page.locator('input[data-kind="header"][data-column="0"]'), '1\t2\t3\n');
+    await expect(columnStatus(page)).toHaveText("Columns B and C stop the run: check their names. Column D can't be used: check its name.");
+  });
+
+  test('a whole table that is pasted says nothing of its columns', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    const written = await load(page);
+    await paste(page, page.locator('#dmu-header'), 'DMU\tStaff\tBeds\nA\tx\ty\nB\t1\t2\n');
+    await expect(page.locator('#paste-message')).toContainText('Pasted');
+    expect(await written()).toEqual([]);
+  });
+
   test('a load or a new column says nothing of its columns', async ({ page }) => {
     page.on('dialog', (dialog) => void dialog.accept());
     const written = await load(page);

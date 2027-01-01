@@ -3032,6 +3032,32 @@ test.describe('advanced options', () => {
     }
   });
 
+  test('each option says what it does', async ({ page }) => {
+    await open(page);
+    await openAdvanced(page);
+    const texts = [
+      ['rts', 'CRS', 'CRS: Constant'],
+      ['rts', 'VRS', 'VRS: Variable'],
+      ['rts', 'NIRS', 'NIRS: Non-increasing'],
+      ['rts', 'NDRS', 'NDRS: Non-decreasing'],
+      ['orientation', 'input', 'Input: Reduce inputs'],
+      ['orientation', 'output', 'Output: Increase outputs'],
+      ['orientation', 'both', 'Both'],
+      ['measure', 'radial', 'Radial: Change all inputs or outputs in proportion'],
+      ['measure', 'SBM', 'SBM: Measure the slack of each one'],
+      ['form', 'env', 'Envelopment: Compare with peers'],
+      ['form', 'multi', 'Multiplier: Find weights'],
+      ['flag', 'MAXIMIZE_SLACKS', 'Two phase: Maximise slacks in a second step'],
+      ['flag', 'USE_SUPER_EFFICIENCY', 'Super efficiency: Rank the efficient DMUs'],
+      ['flag', 'PEEL_THE_ONION', 'Peel the onion: Sort DMUs into tiers'],
+      ['missing', 'dummy values', 'Dummy values: Score it without the missing value'],
+    ] as const;
+    for (const [name, value, text] of texts) await expect(option(page, name, value)).toHaveAccessibleName(text);
+    await expect(page.locator('#tolerance')).toHaveAccessibleName('Multiplier tolerance: The smallest weight allowed');
+    await option(page, 'measure', 'SBM').check();
+    await expect(option(page, 'orientation', 'non')).toHaveAccessibleName('Non-oriented: Both at once (SBM only)');
+  });
+
   test('at 320 pixels the open section fits', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await open(page);

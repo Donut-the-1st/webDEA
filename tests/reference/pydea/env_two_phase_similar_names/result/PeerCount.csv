@@ -33,14 +33,14 @@ DMU
 A,1.000000,-,-
 B,-,-,1.000000
 C,-,-,1.000000
-Peer count,1.000000,2.000000
+Peer count,1.000000,0.000000,2.000000
 "input orientation, VRS second phase"
 Efficient Peers,A,B,C
 DMU
 A,1.000000,-,-
 B,-,-,1.000000
 C,-,-,1.000000
-Peer count,1.000000,2.000000
+Peer count,1.000000,0.000000,2.000000
 "output orientation, VRS"
 Efficient Peers,A,C
 DMU

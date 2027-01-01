@@ -187,8 +187,12 @@ function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
   sheet.write(start, 0, label);
   sheet.write(start + 1, 0, 'Efficient Peers');
   let column = 1;
+  const peerColumns = new Map<number, number>();
   model.dmus.forEach((dmu, d) => {
-    if (optimal(dmu) && dmu.efficient) sheet.writeName(start + 1, column++, ctx.names[d]!);
+    if (optimal(dmu) && dmu.efficient) {
+      peerColumns.set(d, column);
+      sheet.writeName(start + 1, column++, ctx.names[d]!);
+    }
   });
   sheet.write(start + 2, 0, 'DMU');
   let row = start + 3;
@@ -219,10 +223,7 @@ function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
     row++;
   });
   sheet.write(row, 0, 'Peer count');
-  column = 1;
-  model.dmus.forEach((_, d) => {
-    if (counts.has(d)) sheet.write(row, column++, counts.get(d)!);
-  });
+  for (const [d, c] of peerColumns) sheet.write(row, c, counts.get(d) ?? 0);
   return row;
 }
 

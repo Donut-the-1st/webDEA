@@ -26,10 +26,10 @@ import { unzipSync } from 'fflate';
 import { roundSignificant } from '../src/core/pyformat.ts';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { runDea } from '../src/core/index.ts';
+import { makeParameters, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
-import { sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets } from '../src/io/index.ts';
+import { readDataFile, sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets, tableToData } from '../src/io/index.ts';
 import type { InputData, OutputSheet } from '../src/io/index.ts';
 import { categoryOrder, isErrorCase, loadReference, referenceCases } from './reference.ts';
 import { decodeCsv } from '../e2e/compare-output.ts';
@@ -268,6 +268,38 @@ describe.each(solvedCases)('%s', (name) => {
       });
     }
   });
+});
+
+// All three score 1, so a DMU can have itself or C as its peer. The first
+// phase takes any of these, the second the one with the largest slacks: C.
+test.each([
+  { rows: ['A,1,5', 'B,1,4', 'C,1,6'], names: ['A', 'B', 'C'], twoPhase: 'yes', counts: [[2, 0, 1], [0, 0, 3]] },
+  { rows: ['C,1,6', 'A,1,5', 'B,1,4'], names: ['C', 'A', 'B'], twoPhase: '', counts: [[3, 0, 0]] },
+])('each peer count is under its DMU ($names)', async ({ rows, names, twoPhase, counts }) => {
+  const text = ['DMU,I1,O1', ...rows, ''].join('\n');
+  const input = tableToData(await readDataFile('data.csv', new TextEncoder().encode(text)));
+  const params = makeParameters({
+    INPUT_CATEGORIES: 'I1',
+    OUTPUT_CATEGORIES: 'O1',
+    DEA_FORM: 'env',
+    RETURN_TO_SCALE: 'VRS',
+    ORIENTATION: 'input',
+    MAXIMIZE_SLACKS: twoPhase,
+    OUTPUT_FILE: 'out.xlsx',
+  });
+  const outcome = runDea(highs, input.data, params);
+  const sheets = solutionSheets({ outcome, input, params, runDate: RUN_DATE, seconds: 0 });
+  const book = await readXlsxFile(await sheetsToXlsx(sheets), { trim: false });
+  const written = trimRows(book.find((s) => s.sheet === 'PeerCount')!.data);
+  const headings = written.filter((row) => row[0] === 'Efficient Peers');
+  expect(headings).toEqual(counts.map(() => ['Efficient Peers', ...names]));
+  const ends = written.flatMap((row, i) => (row[0] === 'Peer count' ? [i] : []));
+  expect(ends.map((i) => written[i]!.slice(1))).toEqual(counts);
+  // each count is the number of lambdas above it
+  for (const i of ends) {
+    const lambdas = written.slice(i - names.length, i);
+    expect(written[i]!.slice(1)).toEqual(names.map((_, c) => lambdas.filter((row) => row[c + 1] !== '-').length));
+  }
 });
 
 test('sheet cells keep the last value written to each cell', () => {

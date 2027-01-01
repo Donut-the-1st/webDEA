@@ -29,6 +29,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { makeParameters, runDea } from '../src/core/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
+import type { RunOutcome } from '../src/core/index.ts';
 import { readDataFile, sheetCells, sheetsToCsvZip, sheetsToXlsx, sheetToCsv, solutionSheets, tableToData } from '../src/io/index.ts';
 import type { InputData, OutputSheet } from '../src/io/index.ts';
 import { categoryOrder, isErrorCase, loadReference, referenceCases } from './reference.ts';
@@ -48,6 +49,7 @@ const SCORE_TOLERANCE = 1e-9;
 
 interface CaseOutput {
   input: InputData;
+  outcome: RunOutcome;
   xlsx: OutputSheet[];
   csv: OutputSheet[];
 }
@@ -58,7 +60,7 @@ async function caseOutput(name: string): Promise<CaseOutput> {
   const outcome = runDea(highs, input.data, reference.parameters, { categoryOrder: categoryOrder(reference) });
   const sheets = (format: 'xlsx' | 'csv') =>
     solutionSheets({ outcome, input, params: writtenParameters(reference, format), runDate: RUN_DATE, seconds: 0.044896 });
-  return { input, xlsx: sheets('xlsx'), csv: sheets('csv') };
+  return { input, outcome, xlsx: sheets('xlsx'), csv: sheets('csv') };
 }
 
 /** Rows of cells as read back from an xlsx file, trailing empty cells dropped. */
@@ -103,6 +105,43 @@ function sameNumber(got: XlsxCell, want: XlsxCell): boolean {
   return typeof got === 'number' && typeof want === 'number' && (got === want || (got === 0 && want === 0));
 }
 
+/** Each model sheet's sections mark the rows of each model's label, heading and values. */
+function checkSections(sheets: OutputSheet[], outcome: RunOutcome): void {
+  for (const sheet of sheets) {
+    if (sheet.name === 'Parameters') {
+      expect(sheet.sections).toBeUndefined();
+      continue;
+    }
+    // nothing is written on OnionRank for a second phase
+    const models = outcome.models.filter((m) => sheet.name !== 'OnionRank' || m.phase === 1);
+    const identity = (m: { model: string; orientation: string; returnsToScale: string; phase: number }) =>
+      [m.model, m.orientation, m.returnsToScale, m.phase];
+    expect(sheet.sections!.map(identity), sheet.name).toEqual(models.map(identity));
+    const cells = sheetCells(sheet);
+    const covered = new Set<number>();
+    let end = -1;
+    for (const s of sheet.sections!) {
+      const where = `${sheet.name}, ${s.model}`;
+      expect(s.firstRow, where).toBeGreaterThan(end);
+      expect(s.headingRow, where).toBeGreaterThan(s.firstRow);
+      expect(s.lastRow, where).toBeGreaterThan(s.headingRow);
+      expect(cells.get(s.firstRow)!.get(0), where).toBe(s.model);
+      expect(cells.get(s.headingRow)!.get(0), where).toBe(sheet.name === 'PeerCount' ? 'Efficient Peers' : 'DMU');
+      expect(cells.has(s.lastRow), where).toBe(true);
+      for (let r = s.firstRow; r <= s.lastRow; r++) covered.add(r);
+      end = s.lastRow;
+    }
+    expect([...cells.keys()].filter((r) => !covered.has(r)), `${sheet.name} rows outside the sections`).toEqual([]);
+  }
+}
+
+/** The files' bytes: of the xlsx file its parts, because the zip holds the time it was written. */
+async function fileBytes(sheets: OutputSheet[]) {
+  return { xlsx: unzipSync(await sheetsToXlsx(sheets)), csv: sheetsToCsvZip(sheets, 'result') };
+}
+
+const withoutSections = (sheets: OutputSheet[]) => sheets.map(({ name, writes }) => ({ name, writes }));
+
 describe.each(solvedCases)('%s', (name) => {
   const reference = loadReference(name);
   const multiplier = reference.parameters.DEA_FORM === 'multi' && reference.parameters.MODEL_TYPE.trim() !== 'SBM';
@@ -110,6 +149,16 @@ describe.each(solvedCases)('%s', (name) => {
   beforeAll(async () => {
     output = await caseOutput(name);
   }, 120_000);
+
+  test('the sheets mark the rows of each model', () => {
+    checkSections(output.xlsx, output.outcome);
+    checkSections(output.csv, output.outcome);
+  });
+
+  test('the sections don\'t change the files', async () => {
+    expect(await fileBytes(output.xlsx)).toEqual(await fileBytes(withoutSections(output.xlsx)));
+    expect(await fileBytes(output.csv)).toEqual(await fileBytes(withoutSections(output.csv)));
+  });
 
   test('the xlsx file has pyDEA\'s sheets and cells', async () => {
     const got = await readXlsxFile(await sheetsToXlsx(output.xlsx), { trim: false });
@@ -300,6 +349,30 @@ test.each([
     const lambdas = written.slice(i - names.length, i);
     expect(written[i]!.slice(1)).toEqual(names.map((_, c) => lambdas.filter((row) => row[c + 1] !== '-').length));
   }
+});
+
+// no reference case has a second phase with super efficiency's note and warnings
+// above the Targets headings, or a DMU named like a heading
+test('the heading rows are found below notes, and with DMUs named like them', async () => {
+  const text = ['DMU,I1,O1', 'DMU,1,5', 'Efficient Peers,1,4', 'C,1,6', ''].join('\n');
+  const input = tableToData(await readDataFile('data.csv', new TextEncoder().encode(text)));
+  const params = makeParameters({
+    INPUT_CATEGORIES: 'I1',
+    OUTPUT_CATEGORIES: 'O1',
+    DEA_FORM: 'env',
+    RETURN_TO_SCALE: 'VRS',
+    ORIENTATION: 'input',
+    MAXIMIZE_SLACKS: 'yes',
+    PEEL_THE_ONION: 'yes',
+    USE_SUPER_EFFICIENCY: 'yes',
+    OUTPUT_FILE: 'out.xlsx',
+  });
+  const outcome = runDea(highs, input.data, params);
+  expect(outcome.models.map((m) => m.phase)).toContain(2);
+  const sheets = solutionSheets({ outcome, input, params, runDate: RUN_DATE, seconds: 0 });
+  checkSections(sheets, outcome);
+  const targets = sheets.find((s) => s.name === 'Targets')!;
+  for (const s of targets.sections!) expect(s.headingRow).toBeGreaterThan(s.firstRow + 1);
 });
 
 test('sheet cells keep the last value written to each cell', () => {

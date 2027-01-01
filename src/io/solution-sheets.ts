@@ -19,7 +19,8 @@ import { ZERO_TOLERANCE } from '../core/data.ts';
 import { isEfficientScore, UNBOUNDED_SECOND_PHASE_NOTE } from '../core/models.ts';
 import { formatFloat } from '../core/pyformat.ts';
 import { isOn, parameterList, PARAMETER_NAMES, pyStrip } from '../core/params.ts';
-import type { Parameters } from '../core/params.ts';
+import type { Parameters, ReturnsToScale } from '../core/params.ts';
+import type { ModelOrientation } from '../core/models.ts';
 import { missingByDmu } from '../core/missing-values.ts';
 import type { InputData, Name } from './read-data.ts';
 
@@ -32,9 +33,26 @@ export type OutputValue = string | number;
  */
 export type Write = readonly [row: number, column: number, value: OutputValue, kind?: 'name'];
 
+/** The rows (from 0) that one model takes on a sheet. */
+export interface SheetSection {
+  /** ModelOutcome.model, also written on firstRow. */
+  model: string;
+  orientation: ModelOrientation;
+  returnsToScale: ReturnsToScale;
+  phase: 1 | 2;
+  /** The model's label. */
+  firstRow: number;
+  /** The row that starts with "DMU", or "Efficient Peers" on PeerCount. */
+  headingRow: number;
+  /** The last row with a value. */
+  lastRow: number;
+}
+
 export interface OutputSheet {
   name: string;
   writes: Write[];
+  /** One per model written on the sheet, from the top; the Parameters sheet has none. The files don't use them. */
+  sections?: SheetSection[];
 }
 
 /** The sheet's cells: the last value written to each, by row and column. */
@@ -75,6 +93,7 @@ export interface SolutionFileInput {
 class Sheet implements OutputSheet {
   name = '';
   writes: Write[] = [];
+  sections?: SheetSection[];
   write(row: number, column: number, value: OutputValue): void {
     this.writes.push([row, column, value]);
   }
@@ -132,7 +151,7 @@ function lambdasOf(ctx: Context, dmu: DmuOutcome): [number, number][] {
     .sort((a, b) => a[0] - b[0]);
 }
 
-function efficiencyScores(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): number {
+function efficiencyScores(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): Written {
   sheet.name = 'EfficiencyScores';
   sheet.write(start, 0, label);
   sheet.write(start + 1, 0, 'DMU');
@@ -150,10 +169,10 @@ function efficiencyScores(ctx: Context, sheet: Sheet, model: ModelOutcome, start
     const gaps = ctx.gaps.get(d);
     if (gaps !== undefined) sheet.write(row, gapColumn, `No value for ${gaps}`);
   });
-  return row;
+  return { end: row, heading: start + 1 };
 }
 
-function peers(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): number {
+function peers(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): Written {
   sheet.name = 'Peers';
   sheet.write(start, 0, label);
   sheet.write(start + 1, 0, 'DMU');
@@ -179,10 +198,10 @@ function peers(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, l
     } else sheet.write(row, 2, statusText(dmu));
     row++;
   });
-  return row;
+  return { end: row, heading: start + 1 };
 }
 
-function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): number {
+function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): Written {
   sheet.name = 'PeerCount';
   sheet.write(start, 0, label);
   sheet.write(start + 1, 0, 'Efficient Peers');
@@ -224,10 +243,10 @@ function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
   });
   sheet.write(row, 0, 'Peer count');
   for (const [d, c] of peerColumns) sheet.write(row, c, counts.get(d) ?? 0);
-  return row;
+  return { end: row, heading: start + 1 };
 }
 
-function weights(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string, weighted: boolean): number {
+function weights(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string, weighted: boolean): Written {
   sheet.name = weighted ? 'WeightedData' : 'InputOutputWeights';
   sheet.write(start, 0, label);
   sheet.write(start + 1, 0, 'DMU');
@@ -258,10 +277,10 @@ function weights(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number,
     } else sheet.write(row, 1, statusText(dmu));
     row++;
   });
-  return row;
+  return { end: row, heading: start + 1 };
 }
 
-function targets(ctx: Context, sheet: Sheet, model: ModelOutcome, startRow: number, label: string): number {
+function targets(ctx: Context, sheet: Sheet, model: ModelOutcome, startRow: number, label: string): Written {
   sheet.name = 'Targets';
   let start = startRow;
   sheet.write(start, 0, label);
@@ -321,7 +340,7 @@ function targets(ctx: Context, sheet: Sheet, model: ModelOutcome, startRow: numb
     } else sheet.write(row, 1, statusText(dmu));
     row += 2;
   });
-  return row;
+  return { end: row, heading: start + 1 };
 }
 
 /** targets_and_slacks.calculate_radial_reduction. */
@@ -346,10 +365,10 @@ function radialReduction(
   return (factor - 1) * original;
 }
 
-function onionRank(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): number {
+function onionRank(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): Written {
   sheet.name = 'OnionRank';
   // a second phase solution has no ranks of its own: nothing is written
-  if (model.phase === 2) return start - 1;
+  if (model.phase === 2) return { end: start - 1, heading: null };
   sheet.write(start, 0, label);
   sheet.write(start + 1, 0, 'Tier / Rank is the run in which DMU became efficient');
   sheet.write(start + 2, 0, 'DMU');
@@ -365,7 +384,7 @@ function onionRank(ctx: Context, sheet: Sheet, model: ModelOutcome, start: numbe
     if (withinTier && dmu.superEfficiencyWithinTier !== undefined) sheet.write(row, 3, dmu.superEfficiencyWithinTier);
     row++;
   });
-  return row;
+  return { end: row, heading: start + 2 };
 }
 
 function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[], gaps: Map<number, string>): void {
@@ -404,7 +423,29 @@ function parametersSheet(sheet: Sheet, input: SolutionFileInput, names: Name[], 
   );
 }
 
-type SheetFunction = (ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string) => number;
+/** What a sheet function wrote for a model. */
+interface Written {
+  /** The next model starts on the row below this one. */
+  end: number;
+  /** The row of the headings, or null when nothing was written. */
+  heading: number | null;
+}
+
+type SheetFunction = (ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string) => Written;
+
+/** Writes a model on a sheet and records its rows in the sheet's sections; returns Written.end. */
+function writeModel(write: SheetFunction, ctx: Context, sheet: Sheet, model: ModelOutcome, start: number): number {
+  const before = sheet.writes.length;
+  const { end, heading } = write(ctx, sheet, model, start, model.model);
+  sheet.sections ??= [];
+  if (heading !== null) {
+    let lastRow = heading;
+    for (let i = before; i < sheet.writes.length; i++) lastRow = Math.max(lastRow, sheet.writes[i]![0]);
+    const { orientation, returnsToScale, phase } = model;
+    sheet.sections.push({ model: model.model, orientation, returnsToScale, phase, firstRow: start, headingRow: heading, lastRow });
+  }
+  return end;
+}
 
 /**
  * pyDEA's FileWriter: the sheets of the solution file for every model of a
@@ -444,7 +485,7 @@ export function solutionSheets(input: SolutionFileInput): OutputSheet[] {
   const starts = functions.map(() => 0);
   for (const model of outcome.models) {
     functions.forEach((write, i) => {
-      starts[i] = write(ctx, sheets[i]!, model, starts[i]!, model.model) + 1;
+      starts[i] = writeModel(write, ctx, sheets[i]!, model, starts[i]!) + 1;
     });
   }
   const parameters = new Sheet();

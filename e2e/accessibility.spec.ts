@@ -5,7 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { chooseExample, csvFile, open, openAdvanced, runAndWait } from './page.ts';
+import { chooseExample, csvFile, open, openAdvanced, paste, runAndWait } from './page.ts';
 
 const status = (page: Page) => page.locator('#status');
 
@@ -198,7 +198,17 @@ test.describe('at 320 pixels', () => {
     const scrollsSideways = (selector: string) => page.locator(selector).filter({ visible: true }).evaluate((box) => box.scrollWidth > box.clientWidth);
     expect(await scrollsSideways('#data-table-wrap')).toBe(true);
     await page.getByRole('tab', { name: 'Weights editor' }).click();
+    const box = page.getByLabel('Enter absolute weight restrictions:');
+    // one that can't be read, and one about a column that isn't there
+    await box.fill(`${HEADING} <= x\nNo_${HEADING} <= 1`);
+    await page.getByRole('button', { name: 'Validate weight restrictions' }).click();
+    await expect(page.locator('ul.errors li')).toHaveCount(2);
+    await expect(page.locator('ul.errors')).toContainText([HEADING, '', '']);
     expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#run-error')).toContainText(HEADING);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+    await box.fill('');
 
     await runAndWait(page);
     await page.locator('input[name="solution-format"][value="csv"]').check();
@@ -209,6 +219,33 @@ test.describe('at 320 pixels', () => {
       await tab.click();
       expect(await pageWidth(page)).toBeLessThanOrEqual(320);
     }
+  });
+
+  test('other names and values of the user without spaces do not widen the page or a dialog', async ({ page }) => {
+    const fits = async (selector: string) => {
+      expect(await page.locator(selector).evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+    };
+    // the categorical variable, under Advanced options
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,${HEADING},O\nA,1,3\nB,4,1\n`));
+    await expect(status(page)).toHaveText(/^Loaded data\.csv/);
+    await page.getByRole('combobox', { name: `Use ${HEADING} as` }).selectOption('Categorical');
+    await openAdvanced(page);
+    await expect(page.locator('#categorical')).toHaveText(HEADING);
+    await fits('#panel-params');
+    // names of a parameters file that the data doesn't have
+    await page.locator('#params-file').setInputFiles({ name: `${HEADING}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {No_${HEADING}}\n<OUTPUT_CATEGORIES> {O}\n`) });
+    await expect(page.locator('#messages')).toContainText(`No_${HEADING}`);
+    await fits('#messages');
+    // the questions
+    await paste(page, page.locator('#dmu-header'), `${HEADING}\t\t\nDMU\tI\tO\nA\t1\t2\n`);
+    await expect(page.locator('#title-question')).toContainText(HEADING);
+    await fits('#title-dialog');
+    await page.locator('#title-dialog').getByRole('button', { name: 'Cancel' }).click();
+    await paste(page, page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]'), `0,${'1'.repeat(60)}\t1.5\n`);
+    // the answers show the value
+    await expect(page.locator('#decimal-comma')).toContainText('1'.repeat(60));
+    await fits('#decimal-dialog');
   });
 
   test('the links below the page are in view above the run bar when they have the focus', async ({ page }) => {

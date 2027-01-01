@@ -85,7 +85,7 @@ fieldset label.opt[hidden] { display: none; }
 .advanced p.small { margin: 0.25rem 0 0.5rem; }
 .advanced .on { color: var(--muted); font-weight: 400; }
 legend { font-weight: 600; }
-.field { margin: 0.5rem 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.field { margin: 0.5rem 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .field.weights { display: block; margin-bottom: 1rem; }
 .field.weights label { display: block; font-weight: 600; }
 .field.weights .muted { display: block; margin-bottom: 0.25rem; }
@@ -152,7 +152,7 @@ table.categories thead th:first-child { width: 100%; }
 table.categories th[scope='row'] { overflow-wrap: anywhere; }
 @media (max-width: 30rem) { table.categories th, table.categories td { padding: 0.2rem 0.1rem; font-size: 0.75rem; } }
 
-ul.errors { color: var(--invalid-text); margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; }
+ul.errors { color: var(--invalid-text); margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; overflow-wrap: anywhere; }
 
 table.sheet th, table.sheet td { border-bottom: 1px solid var(--border); padding: 0.25rem 0.8rem; text-align: left; white-space: nowrap; }
 table.sheet thead th, table.sheet thead td { background: var(--panel); }
@@ -189,7 +189,7 @@ table.sheet .num { text-align: right; }
 
 footer { margin-top: 1.5rem; font-size: 0.875rem; }
 
-dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 30rem; }
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 30rem; overflow-wrap: anywhere; }
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 dialog select, dialog input[type='text'] { display: block; margin: 0.5rem 0 1rem; width: 100%; }
 .privacy-note { margin: 0.25rem 0 0; }

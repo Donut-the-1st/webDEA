@@ -4716,6 +4716,25 @@ test.describe('a parameters file that names no data file', () => {
     await expect(output(page)).toBeChecked();
   });
 
+  test('another parameters file selected with it is not taken for its data', async ({ page }) => {
+    await open(page);
+    const second = textFile(LINES.replace('{output}', '{input}'), 'second.TXT');
+    await loadFiles(page, [textFile(LINES), second]);
+    await loaded(page);
+    await expect(message(page)).toHaveText([
+      'Warning: Cannot load data file: (none named). Parameters will be loaded without data. To load both, select the parameters file and its data file together.×',
+    ]);
+    await expect(output(page)).toBeChecked();
+    await expect(fileName(page)).toHaveText(/^File: none/);
+
+    // with one data file among them, that is the one
+    await open(page);
+    await loadFiles(page, [textFile(LINES), second, textFile(DATA, 'wards.csv')]);
+    await loaded(page);
+    await expect(fileName(page)).toHaveText('File: wards.csv');
+    await expectChoices(page);
+  });
+
   test('Load without data loads only its options, whatever is selected', async ({ page }) => {
     await open(page);
     await pasteTable(page, COPIED);

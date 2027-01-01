@@ -1235,8 +1235,9 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   }
   const wanted = dataFileName(loaded);
   const selected = files.filter((f) => f !== paramsFile);
-  // parameters saved for pasted or typed data name no file: the only one selected with them is theirs
-  const chosen = withoutData ? null : !wanted && selected.length === 1 ? selected[0] : matchDataFile(loaded, selected);
+  // parameters saved for pasted or typed data name no file: the only data file selected with them is theirs
+  const dataFiles = selected.filter((f) => fileExtension(f.name).toLowerCase() !== '.txt');
+  const chosen = withoutData ? null : !wanted && dataFiles.length === 1 ? dataFiles[0] : matchDataFile(loaded, selected);
   /** A later choice took its place. The user knows if it was another parameters file. */
   const replaced = () => {
     if (lastParameters > load.order) return;
@@ -1259,7 +1260,7 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
     const named = chosenNames(loaded);
     const headings = headerNames(state.grid);
     // without a name, the data on the page is theirs if it has one of their columns
-    const current = wanted ? state.dataFile?.name.toLowerCase() === wanted.toLowerCase() : !selected.length && named.some((name) => headings.includes(name));
+    const current = wanted ? state.dataFile?.name.toLowerCase() === wanted.toLowerCase() : !dataFiles.length && named.some((name) => headings.includes(name));
     if (chosen || current) {
       if (chosen) {
         const loading = loadData(chosen, load, false);
@@ -1271,7 +1272,7 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
       missing = missingFromData(loaded, categoryNames(state.grid));
     } else {
       let help = `To load both, select the parameters file and ${wanted || 'its data file'} together.`;
-      if (!wanted && selected.length) help = "The parameters don't say which of the selected files is theirs. To load both, select the parameters file with only its data file.";
+      if (!wanted && dataFiles.length) help = "The parameters don't say which of the selected files is theirs. To load both, select the parameters file with only its data file.";
       else if (!wanted && named.length && headings.some(Boolean)) help = `The data on the page has none of the columns that the parameters name. ${help}`;
       showMessage('warning', `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. ${help}`);
       params = keepDataFields(loaded, state.params);

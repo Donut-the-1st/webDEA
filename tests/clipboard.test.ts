@@ -72,6 +72,18 @@ describe('cellsFromText', () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   });
 
+  test('a wide row of cells with tabs or line breaks is read in a time that grows with the text only', () => {
+    const headings = Array.from({ length: 16_000 }, (_, i) => `H${i}`).join('\t');
+    for (const cell of ['a\tb', 'a\nb']) {
+      const started = performance.now();
+      const rows = cellsFromText(`${headings}\n${Array.from({ length: 16_000 }, () => `"${cell}"`).join('\t')}\n`);
+      expect(rows[1]).toHaveLength(16_000);
+      expect(new Set(rows[1])).toEqual(new Set([cell]));
+      // reading the row again for each of its cells takes seconds
+      expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+
   test('a blank cell of a single column is a row of its own, also the last one', () => {
     expect(cellsFromText('1\r\n\r\n3\r\n')).toEqual([['1'], [''], ['3']]);
     expect(cellsFromText('1\r\n\r\n')).toEqual([['1'], ['']]);

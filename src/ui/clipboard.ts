@@ -20,6 +20,29 @@ function closingQuote(text: string, start: number): number {
   return next === undefined || next === '\t' || next === '\n' ? quote : -1;
 }
 
+/** What quotesOfTwoCells has read of a row, so that each line is read once and not again for every cell. */
+interface RowLines {
+  /** Where the first line not read yet starts. */
+  next: number;
+  /** The lines read have as many cells as the first row. */
+  fit: boolean;
+  /** Where the last cell with an unpaired quote at its start is in the last line read, if no other unpaired quote follows; else -1. */
+  openCell: number;
+}
+
+/** Reads the lines of the row up to the one with `close` in it, as long as they fit. */
+function readLines(text: string, lines: RowLines, close: number, width: number): void {
+  while (lines.fit && lines.next <= close) {
+    const end = text.indexOf('\n', lines.next);
+    const line = text.slice(lines.next, end < 0 ? undefined : end);
+    lines.fit = line.split('\t').length === width;
+    // two quotes are one in a cell, so a run of them is paired if it is even
+    const unpaired = [...line.matchAll(/"+/g)].findLast(([quotes]) => quotes.length % 2 === 1);
+    lines.openCell = unpaired && line[unpaired.index - 1] === '\t' ? lines.next + unpaired.index : -1;
+    lines.next = end < 0 ? text.length + 1 : end + 1;
+  }
+}
+
 /**
  * Whether the quotes at `start` and `close` are in two cells, such as `"B` and
  * `5"`, and not around one with tabs or line breaks: each line from the start
@@ -32,11 +55,10 @@ function closingQuote(text: string, start: number): number {
  * cell of the row has quotes around a tab or a line break. And a cell with
  * both tabs and line breaks is split if its lines look like rows.
  */
-function quotesOfTwoCells(text: string, rowStart: number, start: number, close: number, width: number): boolean {
+function quotesOfTwoCells(text: string, lines: RowLines, start: number, close: number, width: number): boolean {
   if (width < 2 || !/[\t\n]/.test(text.slice(start, close))) return false;
-  const end = text.indexOf('\n', close);
-  const lines = text.slice(rowStart, end < 0 ? undefined : end).split('\n');
-  return lines.every((line) => line.split('\t').length === width) && !/\t"(?:[^"]|"")*$/.test(text.slice(close + 1, end < 0 ? undefined : end));
+  readLines(text, lines, close, width);
+  return lines.fit && lines.openCell <= close;
 }
 
 /**
@@ -49,13 +71,14 @@ function readRows(copied: string): string[][] {
   const rows: string[][] = [];
   const cellEnd = /[\t\n]|$/g;
   let row: string[] = [];
-  let rowStart = 0;
+  const linesFrom = (rowStart: number): RowLines => ({ next: rowStart, fit: true, openCell: -1 });
+  let lines = linesFrom(0);
   // quotes around the first cell: the program puts them around cells, as textFromCells does if one has a tab
   const quotesCells = text[0] === '"' && closingQuote(text, 0) >= 0;
   for (let start = 0; start < text.length; ) {
     // without a partner it is read only up to the next single quote, so the time grows with the text
     let close = text[start] === '"' ? closingQuote(text, start) : -1;
-    if (close >= 0 && !quotesCells && quotesOfTwoCells(text, rowStart, start, close, rows[0]?.length ?? 0)) close = -1;
+    if (close >= 0 && !quotesCells && quotesOfTwoCells(text, lines, start, close, rows[0]?.length ?? 0)) close = -1;
     cellEnd.lastIndex = close < 0 ? start : close + 1;
     const end = cellEnd.exec(text)!.index;
     if (close >= 0) row.push(text.slice(start + 1, close).replaceAll('""', '"'));
@@ -63,7 +86,7 @@ function readRows(copied: string): string[][] {
     if (text[end] !== '\t') {
       rows.push(row);
       row = [];
-      rowStart = end + 1;
+      lines = linesFrom(end + 1);
     } else if (end + 1 === text.length) {
       // the last cell is blank
       rows.push([...row, '']);

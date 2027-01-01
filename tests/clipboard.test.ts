@@ -18,6 +18,26 @@ describe('cellsFromText', () => {
     expect(cellsFromText('1,5;2\t3')).toEqual([['1,5;2', '3']]);
   });
 
+  test('quotes that do not enclose a whole cell are ordinary characters', () => {
+    // as Excel copies them: it puts quotes only around a cell with a tab or a line break
+    expect(cellsFromText('A\t10\r\n"B\t20\r\nC\t30\r\n')).toEqual([['A', '10'], ['"B', '20'], ['C', '30']]);
+    expect(cellsFromText('"North" ward\t1\r\n"South"\t2\r\n')).toEqual([['"North" ward', '1'], ['South', '2']]);
+    expect(cellsFromText('5"\t"a""\tb\n""\tx\n')).toEqual([['5"', '"a""', 'b'], ['', 'x']]);
+    expect(cellsFromText('"a\n""b""\tc"\t"d\n"\n')).toEqual([['a\n"b"\tc', 'd\n']]);
+    expect(cellsFromText('"a"\n')).toEqual([['a']]);
+  });
+
+  test('many quotes without a partner are read in a time that grows with the text only', () => {
+    const line = '"B\t""""\t""x\t5"x\n';
+    const started = performance.now();
+    const rows = cellsFromText(line.repeat(100_000));
+    expect(rows).toHaveLength(100_000);
+    expect(rows[99_999]).toEqual(['"B', '"', '""x', '5"x']);
+    expect(cellsFromText(`"a${'\t""'.repeat(200_000)}`)[0]).toHaveLength(200_001);
+    // reading each quote to the end of the text would take minutes
+    expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
   test('a blank cell of a single column is a row of its own, also the last one', () => {
     expect(cellsFromText('1\r\n\r\n3\r\n')).toEqual([['1'], [''], ['3']]);
     expect(cellsFromText('1\r\n\r\n')).toEqual([['1'], ['']]);

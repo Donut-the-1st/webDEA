@@ -780,13 +780,16 @@ const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 /**
  * Pastes cells from this row and column on (pasteCells). A table pasted at the
  * heading of the DMU names replaces the data, as loading a file does, so that
- * the choices follow the headings. Headings alone, also below a title that is
- * left out, don't.
+ * the choices follow the headings. Headings alone, also below blank rows or a
+ * title that are left out, don't.
  */
 async function paste(row: number, column: number, cells: string[][]): Promise<void> {
   const widthOf = (lines: string[][]) => lines.reduce((widest, line) => Math.max(widest, line.length), 0);
   const isTable = (lines: string[][]) => lines.length > 1 && widthOf(lines) > 1;
-  const load = row < 0 && column < 0 && isTable(cells) ? newLoad() : null;
+  const atCorner = row < 0 && column < 0 && isTable(cells);
+  /** As in a file, the first row that isn't blank has the headings. */
+  const fromHeadings = (lines: string[][]) => lines.slice(Math.max(0, lines.findIndex((line) => line.some((text) => pyStrip(text) !== ''))));
+  const load = atCorner && isTable(fromHeadings(cells)) ? newLoad() : null;
   /** Takes away the status that the load of a file can have left, if this paste stopped it. During a run the status is the progress. */
   const clearStatus = () => {
     if (load && !isReplaced(load) && !state.running) status.textContent = 'Ready.';
@@ -807,6 +810,8 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
         cells = below!;
       } else if (discardsLater && !confirmDiscardData()) return clearStatus();
     }
+    // after the question, which gives the rows their numbers among all pasted
+    if (atCorner) cells = fromHeadings(cells);
     const values = valuesOf(cells, row, column);
     let mark = pasteMark(values);
     if (mark === 'ask') {

@@ -3888,6 +3888,55 @@ test.describe('pasting from Excel', () => {
     });
   }
 
+  test('blank rows at the top of a whole table are left out, as in a file', async ({ page }) => {
+    const title = page.locator('#title-dialog');
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    // as Excel copies empty cells, and a line without any, and a cell with a space
+    await paste(page, corner(page), `\t\t\t\r\n\r\n \t\t\t\r\n${WARDS_COPIED}`);
+    await expect(pasted(page)).toContainText('Pasted 4 rows and 4 columns.');
+    const fromPaste = await tableTexts(page);
+    expect(fromPaste).toEqual(WARDS.trim().split('\n').map((line) => line.split(',')));
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(page.locator('#messages .message')).toHaveText(['Note: Kept your choices for Staff.×']);
+    await undo(page).click();
+    await expect(fileName(page)).toHaveText('File: data.csv');
+    // the same cells in a file
+    await page.locator('#data-file').setInputFiles({ ...csvFile(`,,,\n\n ,,,\n${WARDS}`), name: 'blank.csv' });
+    await expect(fileName(page)).toHaveText('File: blank.csv');
+    expect(await tableTexts(page)).toEqual(fromPaste);
+
+    // the rows keep their numbers in the question about a title
+    const titled = '\t\t\r\nSurvey 2019\t\t\r\nDMU\tStaff\tOut\r\nA\t1\t2\r\n';
+    await paste(page, corner(page), titled);
+    await expect(title).toContainText('Row 2 of the pasted cells looks like a title: Survey 2019. Use row 3 as the headings?');
+    await title.getByRole('button', { name: 'Yes' }).click();
+    await expect(pasted(page)).toContainText('Pasted 2 rows and 3 columns.');
+    expect(await tableTexts(page)).toEqual([['DMU', 'Staff', 'Out'], ['A', '1', '2']]);
+    await undo(page).click();
+    await paste(page, corner(page), titled);
+    await title.getByRole('button', { name: 'No' }).click();
+    await expect(pasted(page)).toContainText('Pasted 3 rows and 3 columns.');
+    expect(await tableTexts(page)).toEqual([['Survey 2019', '', ''], ['DMU', 'Staff', 'Out'], ['A', '1', '2']]);
+  });
+
+  test('blank rows above headings alone are left out too, and the data stays', async ({ page }) => {
+    await loadWards(page);
+    await cellInput(page, 0, 0).fill('21');
+    const asked = answerConfirm(page, false);
+    await paste(page, corner(page), '\t\t\r\nUnit\tNurses\tRooms\r\n');
+    await expect(pasted(page)).toContainText('Pasted 1 row and 3 columns.');
+    expect(await tableTexts(page)).toEqual([['Unit', 'Nurses', 'Rooms', 'Patients'], ['A', '21', '15', '10'], ['B', '19', '13', '15'], ['C', '25', '16', '16']]);
+    expect(asked).toEqual([]);
+  });
+
+  test('blank rows at the top of other pasted cells empty the cells below them', async ({ page }) => {
+    await loadWards(page);
+    await paste(page, cellInput(page, 0, 0), '\t\r\n7\t8\r\n');
+    await expect(pasted(page)).toContainText('Pasted 2 rows and 2 columns.');
+    expect((await tableTexts(page)).slice(1, 3)).toEqual([['A', '', '', '10'], ['B', '7', '8', '15']]);
+  });
+
   test('No to the question about a title uses its row as the headings', async ({ page }) => {
     await open(page);
     await paste(page, corner(page), 'Survey 2019\nDMU\tStaff\tOut\nA\t1\t2\n');

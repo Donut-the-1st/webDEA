@@ -2937,11 +2937,12 @@ test('the model chosen on one tab is shown on the others', async ({ page }) => {
   await expect(vrs).toBeChecked();
   await expect(tableBox(page)).toHaveAccessibleName(`Targets: ${label('VRS')}`);
 
-  // second phases have no onion ranks: that tab shows its first model, and the choice stays
+  // second phases have no onion ranks: that tab shows the first phase of the same model, and the choice stays
   await page.getByRole('radio', { name: label('VRS second phase') }).check();
   await solutionTab(page, 'Onion rank').click();
   await expect(models).toHaveCount(2);
-  await expect(tableBox(page)).toHaveAccessibleName(`Onion rank: ${label('CRS')}`);
+  await expect(tableBox(page)).toHaveAccessibleName(`Onion rank: ${label('VRS')}`);
+  await expect(vrs).toBeChecked();
   await solutionTab(page, 'Parameters').click();
   await expect(modelChoice(page)).toHaveCount(0);
   await solutionTab(page, 'Peers').click();
@@ -2953,6 +2954,27 @@ test('the model chosen on one tab is shown on the others', async ({ page }) => {
   await downloading;
   await expect(page.locator('#solution-status')).toHaveText('Solution saved');
   await expect(tableBox(page)).toHaveAccessibleName(`Peers: ${label('VRS second phase')}`);
+});
+
+test('with a second phase chosen, Onion rank shows its first phase, also of the other orientation', async ({ page }) => {
+  await solveHospitals(page, { rts: ['CRS', 'VRS'], orientation: 'both', twoPhase: true, peel: true });
+  const rankOf = async (model: string, shown: string) => {
+    await solutionTab(page, 'Peers').click();
+    await page.getByRole('radio', { name: model, exact: true }).check();
+    await solutionTab(page, 'Onion rank').click();
+    await expect(tableBox(page)).toHaveAccessibleName(`Onion rank: ${shown}`);
+    await solutionTab(page, 'Targets').click();
+    await expect(tableBox(page)).toHaveAccessibleName(`Targets: ${model}`);
+  };
+  await rankOf('Output orientation, VRS second phase', 'Output orientation, VRS');
+  await rankOf('Output orientation, CRS second phase', 'Output orientation, CRS');
+  await rankOf('Input orientation, VRS second phase', 'Input orientation, VRS');
+
+  // a model chosen on Onion rank is the one on the other tabs
+  await solutionTab(page, 'Onion rank').click();
+  await page.getByRole('radio', { name: 'Output orientation, CRS', exact: true }).check();
+  await solutionTab(page, 'Peers').click();
+  await expect(tableBox(page)).toHaveAccessibleName('Peers: Output orientation, CRS');
 });
 
 test('there is no choice of a model when there is only one', async ({ page }) => {

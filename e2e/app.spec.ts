@@ -3721,6 +3721,24 @@ test.describe('pasting from Excel', () => {
     await expect(fileName(page)).toHaveText('File: *');
   });
 
+  test('a paste at a heading from a later page shows the first page, where its values are', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${Array.from({ length: 110 }, (_, i) => `D${i},1,2`).join('\n')}\n`));
+    const shown = page.locator('#data-page');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    // headings alone change no row
+    await paste(page, headerInput(page, 0), 'X\tY\n');
+    await expect(headerInput(page, 1)).toHaveValue('Y');
+    await expect(shown).toHaveValue('2');
+    await paste(page, headerInput(page, 0), 'Z\n7\n8\n');
+    await expect(shown).toHaveValue('1');
+    await expect(cellInput(page, 0, 0)).toHaveValue('7');
+    await expect(headerInput(page, 0)).toBeFocused();
+    await undo(page).click();
+    await expect(shown).toHaveValue('2');
+    await expect(headerInput(page, 0)).toHaveValue('X');
+  });
+
   test('5,000 rows and 10 columns', async ({ page }) => {
     await open(page);
     const rows = Array.from({ length: 5000 }, (_, r) => [`D${r}`, ...Array.from({ length: 10 }, (_, c) => r + c + 1)].join('\t'));

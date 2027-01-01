@@ -700,6 +700,7 @@ function undoPaste(): void {
   }
   showRunError('');
   table.page = Math.floor(before.firstRow / table.pageSize) + 1;
+  table.selectedRows.clear();
   renderTable();
   renderFileName();
   renderWeights();
@@ -762,6 +763,12 @@ function pasteBlock(row: number, column: number, block: string[][], width: numbe
   // pasted, or given to a column without one (setCell)
   const newHeadings = (row < 0 && column + block[0]!.length > 0) || state.grid.categories.some((name, c) => name !== headings[c]);
   markDataModified();
+  if (row < 0 && block.length > 1) {
+    // the values are in the first rows, and the headings can be used from any page
+    table.page = 1;
+    // rows are selected on one page at a time (DataTable.goTo)
+    table.selectedRows.clear();
+  }
   renderTable();
   columnsChanged(newHeadings ? undefined : Array.from({ length: width }, (_, j) => column + j).filter((c) => c >= 0));
 }

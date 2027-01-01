@@ -79,6 +79,7 @@ node scripts/bench.ts env_book1 3               # timing on Book1
   - `output-files.ts`: xlsx (write-excel-file, numbers rounded to 16 significant digits as openpyxl writes them), csv (pyDEA's '%.6f' text writer) in one zip file (fflate), and output file names.
   - `data-file.ts`: saving the edited data table (pyDEA's save_data_to_file): xlsx keeping the loaded workbook's other sheets as values, or csv.
 - `src/version.ts`: the versions the page shows at its foot. webDEA's is the build date (UTC) and commit, which `vite.config.ts` fills in from `GITHUB_SHA` or git. `PYDEA_COMMIT` is the pyDEA commit the reference files were made from, kept only there (`tests/reference-set.test.ts` imports it): change it when they are made again.
+- `legal.html`: the second page of the site, with the privacy text, webDEA's licence, pyDEA's and the libraries'. It has no script: `vite.config.ts` puts every file of `licenses/` into it (`scripts/licences.ts`), in the build and in `npm run dev`. Keep its privacy text true of the code.
 - `src/worker/`: the Web Worker. It answers requests by id (`protocol.ts`): sheet names, reading a data file, a run (runDea and its solution sheets, with progress), and writing solution and data files, so no long work runs on the page. Cancel terminates the worker (see "Browser and deployment").
 - `src/ui/`: the page, pyDEA's GUI. It talks to the worker by messages only (`solver-client.ts`) and calls no solver; it uses the pure helpers of `core` and `io` (parameters, names, formatting).
   - `grid.ts` and `settings.ts` have no DOM and are tested in Node (`tests/ui-model.test.ts`): the data table with pyDEA's rules (zero and invalid cells, usable columns, automatic names), and each option as a change to the parameters (input/output exclusivity, SBM and multiplier rules, loading a parameters file, the weights editor's check).
@@ -146,7 +147,7 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 
 ## Licensing
 
-pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). This project is derived from it, so keep that copyright notice in `LICENSE` next to the project's own. Keep the licence texts of bundled dependencies (HiGHS, highs-js, read-excel-file with its copy of saxen, write-excel-file, fflate) in `licenses/` and update them when pinned versions change.
+pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). This project is derived from it, so keep that copyright notice in `LICENSE` next to the project's own. Keep the licence texts of bundled dependencies (HiGHS, highs-js, read-excel-file with its copy of saxen, write-excel-file, fflate) in `licenses/` and update them when pinned versions change. The site shows each file under a heading made from its name (`<library>-LICENSE.txt`).
 
 ## Working rules
 

@@ -189,6 +189,13 @@ table.sheet .num { text-align: right; }
 .message .close { position: absolute; right: 0.4rem; top: 0.3rem; padding: 0 0.5rem; }
 
 footer { margin-top: 1.5rem; font-size: 0.875rem; }
+footer ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+
+/* legal.html: copyright, licences and privacy */
+body.legal { max-width: 50rem; padding-bottom: 1.25rem; }
+.legal h2 { font-size: 1.3rem; margin: 1.5rem 0 0.5rem; }
+.legal h3 { font-size: 1.05rem; margin: 1.25rem 0 0.25rem; }
+.legal pre { margin: 0; padding: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
 
 dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 30rem; overflow-wrap: anywhere; }
 dialog::backdrop { background: rgb(0 0 0 / 0.4); }
@@ -199,7 +206,7 @@ dialog select, dialog input[type='text'] { display: block; margin: 0.5rem 0 1rem
 #print-view { display: none; }
 @media print {
   body { max-width: none; padding: 0; }
-  body > :not(#print-view) { display: none !important; }
+  body:not(.legal) > :not(#print-view) { display: none !important; }
   #print-view { display: block; font-size: 9pt; overflow-wrap: anywhere; }
   #print-view .visually-hidden { display: none; }
   #print-view p, #print-view h2 { margin: 0 0 0.5rem; }

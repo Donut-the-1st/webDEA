@@ -16,6 +16,8 @@ export interface ScreenCell {
   value: OutputValue;
   /** A DMU name, which is shown as it is, also if it is a number. */
   kind?: 'name';
+  /** A difference left by rounding, which is shown as 0. The value is still the one in the files. */
+  noise?: true;
 }
 
 export interface ScreenHeading {
@@ -89,13 +91,12 @@ export function screenTabs(sheets: readonly OutputSheet[]): ScreenTab[] {
   }));
 }
 
-/** A cell as shown: as in the files, except that a small number isn't shown as 0. Below 1e-15 it is rounding noise. */
+/** A cell as shown: as in the files, except that a small number isn't shown as 0, and that rounding noise is. */
 export function screenText(cell: ScreenCell): string {
   const text = formatCell(cell.value, cell.kind);
-  if (typeof cell.value === 'number' && cell.kind !== 'name' && /^-?0\.000000$/.test(text) && Math.abs(cell.value) >= 1e-15) {
-    return cell.value.toExponential(1);
-  }
-  return text;
+  if (typeof cell.value !== 'number' || cell.kind === 'name') return text;
+  if (cell.noise || Math.abs(cell.value) < 1e-15) return formatCell(0);
+  return /^-?0\.000000$/.test(text) ? cell.value.toExponential(1) : text;
 }
 
 type Row = (ScreenCell | undefined)[];
@@ -144,6 +145,19 @@ function tableOf(headings: Row, rows: (Row | undefined)[], notes: string[], stat
   };
 }
 
+/**
+ * Marks the rounding noise in a row of the Targets sheet: numbers below 1e-9
+ * times the row's largest one. Its original value, target, radial and
+ * non-radial part are all in the units of one category. The other sheets
+ * have no such rows: there a tiny weight beside a large one is real.
+ */
+function markNoise(row: Row): void {
+  const cells = row.slice(2, 6).filter((cell) => isNumber(cell)) as { value: number; noise?: true }[];
+  const largest = Math.max(...cells.map((cell) => Math.abs(cell.value)));
+  if (!Number.isFinite(largest)) return;
+  for (const cell of cells) if (Math.abs(cell.value) < 1e-9 * largest) cell.noise = true;
+}
+
 /** The results of one model on a sheet. */
 export function modelTable(sheet: OutputSheet, section: SheetSection): ScreenTable {
   const all = readRows(sheet, section.firstRow, section.lastRow);
@@ -156,6 +170,7 @@ export function modelTable(sheet: OutputSheet, section: SheetSection): ScreenTab
     first++;
   }
   const rows = all.slice(first);
+  if (sheet.name === 'Targets') for (const row of rows) if (row) markNoise(row);
   const notes = all.slice(1, heading).flatMap((row) => (row ? [textOf(row[0])] : []));
   return tableOf(headings, rows, notes, rows.flatMap((row) => (row && statusOf(sheet.name, row)) ?? []));
 }

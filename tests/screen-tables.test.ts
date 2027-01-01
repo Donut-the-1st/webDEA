@@ -246,12 +246,51 @@ test('small numbers', () => {
   expect(shown(-3.2e-7)).toBe('-3.2e-7');
   expect(shown(1e-15)).toBe('1.0e-15');
   expect(shown(4e-17)).toBe('0.000000');
+  expect(shown(-4e-17)).toBe('0.000000');
   expect(shown(0)).toBe('0.000000');
+  expect(shown(-0)).toBe('0.000000');
   expect(shown(6e-7)).toBe('0.000001');
   expect(shown(0.25)).toBe('0.250000');
   // a name or a text is never a small number
   expect(screenText({ value: 1e-7, kind: 'name' })).toBe('1e-7');
   expect(screenText({ value: '0.000000' })).toBe('0.000000');
+});
+
+test('rounding noise on Targets is shown as 0, and keeps its value', async () => {
+  const { sheets } = await hospitals({ RETURN_TO_SCALE: 'CRS;VRS;NIRS;NDRS', ORIENTATION: 'both', MAXIMIZE_SLACKS: 'yes', USE_SUPER_EFFICIENCY: 'yes' });
+  const sheet = sheetOf(sheets, 'Targets');
+  const table = modelTable(sheet, sheet.sections![0]!);
+  const nonRadial = table.headings[0]!.findIndex((h) => h.text === 'Non-radial');
+  // the values of Hospitals are in the thousands, and the solver leaves differences such as 6.4e-10
+  const small = table.rows.flatMap((row) => {
+    const cell = row[nonRadial];
+    return typeof cell?.value === 'number' && cell.value !== 0 && Math.abs(cell.value) < 5e-7 ? [cell] : [];
+  });
+  expect(small.length).toBeGreaterThan(0);
+  expect(small.map(screenText)).toEqual(small.map(() => '0.000000'));
+  const saved = sectionRows(sheet, sheet.sections![0]!).flat().map(([, value]) => value);
+  for (const cell of small) expect(saved).toContain(cell.value);
+});
+
+/** A sheet with one row of values below its headings. */
+function oneRow(name: string, headings: string[], row: (string | number)[]) {
+  const section: SheetSection = { model: 'M', orientation: 'input', returnsToScale: 'CRS', phase: 1, firstRow: 0, headingRow: 1, lastRow: 2 };
+  const sheet: OutputSheet = {
+    name,
+    writes: [[0, 0, 'M'], ...headings.map((h, c) => [1, c, h] as const), ...row.map((v, c) => [2, c, v] as const)],
+    sections: [section],
+  };
+  return texts(modelTable(sheet, section))[0];
+}
+
+test('a small number is noise only beside much larger values of the same category', () => {
+  const targets = ['DMU', 'Category', 'Original', 'Target', 'Radial', 'Non-radial'];
+  expect(oneRow('Targets', targets, ['A', 'I1', 0.5, 0.5, 0, 3.2e-7])).toEqual(['A', 'I1', '0.500000', '0.500000', '0.000000', '3.2e-7']);
+  expect(oneRow('Targets', targets, ['A', 'I1', 500, 500, 0, -3.2e-7])!.at(-1)).toBe('0.000000');
+  // the score and the categorical value are not in the category's units
+  expect(oneRow('Targets', [...targets, 'Categorical: X'], [1, 'I1', 3e-10, 3e-10, 0, 0, 4])!.slice(2, 4)).toEqual(['3.0e-10', '3.0e-10']);
+  // a tiny weight beside a large one is real
+  expect(oneRow('InputOutputWeights', ['DMU', 'Efficiency', 'I1', 'O1'], ['A', 1, 5000, 3.2e-7])).toEqual(['A', '1.000000', '5000.000000', '3.2e-7']);
 });
 
 test('the meanings of the status words', () => {

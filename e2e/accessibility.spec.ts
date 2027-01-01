@@ -84,3 +84,86 @@ test.describe('the result tables', () => {
     await expect(box.getByRole('table')).toHaveAccessibleName('Rows 201 to 400 of 1000');
   });
 });
+
+/**
+ * For each text box, list and button that is shown and not disabled: the
+ * contrast of its border with what is around it and with its inside. A filled
+ * button is seen by its fill, so there only the fill and its surroundings count.
+ */
+function borderContrasts(page: Page): Promise<{ control: string; around: number; inside: number }[]> {
+  return page.evaluate(() => {
+    type Colour = [number, number, number, number];
+    const read = (text: string): Colour => {
+      const numbers = text.match(/[\d.]+/g)!.map(Number);
+      return [numbers[0]!, numbers[1]!, numbers[2]!, numbers[3] ?? 1];
+    };
+    const over = (top: Colour, below: Colour): Colour => [0, 1, 2].map((i) => top[i]! * top[3] + below[i]! * (1 - top[3])).concat(1) as Colour;
+    /** The colour behind what is in this element. */
+    const background = (element: Element | null): Colour => {
+      if (!element) return [255, 255, 255, 1];
+      const own = read(getComputedStyle(element).backgroundColor);
+      return own[3] === 1 ? own : over(own, background(element.parentElement));
+    };
+    const luminance = (colour: Colour) => {
+      const [r, g, b] = colour.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: Colour, b: Colour) => {
+      const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+      return (light! + 0.05) / (dark! + 0.05);
+    };
+    // tabs are text with a line below, and the cells of the data table have the lines of the table
+    const controls = document.querySelectorAll<HTMLElement>(
+      'button:not([role="tab"]), .button, select, textarea, input[type="text"]:not(table.data input), input[type="number"]',
+    );
+    return [...controls]
+      .filter((control) => control.checkVisibility() && !control.matches(':disabled'))
+      .map((control) => {
+        const around = background(control.parentElement);
+        const fill = background(control);
+        const style = getComputedStyle(control);
+        const border = parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none' ? over(read(style.borderTopColor), fill) : around;
+        const filled = contrast(fill, around);
+        return {
+          control: control.id || control.getAttribute('aria-label') || control.textContent!.trim(),
+          around: contrast(border, around),
+          inside: filled >= 3 ? filled : contrast(border, fill),
+        };
+      });
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the borders of text boxes, lists and buttons have a contrast of at least 3:1: ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await open(page);
+    const check = async (...expected: string[]) => {
+      const controls = await borderContrasts(page);
+      for (const control of expected) expect(controls.map((c) => c.control)).toContain(control);
+      expect(controls.filter(({ around, inside }) => around < 3 || inside < 3)).toEqual([]);
+    };
+    // a column not used, one that is chosen, one that can't be used and one that stops the run
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,Bad,Free\nA,1,3,x,1\nB,4,1,2,2\n'));
+    await expect(status(page)).toHaveText(/^Loaded data\.csv/);
+    await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+    await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
+    await page.locator('#modify-table > summary').click();
+    await openAdvanced(page);
+    await check('data-save', 'sample', 'load-sample', 'row-count', 'clear-all', 'Use I1 as', 'Use Free as', 'tolerance', 'run', 'data-page-size', 'Load data…');
+    await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('x');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    // it says to select rows first
+    await page.locator('#remove-rows').click();
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    await check('Dismiss error', 'Dismiss message', 'Use I1 as', 'weights-ABS_WEIGHT_RESTRICTIONS', 'validate-weights');
+    await page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]').fill('1');
+    await runAndWait(page);
+    await page.locator('input[name="solution-format"][value="csv"]').check();
+    await check('solution-save', 'csv-style');
+    for (const id of ['save-dialog', 'sheet-dialog', 'title-dialog', 'decimal-dialog']) {
+      await page.locator(`#${id}`).evaluate((dialog: HTMLDialogElement) => dialog.showModal());
+      await check('Cancel');
+      await page.locator(`#${id}`).evaluate((dialog: HTMLDialogElement) => dialog.close());
+    }
+  });
+}

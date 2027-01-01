@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import writeXlsxFile from 'write-excel-file/universal-single-thread';
 import { chooseExample, csvFile, open, openAdvanced, paste, runAndWait } from './page.ts';
 
 const status = (page: Page) => page.locator('#status');
@@ -374,6 +375,44 @@ test.describe('the focus around a run', () => {
       await expect(runButton(page)).toBeFocused();
     });
   }
+
+  for (const [what, dialog, open, back] of [
+    ['Save data as', '#save-dialog', async (page) => {
+      await page.locator('#data-save-as').focus();
+      await page.keyboard.press('Enter');
+    }, '#data-save-as'],
+    ['the question about a title', '#title-dialog', (page) => paste(page, page.locator('#dmu-header'), 'Survey\t\t\nDMU\tI\tO\nA\t1\t2\n'), '#dmu-header'],
+    ['the question about the decimal mark', '#decimal-dialog', (page) => paste(page, firstCell(page), '1,234\t5\n'), 'input[data-kind="cell"][data-row="0"][data-column="0"]'],
+  ] as [string, string, (page: Page) => Promise<unknown>, string][]) {
+    test(`a run that ends during ${what} leaves the Data tab open, and the focus goes back there`, async ({ page }) => {
+      const answer = await openWithSolverHeld(page);
+      await pressRun(page);
+      await open(page);
+      await expect(page.locator(dialog)).toBeVisible();
+      answer('solve');
+      await solved(page);
+      await expect(page.locator('#tab-solution')).toHaveText('Solution*');
+      await expect(page.locator('#panel-data')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator(dialog)).toBeHidden();
+      await expect(page.locator(back)).toBeFocused();
+    });
+  }
+
+  test('a file chosen during a run asks for its sheet on the Data tab, also if the browser did not focus the button', async ({ page }) => {
+    const answer = await openWithSolverHeld(page);
+    await pressRun(page);
+    const sheet = (name: string) => ({ sheet: name, data: [[{ value: 'DMU' }, { value: 'I' }], [{ value: 'A' }, { value: 1 }]] });
+    const buffer = Buffer.from(await writeXlsxFile([sheet('One'), sheet('Two')]).toArrayBuffer());
+    // as after a click in WebKit
+    await cancelButton(page).evaluate((button) => button.blur());
+    await page.locator('#data-file').setInputFiles({ name: 'two.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
+    answer('solve');
+    await expect(page.locator('#sheet-dialog')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('#panel-data')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#data-file')).toBeFocused();
+  });
 
   test('a run that fails moves it to the error', async ({ page }) => {
     const answer = await openWithSolverHeld(page);

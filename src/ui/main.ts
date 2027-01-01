@@ -665,6 +665,8 @@ $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
+  // WebKit takes the focus away at a click: a run that ends, and a question about the file, must know that the user is here
+  if (document.activeElement === document.body) input.focus({ preventScroll: true });
   const load = newLoad();
   try {
     await loadData(file, load, true);
@@ -1430,8 +1432,12 @@ for (const button of [runButton, cancelButton]) {
   });
 }
 
+/** Whether a dialog is open. The focus goes back to where it was opened when it closes. */
+const dialogIsOpen = (): boolean => document.querySelector('dialog[open]') !== null;
+
 /** Whether the focus is on Run or Cancel, or nowhere: if not, the user moved it, and it stays. */
 function focusIsAtRun(): boolean {
+  if (dialogIsOpen()) return false;
   const active = document.activeElement;
   return !active || active === document.body || active === runButton || active === cancelButton;
 }
@@ -1493,8 +1499,9 @@ async function run(): Promise<void> {
     // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
     state.solution = { sheets: result.sheets, params, dataFile, saved: false, categories, key };
     renderSolutionTab();
-    // a user who is in the data table stays there; the status and the tab's * say that there are results
-    if (!$('panel-data').contains(document.activeElement)) mainTabs.select($('tab-solution'));
+    // a user who is on the Data tab stays there, also in a dialog, which during a
+    // run can only be one of that tab; the status and the other tab's * say that there are results
+    if (!dialogIsOpen() && !$('panel-data').contains(document.activeElement)) mainTabs.select($('tab-solution'));
     next = () => document.querySelector<HTMLElement>('#solution-view [role="tab"][aria-selected="true"]') ?? $('tab-solution');
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
     for (const warning of result.warnings) showMessage('warning', warning);

@@ -1,0 +1,155 @@
+/**
+ * Cells pasted from a spreadsheet, without a browser: reading the clipboard's
+ * text (src/ui/clipboard.ts) and putting the cells in the table (src/ui/grid.ts).
+ */
+import { describe, expect, test } from 'vitest';
+import { cellsFromText, decimalExample, pasteMark, readBlock, readPasted } from '../src/ui/clipboard.ts';
+import { cell, claimNames, columnProblem, emptyGrid, gridFromCells, gridFromTable, gridToInput, gridToSave, letterOf, nameProblems, pasteCells, setCell, setName, unheadedLetters } from '../src/ui/grid.ts';
+import type { Grid } from '../src/ui/grid.ts';
+import { readCsvData, safeCsvText } from '../src/io/index.ts';
+
+describe('cellsFromText', () => {
+  test('reads tabs, rows, quotes and line breaks in cells', () => {
+    expect(cellsFromText('a\t"x\ny"\r\n\t2\r\n')).toEqual([['a', 'x\ny'], ['', '2']]);
+    expect(cellsFromText('"say ""hi"""\t1')).toEqual([['say "hi"', '1']]);
+    expect(cellsFromText('a\t"x\r\ny\tz"\t3\r\n')).toEqual([['a', 'x\ny\tz', '3']]);
+    expect(cellsFromText('5\r\n')).toEqual([['5']]);
+    expect(cellsFromText('')).toEqual([]);
+    expect(cellsFromText('1,5;2\t3')).toEqual([['1,5;2', '3']]);
+  });
+
+  test('a blank cell of a single column is a row of its own, also the last one', () => {
+    expect(cellsFromText('1\r\n\r\n3\r\n')).toEqual([['1'], [''], ['3']]);
+    expect(cellsFromText('1\r\n\r\n')).toEqual([['1'], ['']]);
+  });
+
+  test('an empty line below several columns is no row at the end, and has no cells in between', () => {
+    expect(cellsFromText('1\t2\n\n3\t4\n\n\n')).toEqual([['1', '2'], [], ['3', '4']]);
+    // a row of blank cells stays
+    expect(cellsFromText('1\t2\r\n\t\r\n')).toEqual([['1', '2'], ['', '']]);
+  });
+
+  test("the ' that webDEA puts before a formula is taken away, and no other", () => {
+    for (const text of ['=1+1', '+x', '-a', '@b', ' =1', '\uFF1Dx']) expect(cellsFromText(`${safeCsvText(text)}\t1`)).toEqual([[text, '1']]);
+    expect(cellsFromText("'abc\t'\t'-")).toEqual([["'abc", "'", "'-"]]);
+  });
+});
+
+describe('the decimal mark of pasted cells', () => {
+  test('is a question only if a comma leaves it open', () => {
+    expect(pasteMark([['1.234', '987']])).toBe(null);
+    expect(pasteMark([['1,234', '987']])).toBe('ask');
+    expect(pasteMark([['1,234.5', '987']])).toBe('.');
+    expect(pasteMark([['2,5', '987']])).toBe(',');
+    expect(pasteMark([[' 1,234.50 ', '1,234']])).toBe('.');
+    expect(pasteMark([['1,234,567', '1,234']])).toBe('.');
+    expect(pasteMark([[',5']])).toBe(',');
+    expect(pasteMark([['2,5', '12.34']])).toBe('ask');
+    expect(pasteMark([['1.234', 'Auckland, NZ', '5,']])).toBe(null);
+    expect(pasteMark([['', 'abc']])).toBe(null);
+    expect(pasteMark([])).toBe(null);
+  });
+
+  test('the value to ask about is one that both marks can read', () => {
+    expect(decimalExample([['2,5', '12.34'], [' 1,234 ']])).toBe('1,234');
+    expect(decimalExample([['7', '2,5', '12.34']])).toBe('2,5');
+  });
+
+  test('numbers are written as the table writes them, and other text stays', () => {
+    expect(readPasted([['1,234.50', ' 7.0 ', '', ' ', 'n/a', '-3']], '.')).toEqual([['1234.5', '7', '', '', 'n/a', '-3']]);
+    expect(readPasted([['1.234,5', '1.234', '2,5']], ',')).toEqual([['1234.5', '1234', '2.5']]);
+    expect(readPasted([['1.234', '0.50', '1e3']], null)).toEqual([['1.234', '0.5', '1000']]);
+    // as in a semicolon file, a number that does not fit the mark is not taken for one
+    expect(readPasted([['12.34', '2,5']], ',')).toEqual([['12.34?', '2.5']]);
+  });
+
+  test('headings and DMU names are not numbers to read', () => {
+    const cells = [['DMU', '2,019'], ['001', '1,5'], ['1,234', '2,5']];
+    expect(readBlock(cells, -1, -1, ',')).toEqual([['DMU', '2,019'], ['001', '1.5'], ['1,234', '2.5']]);
+    expect(readBlock([['007', '1.50']], 3, -1, null)).toEqual([['007', '1.5']]);
+    expect(readBlock([['1.50'], ['1.50']], -1, 2, null)).toEqual([['1.50'], ['1.5']]);
+    expect(readBlock([['1.50'], [], ['1.50']], 0, 0, null)).toEqual([['1.5'], [], ['1.5']]);
+  });
+});
+
+const small = (): Grid => gridFromTable(readCsvData('DMU,I,O\nA,1,2\nB,3,4\nC,5,6\n'));
+const texts = (grid: Grid) => [[grid.dmuHeader, ...grid.categories], ...grid.rows.map((row, r) => [row.name, ...grid.categories.map((_, c) => cell(grid, r, c))])];
+
+describe('pasteCells', () => {
+  test('at a cell, changes only its own cells', () => {
+    const grid = small();
+    pasteCells(grid, 1, 0, [['7', '8'], ['9', '10']]);
+    expect(texts(grid)).toEqual([['DMU', 'I', 'O'], ['A', '1', '2'], ['B', '7', '8'], ['C', '9', '10']]);
+  });
+
+  test('at a name, a heading and the heading of the names', () => {
+    const grid = small();
+    pasteCells(grid, 1, -1, [['X', '7'], ['Y', '8']]);
+    expect(texts(grid)).toEqual([['DMU', 'I', 'O'], ['A', '1', '2'], ['X', '7', '4'], ['Y', '8', '6']]);
+    pasteCells(grid, -1, 1, [['Out'], ['0']]);
+    expect(texts(grid)).toEqual([['DMU', 'I', 'Out'], ['A', '1', '0'], ['X', '7', '4'], ['Y', '8', '6']]);
+    pasteCells(grid, -1, -1, [['Unit', 'In', 'Out', 'New']]);
+    expect(texts(grid)[0]).toEqual(['Unit', 'In', 'Out', 'New']);
+  });
+
+  test('adds the rows and columns it needs, and names them as typing does', () => {
+    const grid = small();
+    pasteCells(grid, 2, 1, [['7', '8'], ['9', '10']]);
+    expect(texts(grid)).toEqual([['DMU', 'I', 'O', 'Category3'], ['A', '1', '2', ''], ['B', '3', '4', ''], ['C', '5', '7', '8'], ['DMU4', '', '9', '10']]);
+    expect(letterOf(grid, 2)).toBe('D');
+  });
+
+  test('leaves the cells alone that a shorter row does not have, and empties those under blank cells', () => {
+    const grid = small();
+    pasteCells(grid, 0, -1, [['A2', '', '9'], ['B2'], [], ['D', '1']]);
+    expect(texts(grid)).toEqual([['DMU', 'I', 'O'], ['A2', '', '9'], ['B2', '3', '4'], ['C', '5', '6'], ['D', '1', '']]);
+    claimNames(grid, []);
+    expect(gridToInput(grid).data.values).toEqual([[null, 9], [3, 4], [5, 6], [1, null]]);
+  });
+
+  test('ends as typing the same values does', () => {
+    const block = [['', 'In', ''], ['', '1', '-2'], ['B', '', 'x'], ['', '', ''], ['E', '5', '6']];
+    const pasted = small();
+    pasteCells(pasted, -1, -1, block);
+    const typed = small();
+    typed.dmuHeader = '';
+    typed.categories[0] = 'In';
+    typed.categories[1] = '';
+    block.slice(1).forEach(([name, ...values], r) => {
+      setName(typed, r, name!);
+      values.forEach((value, c) => setCell(typed, r, c, value));
+    });
+    expect(pasted).toEqual(typed);
+  });
+});
+
+describe('gridFromCells', () => {
+  test('is the table that a file with these cells gives', () => {
+    const cells = [['DMU ', ' I', '2019', ''], [' A', '1', '2', '3'], ['001', '', '5', '']];
+    const grid = gridFromCells(cells);
+    expect(grid).toEqual(gridFromTable(readCsvData(cells.map((row) => row.join(',')).join('\n'))));
+    claimNames(grid, []);
+    // a heading that is a number can be used, as in a file
+    expect(columnProblem(grid, 1)).toBeNull();
+    expect(unheadedLetters(grid)).toEqual(['D']);
+  });
+
+  test('keeps every cell in its place, also beside blank names, blank rows and short rows', () => {
+    const grid = gridFromCells([['', 'I'], ['', '1'], ['', ''], [], ['D', '4', '5'], ['E']]);
+    expect(texts(grid)).toEqual([['', 'I', ''], ['', '1', ''], ['', '', ''], ['', '', ''], ['D', '4', '5'], ['E', '', '']]);
+    expect(nameProblems(grid)).toBe('Row 2 has no DMU name.');
+  });
+
+  test('a saved table comes back as it was', () => {
+    const grid = small();
+    setCell(grid, 1, 1, '');
+    const { header, rows } = gridToSave(grid);
+    expect(gridToSave(gridFromCells([header, ...rows].map((row) => row.map(String))))).toEqual({ header, rows });
+  });
+
+  test('an empty table takes a paste', () => {
+    const grid = emptyGrid(2, 1);
+    pasteCells(grid, 0, 0, [['1', '2'], ['3', '4'], ['5', '6']]);
+    expect(texts(grid)).toEqual([['', 'Category1', 'Category2'], ['DMU1', '1', '2'], ['DMU2', '3', '4'], ['DMU3', '5', '6']]);
+  });
+});

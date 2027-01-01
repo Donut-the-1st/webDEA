@@ -151,9 +151,19 @@ export function decimalMark(values: readonly string[]): DecimalMark | 'ask' | nu
 function semicolonValue(mark: DecimalMark | undefined): ToValue {
   return (text) => {
     if (mark === undefined) return dependsOnMark(text) ? text : readNumber(text, '.');
-    const value = readNumber(text, mark);
-    return typeof value === 'string' && isPyFloat(value) ? `${value}?` : value;
+    return valueAsRead(text, mark);
   };
+}
+
+/** A value read with this decimal mark, see semicolonValue. */
+export function valueAsRead(text: string, mark: DecimalMark): number | string {
+  const value = readNumber(text, mark);
+  return typeof value === 'string' && isPyFloat(value) ? `${value}?` : value;
+}
+
+/** The value to ask about when values don't settle their decimal mark: one that is a number under both marks, if there is one. */
+export function valueToAskAbout(values: readonly string[]): string | undefined {
+  return values.find(isUnclear) ?? values.find(dependsOnMark);
 }
 
 function pyFloatOrText(text: string): number | string {
@@ -318,7 +328,7 @@ function readSemicolonRows(grid: Cell[][], mark: DecimalMark | undefined): Omit<
   const found = mark ?? decimalMark(texts);
   const table = readRows(grid, semicolonValue(found === ',' || found === '.' ? found : undefined));
   if (found !== 'ask') return table;
-  return { ...table, decimalQuestion: (texts.find(isUnclear) ?? texts.find(dependsOnMark))! };
+  return { ...table, decimalQuestion: valueToAskAbout(texts)! };
 }
 
 /** A row, read with ',' as the delimiter, that shows the file is delimited by ';': one cell, with semicolons and no commas. */

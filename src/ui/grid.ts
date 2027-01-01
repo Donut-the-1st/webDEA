@@ -547,6 +547,47 @@ export function setName(grid: Grid, row: number, name: string): void {
   delete grid.rows[row]!.key;
 }
 
+/**
+ * Puts pasted cells in the table from this row and column on, as if each was
+ * typed; row -1 is the headings and column -1 the DMU names. Rows and columns
+ * are added as needed. A blank cell empties the one it goes to, and the cells
+ * that a shorter row doesn't have stay as they are.
+ */
+export function pasteCells(grid: Grid, row: number, column: number, cells: readonly (readonly string[])[]): void {
+  cells.forEach((line, i) => {
+    line.forEach((text, j) => {
+      const r = row + i;
+      const c = column + j;
+      if (r >= 0 && c >= 0) setCell(grid, r, c, text);
+      else if (r >= 0) setName(grid, r, text);
+      else if (c < 0) grid.dmuHeader = text;
+      else {
+        if (grid.categories.length <= c) addColumns(grid, c + 1 - grid.categories.length);
+        grid.categories[c] = text;
+      }
+    });
+  });
+}
+
+/**
+ * A pasted table as new data: the headings, then a row per DMU with its name
+ * first. Every cell stays in its place, and headings follow the rules for a
+ * file: one can be a number, and a column with values but no heading has none.
+ */
+export function gridFromCells(cells: readonly (readonly string[])[]): Grid {
+  const [headings = [], ...lines] = cells;
+  const width = cells.reduce((widest, line) => Math.max(widest, line.length), 1) - 1;
+  const categories = Array.from({ length: width }, (_, c) => pyStrip(headings[c + 1] ?? ''));
+  const places = categories.map((_, c) => c + 2);
+  return {
+    dmuHeader: pyStrip(headings[0] ?? ''),
+    categories,
+    fileLetters: categories.map((name, c) => (name === '' && lines.some((line) => pyStrip(line[c + 1] ?? '') !== '') ? columnLetter(places[c]!) : undefined)),
+    places,
+    rows: lines.map(([name = '', ...values]) => ({ name: pyStrip(name), values })),
+  };
+}
+
 export function addRows(grid: Grid, count: number): void {
   for (let i = 0; i < count; i++) grid.rows.push({ name: '', values: [] });
 }

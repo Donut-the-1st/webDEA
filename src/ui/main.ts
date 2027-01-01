@@ -14,6 +14,7 @@ import { chosenCategories, describeRestrictionProblems, describeUnusableRestrict
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
+import { decimalExample, pasteMark, readBlock, valuesOf } from './clipboard.ts';
 import { DataTable } from './data-table.ts';
 import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
@@ -30,6 +31,7 @@ import {
   describeRepeatedHeadings,
   dataRowIndices,
   emptyGrid,
+  gridFromCells,
   gridFromDeaData,
   gridFromTable,
   gridToInput,
@@ -37,6 +39,7 @@ import {
   nameProblems,
   namesFromHeadings,
   numberText,
+  pasteCells,
   removeColumns,
   removeRows,
   setCell,
@@ -220,6 +223,9 @@ const table = new DataTable($('data-table-wrap'), $('data-pager'), {
     else if (state.params.CATEGORICAL_CATEGORY === name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
     columnsChanged(undefined, renamed);
   },
+  paste(row, column, cells) {
+    void paste(row, column, cells);
+  },
 });
 
 // the boxes that select rows and columns for removal show only while the panel with the Remove buttons is open
@@ -287,6 +293,7 @@ function renderTable(): void {
 }
 
 function markDataModified(): void {
+  dropUndo();
   state.dataModified = true;
   state.dataRevision++;
   renderFileName();
@@ -332,6 +339,8 @@ let keptMessage: HTMLElement | null = null;
  */
 function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean, source?: string): void {
   const before = { params: currentParams(), texts: { ...state.weightTexts } };
+  // it is about cells for the data being replaced
+  pasteQuestion?.abort();
   // they are about the columns of the data being replaced
   keptMessage?.remove();
   keptMessage = null;
@@ -502,6 +511,8 @@ async function readDataFile(file: File, load: Load): Promise<{ table: FileTable;
     }
   }
   if (table.decimalQuestion !== undefined) {
+    // the same dialog can be open for pasted cells
+    pasteQuestion?.abort();
     const mark = await chooseDecimalMark(table.decimalQuestion, signal);
     if (!mark) return null;
     table = await read(mark);
@@ -523,19 +534,26 @@ async function chooseSheet(names: string[], signal: AbortSignal): Promise<string
   return (await openDialog(dialog, signal)) === 'ok' ? select.value : null;
 }
 
-/** Asks what the decimal mark of a semicolon file is, showing how each answer reads `value`. */
-async function chooseDecimalMark(value: string, signal: AbortSignal): Promise<DecimalMark | null> {
+/** What the question about the decimal mark says of where the numbers are. */
+const NUMBERS_IN = {
+  file: { where: 'In this file', twoWays: 'This file writes numbers in two ways. Which is its decimal mark?' },
+  paste: { where: 'In the pasted cells', twoWays: 'The pasted cells write numbers in two ways. Which is their decimal mark?' },
+};
+
+/** Asks what the decimal mark of a semicolon file or of pasted cells is, showing how each answer reads `value`. */
+async function chooseDecimalMark(value: string, signal: AbortSignal, source: keyof typeof NUMBERS_IN = 'file'): Promise<DecimalMark | null> {
+  const { where, twoWays } = NUMBERS_IN[source];
   const readings = ([',', '.'] as const).map((mark) => {
     const number = readNumber(value, mark);
     return { mark, number: typeof number === 'number' ? numberText(number) : null };
   });
-  let question = 'This file writes numbers in two ways. Which is its decimal mark?';
+  let question = twoWays;
   if (value === '1.234' || value === '1,234') {
-    question = `In this file, is ${value} one thousand two hundred and thirty-four, or a little more than one?`;
+    question = `${where}, is ${value} one thousand two hundred and thirty-four, or a little more than one?`;
   } else if (readings.every((r) => r.number !== null)) {
     // the reading with thousands marks (the larger one) first
     const [large, small] = readings.map((r) => r.number!).sort((a, b) => Math.abs(Number(b)) - Math.abs(Number(a)));
-    question = `In this file, is ${value} the number ${large} or the number ${small}?`;
+    question = `${where}, is ${value} the number ${large} or the number ${small}?`;
   }
   $('decimal-question').textContent = question;
   for (const { mark, number } of readings) {
@@ -609,6 +627,140 @@ $<HTMLInputElement>('data-file').addEventListener('change', async (event) => {
   }
 });
 
+// pasting cells copied from a spreadsheet
+
+/** The question about the decimal mark of pasted cells, while it is open. */
+let pasteQuestion: AbortController | null = null;
+
+/** All that a paste can change, as it was before, for Undo. */
+interface BeforePaste {
+  /** The grid itself, and a copy of what was in it: a paste can change it or replace it. */
+  grid: Grid;
+  content: Grid;
+  state: Pick<typeof state, 'roles' | 'params' | 'weightTexts' | 'storedTexts' | 'weightLines' | 'dataFile' | 'dataModified'>;
+  /** The lines of the warning about columns without a heading. */
+  headingLines: string[];
+  /** The first row of the page that was shown. */
+  firstRow: number;
+  /** Where the cells were pasted. */
+  row: number;
+  column: number;
+}
+
+/** What Undo brings back; null if there is no paste, or something changed after it. */
+let beforePaste: BeforePaste | null = null;
+/** The messages that the paste gave. */
+let pasteMessages: Element[] = [];
+
+const headingLines = (): string[] =>
+  headingWarning?.isConnected ? [...headingWarning.querySelectorAll('.heading-warning > div')].map((line) => line.textContent!) : [];
+
+function stateBeforePaste(row: number, column: number): BeforePaste {
+  const { roles, params, weightTexts, storedTexts, weightLines, dataFile, dataModified } = state;
+  return {
+    grid: state.grid,
+    content: structuredClone(state.grid),
+    // not the file, which can be large and is never changed
+    state: { ...structuredClone({ roles, params, weightTexts, storedTexts, weightLines }), dataFile, dataModified },
+    headingLines: headingLines(),
+    firstRow: (table.page - 1) * table.pageSize,
+    row,
+    column,
+  };
+}
+
+/** After a change of the data, the choices, the settings or the saved state: a paste before it can't be undone. */
+function dropUndo(): void {
+  if (!beforePaste) return;
+  beforePaste = null;
+  pasteMessages = [];
+  $('paste-message').replaceChildren();
+}
+
+function undoPaste(): void {
+  const before = beforePaste;
+  if (!before) return;
+  for (const message of pasteMessages) message.remove();
+  dropUndo();
+  // the same object as before, as a save that waits for a run knows its data by it
+  state.grid = before.grid;
+  for (const key of Object.keys(state.grid) as (keyof Grid)[]) delete state.grid[key];
+  Object.assign(state.grid, before.content);
+  Object.assign(state, before.state);
+  // a new number: a save or a load that waits must see that the table changed
+  state.dataRevision++;
+  if (headingLines().length !== before.headingLines.length) {
+    headingWarning?.remove();
+    showHeadingWarning(before.headingLines);
+  }
+  showRunError('');
+  table.page = Math.floor(before.firstRow / table.pageSize) + 1;
+  renderTable();
+  renderFileName();
+  renderWeights();
+  renderAfterCategories();
+  table.focusCell(before.row, before.column);
+  status.textContent = 'The paste was undone.';
+}
+
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/**
+ * Pastes cells from this row and column on (pasteCells). A table pasted at the
+ * heading of the DMU names replaces the data, as loading a file does, so that
+ * the choices follow the headings.
+ */
+async function paste(row: number, column: number, cells: string[][]): Promise<void> {
+  const width = cells.reduce((widest, line) => Math.max(widest, line.length), 0);
+  const load = row < 0 && column < 0 && cells.length > 1 && width > 1 ? newLoad() : null;
+  try {
+    if (load) {
+      if (!confirmDiscardData()) return;
+      startLoad(load);
+    }
+    const values = valuesOf(cells, row, column);
+    let mark = pasteMark(values);
+    if (mark === 'ask') {
+      pasteQuestion = load?.stop ?? new AbortController();
+      mark = await chooseDecimalMark(decimalExample(values), pasteQuestion.signal, 'paste');
+      pasteQuestion = null;
+      if (!mark) {
+        // the load of a file that this one stopped can have left its status
+        if (load && !isReplaced(load)) status.textContent = 'Ready.';
+        return;
+      }
+    }
+    const block = readBlock(cells, row, column, mark);
+    const before = stateBeforePaste(row, column);
+    const earlier = new Set($('messages').children);
+    if (load) {
+      useGrid(gridFromCells(block), null, true, 'the pasted table');
+      markDataModified();
+      showHeadingWarning(unheadedLetters(state.grid).map(blankHeadingMessage));
+      status.textContent = `Pasted a table: ${dataRowIndices(state.grid).length} DMUs.`;
+    } else pasteBlock(row, column, block, width);
+    table.focusCell(row, column);
+    const undo = el('button', { type: 'button' }, 'Undo');
+    undo.addEventListener('click', undoPaste);
+    beforePaste = before;
+    pasteMessages = [...$('messages').children].filter((message) => !earlier.has(message));
+    $('paste-message').replaceChildren(el('span', {}, `Pasted ${counted(cells.length, 'row')} and ${counted(width, 'column')}.`), undo);
+  } finally {
+    load?.finish();
+  }
+}
+
+/** Pastes a block into the table. The columns are checked and the page is drawn once, not for each cell. */
+function pasteBlock(row: number, column: number, block: string[][], width: number): void {
+  const headings = [...state.grid.categories];
+  pasteCells(state.grid, row, column, block);
+  // pasted, or given to a column without one (setCell)
+  const newHeadings = (row < 0 && column + block[0]!.length > 0) || state.grid.categories.some((name, c) => name !== headings[c]);
+  markDataModified();
+  renderTable();
+  columnsChanged(newHeadings ? undefined : Array.from({ length: width }, (_, j) => column + j).filter((c) => c >= 0));
+}
+
 interface Sample {
   title: string;
   inputs: string[];
@@ -662,12 +814,14 @@ function countFrom(id: string): number {
 
 $('add-rows').addEventListener('click', () => {
   addRows(state.grid, countFrom('row-count'));
+  dropUndo();
   renderTable();
   table.goTo(Number.MAX_SAFE_INTEGER);
 });
 $('add-columns').addEventListener('click', () => {
   const n = countFrom('column-count');
   addColumns(state.grid, n);
+  dropUndo();
   renderTable();
 });
 $('remove-rows').addEventListener('click', () => {
@@ -717,6 +871,7 @@ async function saveData(fileName: string, sheet: string, existing?: Uint8Array):
     }
     // the saved bytes stay with the file: an xlsx keeps its other sheets, and a
     // name with no extension keeps its format at the next save
+    dropUndo();
     state.dataFile = { name: fileName, bytes, sheet: isXlsx ? sheet : '' };
     state.params = { ...state.params, DATA_FILE: fileName };
     const changed = state.dataRevision !== revision;
@@ -1215,6 +1370,7 @@ function renderAdvancedHeading(): void {
 
 /** After any change of the data or the settings, also of a typed restriction. */
 function renderChanges(): void {
+  dropUndo();
   renderAdvancedHeading();
   renderOutOfDate();
 }

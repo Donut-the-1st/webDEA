@@ -41,6 +41,7 @@
             </label>
           </div>
           <p class="muted privacy-note">All data is processed only on your computer</p>
+          <p class="hint" id="paste-hint">You can also paste cells copied from Excel: click the cell where they should start, then press Ctrl+V (⌘V on a Mac).</p>
           <p class="file-name"><span id="data-file-name">File: none (type data into the table, or load a file)</span></p>
 
           <details class="modifier" id="modify-table">
@@ -69,6 +70,7 @@
             One column can be the <strong>Categorical</strong> variable.
             To remove rows or columns, open <strong>Add or remove rows and columns</strong>: boxes to select them appear in the table.
           </p>
+          <div class="paste-message" id="paste-message" role="status"></div>
           <div class="table-wrap" id="data-table-wrap"></div>
           <nav class="pager" id="data-pager" aria-label="Data table pages"></nav>
         </div>

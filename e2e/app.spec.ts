@@ -4295,6 +4295,11 @@ test.describe('copying to Excel', () => {
     await startLongRun(page);
     await copyButton(page).click();
     await expect(page.locator('#messages .message')).toHaveText(['Note: Copied 1000 rows. Paste them into Excel.×']);
+    await page.locator('summary', { hasText: 'Add or remove rows and columns' }).click();
+    page.once('dialog', (question) => void question.accept());
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await copyButton(page).click();
+    await expect(page.locator('#messages .message')).toHaveText(['Note: There are no rows to copy.×']);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(status(page)).toHaveText('Cancelled.');
   });

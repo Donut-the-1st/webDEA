@@ -1029,11 +1029,17 @@ function showCopyStatus(text: string): void {
   status.replaceChildren(copyMessage);
 }
 
+/** Says what a copy did. During a run that is above the page, as the progress in the run bar would replace it. */
+function sayCopied(text: string): void {
+  if (state.running) copyMessage = showMessage('info', text);
+  else showCopyStatus(text);
+}
+
 /** Copies these cells, of which `rows` rows are below the headings. `instead` is the button to use if the browser refuses. */
 async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save data' | 'Save solution'): Promise<void> {
   copyMessage?.remove();
   copyMessage = null;
-  if (!rows) return showCopyStatus('There are no rows to copy.');
+  if (!rows) return sayCopied('There are no rows to copy.');
   try {
     // it is missing on a page that is not https or localhost
     await navigator.clipboard.writeText(textFromCells(cells));
@@ -1041,10 +1047,7 @@ async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save da
     copyMessage = showMessage('error', `The browser didn't allow copying. Use ${instead} instead.`);
     return;
   }
-  const text = `Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`;
-  // the progress of a run would replace it in the run bar
-  if (state.running) copyMessage = showMessage('info', text);
-  else showCopyStatus(text);
+  sayCopied(`Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`);
 }
 
 $('data-copy').addEventListener('click', () => {

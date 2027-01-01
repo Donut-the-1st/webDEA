@@ -4344,6 +4344,22 @@ test.describe('leaving the page', () => {
     expect(await warns(page)).toBe(true);
   });
 
+  test('choices that were not saved stay and are warned about when the data file of loaded parameters is not there', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    const other = { ...OPTIONS, buffer: Buffer.from(`<DATA_FILE> {other.csv}\n${OPTIONS.buffer}<MULTIPLIER_MODEL_TOLERANCE> {0}\n<INPUT_CATEGORIES> {Beds}\n`) };
+    await loadParametersFile(page, [other], 'options.txt');
+    const warning = 'Warning: Cannot load data file: other.csv. Parameters will be loaded without data. To load both, select the parameters file and other.csv together.×';
+    await expect(page.locator('#messages .message')).toHaveText([warning]);
+    await expect(roleList(page, 'Staff')).toHaveValue('input');
+    await expect(roleList(page, 'Beds')).toHaveValue('');
+    expect(await warns(page)).toBe(true);
+    await saveParameters(page);
+    await loadParametersFile(page, [other], 'options.txt');
+    expect(await warns(page)).toBe(false);
+  });
+
   test('undoing a pasted table brings back what was saved', async ({ page }) => {
     await open(page);
     await load(page, DATA);
@@ -4375,6 +4391,172 @@ test.describe('leaving the page', () => {
     await saveParameters(page);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect(await warns(page)).toBe(false);
+  });
+});
+
+test.describe('a parameters file that names no data file', () => {
+  const COPIED = 'DMU\tStaff\tBeds\tPatients\nA\t20\t15\t10\nB\t19\t13\t15\nC\t25\t16\t16\n';
+  const DATA = COPIED.replaceAll('\t', ',');
+  const LINES = '<DATA_FILE> {}\n<INPUT_CATEGORIES> {Staff}\n<OUTPUT_CATEGORIES> {Patients}\n<DEA_FORM> {env}\n<RETURN_TO_SCALE> {CRS}\n<ORIENTATION> {output}\n<MULTIPLIER_MODEL_TOLERANCE> {0}\n<ABS_WEIGHT_RESTRICTIONS> {Staff <= 5}\n';
+  const textFile = (lines: string, name = 'params.txt') => ({ name, mimeType: 'text/plain', buffer: Buffer.from(lines) });
+  const fileName = (page: Page) => page.locator('#data-file-name');
+  const inputs = (page: Page) => page.locator('#input-categories th[scope="row"]');
+  const outputs = (page: Page) => page.locator('#output-categories th[scope="row"]');
+  const restrictions = (page: Page) => page.locator('#weights-ABS_WEIGHT_RESTRICTIONS');
+  const message = (page: Page) => page.locator('#messages .message');
+  const output = (page: Page) => page.locator('input[name="orientation"][value="output"]');
+  const warns = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+
+  async function pasteTable(page: Page, text: string): Promise<void> {
+    await paste(page, page.locator('#dmu-header'), text);
+    await expect(page.locator('#paste-message')).toContainText('Pasted');
+  }
+
+  async function loadFiles(page: Page, files: ReturnType<typeof textFile>[]): Promise<void> {
+    await page.locator('#status').evaluate((status) => void (status.textContent = ''));
+    await page.locator('#params-file').setInputFiles(files);
+  }
+  const loaded = (page: Page) => expect(page.locator('#status')).toHaveText('Loaded parameters from params.txt.');
+
+  async function expectChoices(page: Page): Promise<void> {
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(outputs(page)).toHaveText(['Patients']);
+    await expect(restrictions(page)).toHaveValue('Staff <= 5');
+    await expect(output(page)).toBeChecked();
+  }
+
+  async function saved(page: Page, press: () => Promise<void>): Promise<ReturnType<typeof textFile>> {
+    const downloading = page.waitForEvent('download');
+    await press();
+    const download = await downloading;
+    return { name: download.suggestedFilename(), mimeType: '', buffer: Buffer.from(await bytesOf(download)) };
+  }
+
+  test('what was saved for a pasted table is loaded again, in any order', async ({ page }) => {
+    await open(page);
+    await pasteTable(page, COPIED);
+    await roleList(page, 'Staff').selectOption('Input');
+    await roleList(page, 'Patients').selectOption('Output');
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+    await output(page).check();
+    await page.locator('#tab-weights').click();
+    await restrictions(page).fill('Staff <= 5');
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+    const params = await saved(page, () => page.locator('#params-save').click());
+    expect(params.buffer.toString()).toContain('<DATA_FILE> {}\n');
+    const data = await saved(page, async () => {
+      await page.locator('#data-save').click();
+      await page.locator('#save-dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    });
+    expect([params.name, data.name]).toEqual(['parameters.txt', 'data.xlsx']);
+    expect(await warns(page)).toBe(false);
+
+    const status = page.locator('#status');
+    for (const files of [[params, data], [data, params]]) {
+      await open(page);
+      await loadFiles(page, files);
+      await expect(status).toHaveText('Loaded parameters from parameters.txt.');
+      await expect(fileName(page)).toHaveText('File: data.xlsx');
+      await expectChoices(page);
+      await expect(message(page)).toHaveCount(0);
+      expect(await warns(page)).toBe(false);
+    }
+    await runAndWait(page);
+
+    // the data first, then the parameters alone
+    await open(page);
+    await page.locator('#data-file').setInputFiles([data]);
+    await expect(fileName(page)).toHaveText('File: data.xlsx');
+    await loadFiles(page, [params]);
+    await expect(status).toHaveText('Loaded parameters from parameters.txt.');
+    await expect(fileName(page)).toHaveText('File: data.xlsx');
+    await expectChoices(page);
+    await expect(message(page)).toHaveCount(0);
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('alone, it is used with pasted data that has one of its columns, and the others are named', async ({ page }) => {
+    await open(page);
+    await pasteTable(page, COPIED);
+    await loadFiles(page, [textFile(LINES.replace('{Staff}', '{Staff;Nurses}'))]);
+    await loaded(page);
+    await expectChoices(page);
+    await expect(fileName(page)).toHaveText('File: *');
+    await expect(message(page)).toHaveText(['Warning: The parameters name <Nurses>, which is not in the data.×']);
+    // the choices changed, so the paste can't be undone; the data is still not saved
+    await expect(page.locator('#paste-message')).toBeEmpty();
+    expect(await warns(page)).toBe(true);
+
+    // a later paste can be undone, and brings back what was loaded
+    page.on('dialog', (dialog) => void dialog.accept());
+    await pasteTable(page, 'DMU\tX\tY\nQ\t1\t2\n');
+    await expect(inputs(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expectChoices(page);
+  });
+
+  test('with one data file, it asks before edited data is replaced', async ({ page }) => {
+    await open(page);
+    await pasteTable(page, 'DMU\tX\tY\nQ\t1\t2\n');
+    const files = [textFile(LINES), textFile(DATA, 'wards.csv')];
+    const question = page.waitForEvent('dialog', { timeout: 10_000 });
+    const loading = loadFiles(page, files);
+    const asked = await question;
+    expect(asked.message()).toBe('The data has changes that are not saved. Discard them?');
+    await asked.dismiss();
+    await loading;
+    await expect(headerInput(page, 0)).toHaveValue('X');
+    await expect(output(page)).not.toBeChecked();
+    await expect(page.locator('#paste-message')).toContainText('Pasted');
+
+    page.on('dialog', (dialog) => void dialog.accept());
+    await loadFiles(page, files);
+    await loaded(page);
+    await expect(fileName(page)).toHaveText('File: wards.csv');
+    await expectChoices(page);
+    await expect(page.locator('#paste-message')).toBeEmpty();
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('with several data files, or no column of its own on the page, only its options are loaded', async ({ page }) => {
+    const NOT_LOADED = 'Warning: Cannot load data file: (none named). Parameters will be loaded without data.';
+    await open(page);
+    await loadFiles(page, [textFile(DATA, 'a.csv'), textFile(LINES), textFile(DATA, 'b.csv')]);
+    await loaded(page);
+    await expect(message(page)).toHaveText([`${NOT_LOADED} The parameters don't say which of the selected files is theirs. To load both, select the parameters file with only its data file.×`]);
+    await expect(fileName(page)).toHaveText(/^File: none/);
+    await expect(output(page)).toBeChecked();
+
+    await open(page);
+    await loadFiles(page, [textFile(LINES)]);
+    await loaded(page);
+    const together = 'To load both, select the parameters file and its data file together.';
+    await expect(message(page)).toHaveText([`${NOT_LOADED} ${together}×`]);
+
+    await open(page);
+    await pasteTable(page, 'DMU\tX\tY\nQ\t1\t2\n');
+    await roleList(page, 'X').selectOption('Input');
+    await loadFiles(page, [textFile(LINES)]);
+    await loaded(page);
+    await expect(message(page)).toHaveText([`${NOT_LOADED} The data on the page has none of the columns that the parameters name. ${together}×`]);
+    await expect(inputs(page)).toHaveText(['X']);
+    await expect(restrictions(page)).toHaveValue('');
+    await expect(output(page)).toBeChecked();
+  });
+
+  test('Load without data loads only its options, whatever is selected', async ({ page }) => {
+    await open(page);
+    await pasteTable(page, COPIED);
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+    await page.getByLabel('Load without data').check();
+    for (const files of [[textFile(LINES)], [textFile(LINES), textFile(DATA, 'wards.csv')]]) {
+      await loadFiles(page, files);
+      await loaded(page);
+      await expect(inputs(page)).toHaveCount(0);
+      await expect(fileName(page)).toHaveText('File: *');
+      await expect(output(page)).toBeChecked();
+      await expect(message(page)).toHaveCount(0);
+    }
   });
 });
 

@@ -38,6 +38,7 @@ import {
   gridFromTable,
   gridToInput,
   gridToSave,
+  headerNames,
   nameProblems,
   namesFromHeadings,
   numberText,
@@ -1226,7 +1227,10 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   } catch (error) {
     return reportError(error, `Could not read ${paramsFile.name}`);
   }
-  const chosen = withoutData ? null : matchDataFile(loaded, files.filter((f) => f !== paramsFile));
+  const wanted = dataFileName(loaded);
+  const selected = files.filter((f) => f !== paramsFile);
+  // parameters saved for pasted or typed data name no file: the only one selected with them is theirs
+  const chosen = withoutData ? null : !wanted && selected.length === 1 ? selected[0] : matchDataFile(loaded, selected);
   /** A later choice took its place. The user knows if it was another parameters file. */
   const replaced = () => {
     if (lastParameters > load.order) return;
@@ -1246,22 +1250,24 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   let missing: string[] | null = null;
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
-    const wanted = dataFileName(loaded);
-    const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
+    const named = chosenNames(loaded);
+    const headings = headerNames(state.grid);
+    // without a name, the data on the page is theirs if it has one of their columns
+    const current = wanted ? state.dataFile?.name.toLowerCase() === wanted.toLowerCase() : !selected.length && named.some((name) => headings.includes(name));
     if (chosen || current) {
       if (chosen) {
         const loading = loadData(chosen, load, false);
         if (lastLoad === load) lastParameters = Math.max(lastParameters, load.order);
         if (!(await loading)) return isReplaced(load) ? replaced() : undefined;
       }
-      params = { ...fitToHeadings(loaded, chosenNames(loaded)), DATA_FILE: chosen ? chosen.name : state.dataFile!.name };
+      params = { ...fitToHeadings(loaded, named), DATA_FILE: chosen ? chosen.name : (state.dataFile?.name ?? '') };
       // not the categorical variable, which normalizeLoaded warns about
       missing = missingFromData(loaded, categoryNames(state.grid));
     } else {
-      showMessage(
-        'warning',
-        `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. To load both, select the parameters file and ${wanted || 'its data file'} together.`,
-      );
+      let help = `To load both, select the parameters file and ${wanted || 'its data file'} together.`;
+      if (!wanted && selected.length) help = "The parameters don't say which of the selected files is theirs. To load both, select the parameters file with only its data file.";
+      else if (!wanted && named.length && headings.some(Boolean)) help = `The data on the page has none of the columns that the parameters name. ${help}`;
+      showMessage('warning', `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. ${help}`);
       params = keepDataFields(loaded, state.params);
     }
   }

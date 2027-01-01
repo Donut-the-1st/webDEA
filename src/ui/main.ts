@@ -102,6 +102,11 @@ interface Solution {
   key: { data: string; settings: string };
 }
 
+/** The key of the choices of columns and the weight restrictions, without the options. */
+function choicesKey(params: Parameters): string {
+  return settingsKey(keepDataFields(defaultParameters(), params));
+}
+
 const state = {
   grid: emptyGrid(20, 5),
   /** The Use as choice of each column (pyDEA's In/Out boxes and categorical choice). Only the user unticks it, also while the column can't be used. */
@@ -118,6 +123,10 @@ const state = {
   weightLines: null as Record<RestrictionKind, CheckedLine[]> | null,
   solution: null as Solution | null,
   running: false,
+  /** The key of the settings (run-state.ts) that the user has nothing to lose of: as at the start, or last saved or loaded. */
+  savedSettings: settingsKey(defaultParameters()),
+  /** The same of the choices of columns and the restrictions alone (choicesKey). */
+  savedChoices: choicesKey(defaultParameters()),
 };
 
 const client = new SolverClient();
@@ -343,7 +352,7 @@ let keptMessage: HTMLElement | null = null;
  * about the kept choices calls the new data.
  */
 function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean, source?: string): void {
-  const before = { params: currentParams(), texts: { ...state.weightTexts } };
+  const before = { params: currentParams(), texts: { ...state.weightTexts }, unsaved: settingsUnsaved() };
   // it is about cells for the data being replaced
   pasteQuestion?.abort();
   // they are about the columns of the data being replaced
@@ -391,6 +400,8 @@ function useGrid(grid: Grid, file: LoadedFile | null, keep: boolean, source?: st
     renderAfterCategories();
     renderWeights();
   }
+  // choices that are kept and were not saved can still be lost
+  if (!before.unsaved || !kept.length) markSettingsSaved();
 }
 
 /**
@@ -642,7 +653,7 @@ interface BeforePaste {
   /** The grid itself, and a copy of what was in it: a paste can change it or replace it. */
   grid: Grid;
   content: Grid;
-  state: Pick<typeof state, 'roles' | 'params' | 'weightTexts' | 'storedTexts' | 'weightLines' | 'dataFile' | 'dataModified'>;
+  state: Pick<typeof state, 'roles' | 'params' | 'weightTexts' | 'storedTexts' | 'weightLines' | 'dataFile' | 'dataModified' | 'savedSettings' | 'savedChoices'>;
   /** The lines of the warning about columns without a heading. */
   headingLines: string[];
   /** The warning about the last saved parameters file, if the paste took it away. */
@@ -663,12 +674,12 @@ const headingLines = (): string[] =>
   headingWarning?.isConnected ? [...headingWarning.querySelectorAll('.heading-warning > div')].map((line) => line.textContent!) : [];
 
 function stateBeforePaste(row: number, column: number): BeforePaste {
-  const { roles, params, weightTexts, storedTexts, weightLines, dataFile, dataModified } = state;
+  const { roles, params, weightTexts, storedTexts, weightLines, dataFile, dataModified, savedSettings, savedChoices } = state;
   return {
     grid: state.grid,
     content: structuredClone(state.grid),
     // not the file, which can be large and is never changed
-    state: { ...structuredClone({ roles, params, weightTexts, storedTexts, weightLines }), dataFile, dataModified },
+    state: { ...structuredClone({ roles, params, weightTexts, storedTexts, weightLines }), dataFile, dataModified, savedSettings, savedChoices },
     headingLines: headingLines(),
     savedWarning: null,
     firstRow: (table.page - 1) * table.pageSize,
@@ -836,6 +847,7 @@ $<HTMLSelectElement>('sample').addEventListener('change', async (event) => {
     rolesFromParams();
     renderTable();
     renderAfterCategories();
+    markSettingsSaved();
     status.textContent = `Loaded the example ${sample.title}.`;
   } catch (error) {
     if (isReplaced(load)) return;
@@ -1203,6 +1215,8 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
       params = keepDataFields(loaded, state.params);
     }
   }
+  // without data, the choices and restrictions on the page stay, and the file may not have them
+  const keptUnsaved = !missing && choicesKey(currentParams()) !== state.savedChoices && hasChoices(currentParams());
   const categories = categoryNames(state.grid);
   /** What the file says about the data that is not used, for the warning. */
   const unused = missing ? [...missing.map(notInData), ...unusedMarks(loaded, params, missing)] : [];
@@ -1228,6 +1242,7 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
     unused.push(...describeNamedColumns(chosenNames(loaded)));
     if (unused.length) showMessage('warning', el('div', {}, ...unused.map((line) => el('div', {}, line))));
   }
+  if (!keptUnsaved) markSettingsSaved();
   status.textContent = `Loaded parameters from ${paramsFile.name}.`;
 }
 
@@ -1236,6 +1251,17 @@ $('params-save').addEventListener('click', () => {
   const params = { ...state.params, DATA_FILE: state.dataFile?.name ?? state.params.DATA_FILE };
   download(state.paramsFile ?? 'parameters.txt', formatParameters(params), MIME.text);
   const lost = unsavableParameters(params);
+  // the names of the files are not settings
+  if (lost.every((name) => name === 'DATA_FILE' || name === 'OUTPUT_FILE')) {
+    markSettingsSaved();
+    // Undo keeps them saved, if the paste did not change them
+    if (beforePaste) {
+      const { params, weightTexts, storedTexts } = beforePaste.state;
+      if (settingsKey(storeTypedLines(params, weightTexts, storedTexts)) === state.savedSettings) {
+        Object.assign(beforePaste.state, { savedSettings: state.savedSettings, savedChoices: state.savedChoices });
+      }
+    }
+  }
   if (lost.length) {
     // a value that starts with a space or a tab is read back empty
     const spaced = (name: ParameterName) => /^[ \t]/.test(params[name]);
@@ -1438,6 +1464,18 @@ const CHANGED = { data: 'the data', settings: 'the settings', both: 'the data an
 /** The settings as a run would use them, also with restrictions not validated yet. */
 const currentParams = (): Parameters => storeTypedLines(state.params, state.weightTexts, state.storedTexts);
 
+/** Whether the settings or the choices of columns are not those last saved or loaded. */
+const settingsUnsaved = (): boolean => settingsKey(currentParams()) !== state.savedSettings;
+
+/** After the settings were saved or loaded. */
+function markSettingsSaved(): void {
+  state.savedSettings = settingsKey(currentParams());
+  state.savedChoices = choicesKey(currentParams());
+}
+
+/** Whether there are columns chosen or weight restrictions, also typed ones. */
+const hasChoices = (params: Parameters): boolean => chosenNames(params).length > 0 || RESTRICTION_KINDS.some(({ name }) => params[name] !== '');
+
 /** What is on under Advanced options, in its heading, so that it is known while the section is closed. */
 function renderAdvancedHeading(): void {
   const on = advancedOptions(currentParams());
@@ -1520,7 +1558,7 @@ $('solution-copy').addEventListener('click', () => {
 
 // pyDEA asks before quitting with an unsaved solution
 window.addEventListener('beforeunload', (event) => {
-  if (state.dataModified || (state.solution && !state.solution.saved)) event.preventDefault();
+  if (state.dataModified || (state.solution && !state.solution.saved) || settingsUnsaved()) event.preventDefault();
 });
 
 // ---------------------------------------------------------------- start

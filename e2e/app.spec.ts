@@ -4086,3 +4086,264 @@ test.describe('Enter in the last row', () => {
     await expect(page.locator('#data-page')).toHaveValue('2');
   });
 });
+
+test.describe('leaving the page', () => {
+  const DATA = 'DMU,Staff,Beds,Patients\nA,20,15,10\nB,19,13,15\nC,25,16,16\n';
+  // the same headings, another value
+  const CORRECTED = 'DMU,Staff,Beds,Patients\nA,22,15,10\nB,19,13,15\nC,25,16,16\n';
+  const COPIED = DATA.replaceAll(',', '\t');
+  const OTHER = 'DMU,X,Y\nQ,1,2\nR,2,2\n';
+  const CHOICES = '<INPUT_CATEGORIES> {Staff}\n<OUTPUT_CATEGORIES> {Patients}\n';
+  const OPTIONS = { name: 'options.txt', mimeType: 'text/plain', buffer: Buffer.from('<RETURN_TO_SCALE> {CRS}\n<DEA_FORM> {env}\n<ORIENTATION> {output}\n') };
+
+  /** Whether the page asks the browser to warn before it is left. */
+  const warns = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+
+  /** So that the status of an earlier load is not taken for that of the next one. */
+  const clearStatus = (page: Page) => page.locator('#status').evaluate((status) => void (status.textContent = ''));
+
+  async function load(page: Page, data: string): Promise<void> {
+    await clearStatus(page);
+    await page.locator('#data-file').setInputFiles(csvFile(data));
+    await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+  }
+
+  async function choose(page: Page): Promise<void> {
+    await roleList(page, 'Staff').selectOption('Input');
+    await roleList(page, 'Patients').selectOption('Output');
+  }
+
+  async function loadExample(page: Page): Promise<void> {
+    await clearStatus(page);
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example/);
+  }
+
+  async function loadParametersFile(page: Page, files: Parameters<Locator['setInputFiles']>[0], name = 'params.txt'): Promise<void> {
+    await clearStatus(page);
+    await page.locator('#params-file').setInputFiles(files);
+    await expect(page.locator('#status')).toHaveText(`Loaded parameters from ${name}.`);
+  }
+
+  async function typeRestriction(page: Page, text: string): Promise<void> {
+    await page.locator('#tab-weights').click();
+    await absoluteBox(page).fill(text);
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+  }
+
+  async function pasteTable(page: Page, text: string): Promise<void> {
+    await page.locator('#dmu-header').focus();
+    await page.locator('#dmu-header').evaluate((element, copied) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', copied);
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+      // not every browser takes the data of an event that a script makes
+      if (event.clipboardData?.getData('text/plain') !== copied) Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : '') } });
+      element.dispatchEvent(event);
+    }, text);
+    await expect(page.locator('#paste-message')).toContainText('Pasted');
+  }
+
+  async function saveData(page: Page): Promise<void> {
+    const downloading = page.waitForEvent('download');
+    await page.locator('#data-save-as').click();
+    await page.locator('#save-dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    await downloading;
+  }
+
+  test('no warning on a page that is untouched, or has only loaded a file or an example', async ({ page }) => {
+    await open(page);
+    expect(await warns(page)).toBe(false);
+    await load(page, DATA);
+    expect(await warns(page)).toBe(false);
+    await loadExample(page);
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('a choice is warned about until it is undone, and the browser asks', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await roleList(page, 'Staff').selectOption('Input');
+    expect(await warns(page)).toBe(true);
+    await roleList(page, 'Staff').selectOption('Not used');
+    expect(await warns(page)).toBe(false);
+
+    await roleList(page, 'Staff').selectOption('Input');
+    const asked = page.waitForEvent('dialog');
+    await page.close({ runBeforeUnload: true });
+    const dialog = await asked;
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.accept();
+  });
+
+  test('an option, and a restriction typed without validating, are warned about until the parameters are saved', async ({ page }) => {
+    await open(page);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    expect(await warns(page)).toBe(true);
+    await saveParameters(page);
+    expect(await warns(page)).toBe(false);
+
+    await typeRestriction(page, 'I1 <= 5');
+    expect(await warns(page)).toBe(true);
+    // validating is not saving
+    await page.locator('#tab-weights').click();
+    await validate(page);
+    expect(await warns(page)).toBe(true);
+    await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
+    await saveParameters(page);
+    expect(await warns(page)).toBe(false);
+    await typeRestriction(page, 'I1 <= 6');
+    expect(await warns(page)).toBe(true);
+  });
+
+  test('saving the solution is not saving the parameters', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await runAndWait(page);
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save solution' }).click();
+    await downloading;
+    await expect(page.getByRole('tab', { name: 'Solution', exact: true })).toBeVisible();
+    expect(await warns(page)).toBe(true);
+  });
+
+  test('parameters that the file can\'t hold do not count as saved', async ({ page }) => {
+    await open(page);
+    await load(page, 'DMU,Doctors}#1,O1\nA,2,1\nB,4,3\n');
+    await roleList(page, 'Doctors}#1').selectOption('Input');
+    await saveParameters(page);
+    expect(await warns(page)).toBe(true);
+  });
+
+  test('choices that a corrected file keeps are warned about, unless they were saved before', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await load(page, CORRECTED);
+    expect(await warns(page)).toBe(true);
+    await saveParameters(page);
+    expect(await warns(page)).toBe(false);
+    // also when a column of theirs is not in the next file
+    await load(page, 'DMU,Staff,Beds\nA,1,2\n');
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('typed restrictions that a corrected file keeps are warned about', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await saveParameters(page);
+    await typeRestriction(page, 'Staff <= 5');
+    await load(page, CORRECTED);
+    expect(await warns(page)).toBe(true);
+  });
+
+  test('no warning once a file, an example or Clear all has kept none of the choices', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await typeRestriction(page, 'Staff <= 5');
+    await load(page, OTHER);
+    expect(await warns(page)).toBe(false);
+
+    await load(page, DATA);
+    await choose(page);
+    await loadExample(page);
+    expect(await warns(page)).toBe(false);
+
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    expect(await warns(page)).toBe(true);
+    await page.locator('#modify-table > summary').click();
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('loading parameters with their data gives no warning, also when a column is missing', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await roleList(page, 'Beds').selectOption('Input');
+    await loadParametersFile(page, [paramsFile(CHOICES), csvFile(DATA)]);
+    expect(await warns(page)).toBe(false);
+    await roleList(page, 'Beds').selectOption('Input');
+    expect(await warns(page)).toBe(true);
+    // for the data that is on the page
+    await loadParametersFile(page, [paramsFile('<INPUT_CATEGORIES> {Staff;Nurses}\n<OUTPUT_CATEGORIES> {Patients}\n<NON_DISCRETIONARY_CATEGORIES> {Nurses}\n<ABS_WEIGHT_RESTRICTIONS> {Nurses <= 1}\n')]);
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('loading parameters without data keeps the warning of choices that were not saved', async ({ page }) => {
+    await open(page);
+    await page.getByLabel('Load without data').check();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(false);
+
+    // options that the file replaces are no choice to lose
+    await page.locator('input[name="rts"][value="VRS"]').check();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(false);
+
+    await load(page, DATA);
+    await choose(page);
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(true);
+    await saveParameters(page);
+    await page.locator('input[name="rts"][value="VRS"]').check();
+    await page.locator('input[name="rts"][value="VRS"]').uncheck();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('loading parameters without data gives no warning when only options were changed since the choices were saved', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await saveParameters(page);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await page.getByLabel('Load without data').check();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('a restriction typed before loading parameters without data stays warned about', async ({ page }) => {
+    await open(page);
+    await typeRestriction(page, 'I1 <= 5');
+    await page.getByLabel('Load without data').check();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(true);
+  });
+
+  test('undoing a pasted table brings back what was saved', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await saveParameters(page);
+    await pasteTable(page, OTHER.replaceAll(',', '\t'));
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('a pasted table that keeps unsaved choices is warned about once the data is saved', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await pasteTable(page, COPIED);
+    await saveData(page);
+    expect(await warns(page)).toBe(true);
+    await pasteTable(page, OTHER.replaceAll(',', '\t'));
+    await saveData(page);
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('parameters saved after a paste are still saved when it is undone', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await pasteTable(page, COPIED);
+    await saveParameters(page);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(await warns(page)).toBe(false);
+  });
+});

@@ -111,7 +111,7 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
   const first = Math.max(0, tabs.findIndex((tab) => tab.label === label));
   const tablist = el('div', { className: 'tabs sheet-tabs', role: 'tablist', 'aria-label': 'Solution sheets' });
   /** The model chosen on any tab; each tab that has it shows it. */
-  let chosen: string | undefined;
+  let chosen: SheetSection | undefined;
 
   const tableOf = (tab: ScreenTab, model: SheetSection | undefined): ScreenTable => {
     if (tab.sheet === 'EfficiencyScores') return efficiencyTable(sheets);
@@ -130,7 +130,7 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
     const radios = tab.models.map((model) => {
       const radio = el('input', { type: 'radio', name: `sheet-model-${i}` });
       radio.addEventListener('change', () => {
-        chosen = model.model;
+        chosen = model;
         show();
       });
       return radio;
@@ -145,7 +145,10 @@ export function renderSolution(container: HTMLElement, sheets: readonly OutputSh
     let result: { table: ScreenTable; title: string };
     /** Draws the tab when it is first opened, as a large run has big sheets, and when it has to show another model. */
     const show = () => {
-      const m = Math.max(0, tab.models.findIndex((model) => model.model === chosen));
+      const same = tab.models.findIndex((model) => model.model === chosen?.model);
+      // a second phase has no onion ranks: its first phase is shown
+      const firstPhase = tab.models.findIndex((model) => model.orientation === chosen?.orientation && model.returnsToScale === chosen?.returnsToScale);
+      const m = Math.max(0, same < 0 ? firstPhase : same);
       if (m === drawn) {
         open = result;
         return;

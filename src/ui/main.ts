@@ -38,6 +38,7 @@ import {
   gridFromTable,
   gridToInput,
   gridToSave,
+  headerNames,
   nameProblems,
   namesFromHeadings,
   numberText,
@@ -148,9 +149,9 @@ const pydeaLink = $<HTMLAnchorElement>('pydea-commit');
 pydeaLink.textContent = PYDEA_COMMIT.slice(0, 7);
 pydeaLink.href = `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`;
 
+client.onVersion = (version) => void ($('highs-version').textContent = `HiGHS ${version}`);
 client.ready.then(
-  (version) => {
-    $('highs-version').textContent = `HiGHS ${version}`;
+  () => {
     if (!state.running) status.textContent = 'Ready.';
   },
   (error: Error) => {
@@ -766,6 +767,7 @@ function undoPaste(): void {
   showRunError('');
   table.page = Math.floor(before.firstRow / table.pageSize) + 1;
   table.selectedRows.clear();
+  table.selectedColumns.clear();
   renderTable();
   renderFileName();
   renderWeights();
@@ -779,13 +781,16 @@ const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 /**
  * Pastes cells from this row and column on (pasteCells). A table pasted at the
  * heading of the DMU names replaces the data, as loading a file does, so that
- * the choices follow the headings. Headings alone, also below a title that is
- * left out, don't.
+ * the choices follow the headings. Headings alone, also below blank rows or a
+ * title that are left out, don't.
  */
 async function paste(row: number, column: number, cells: string[][]): Promise<void> {
   const widthOf = (lines: string[][]) => lines.reduce((widest, line) => Math.max(widest, line.length), 0);
   const isTable = (lines: string[][]) => lines.length > 1 && widthOf(lines) > 1;
-  const load = row < 0 && column < 0 && isTable(cells) ? newLoad() : null;
+  const atCorner = row < 0 && column < 0 && isTable(cells);
+  /** As in a file, the first row that isn't blank has the headings. */
+  const fromHeadings = (lines: string[][]) => lines.slice(Math.max(0, lines.findIndex((line) => line.some((text) => pyStrip(text) !== ''))));
+  const load = atCorner && isTable(fromHeadings(cells)) ? newLoad() : null;
   /** Takes away the status that the load of a file can have left, if this paste stopped it. During a run the status is the progress. */
   const clearStatus = () => {
     if (load && !isReplaced(load) && !state.running) status.textContent = 'Ready.';
@@ -806,6 +811,8 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
         cells = below!;
       } else if (discardsLater && !confirmDiscardData()) return clearStatus();
     }
+    // after the question, which gives the rows their numbers among all pasted
+    if (atCorner) cells = fromHeadings(cells);
     const values = valuesOf(cells, row, column);
     let mark = pasteMark(values);
     if (mark === 'ask') {
@@ -1226,7 +1233,11 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   } catch (error) {
     return reportError(error, `Could not read ${paramsFile.name}`);
   }
-  const chosen = withoutData ? null : matchDataFile(loaded, files.filter((f) => f !== paramsFile));
+  const wanted = dataFileName(loaded);
+  const selected = files.filter((f) => f !== paramsFile);
+  // parameters saved for pasted or typed data name no file: the only data file selected with them is theirs
+  const dataFiles = selected.filter((f) => fileExtension(f.name).toLowerCase() !== '.txt');
+  const chosen = withoutData ? null : !wanted && dataFiles.length === 1 ? dataFiles[0] : matchDataFile(loaded, selected);
   /** A later choice took its place. The user knows if it was another parameters file. */
   const replaced = () => {
     if (lastParameters > load.order) return;
@@ -1246,22 +1257,24 @@ async function loadParameters(files: File[], load: Load): Promise<void> {
   let missing: string[] | null = null;
   if (withoutData) params = keepDataFields(loaded, state.params);
   else {
-    const wanted = dataFileName(loaded);
-    const current = state.dataFile && wanted && state.dataFile.name.toLowerCase() === wanted.toLowerCase();
+    const named = chosenNames(loaded);
+    const headings = headerNames(state.grid);
+    // without a name, the data on the page is theirs if it has one of their columns
+    const current = wanted ? state.dataFile?.name.toLowerCase() === wanted.toLowerCase() : !dataFiles.length && named.some((name) => headings.includes(name));
     if (chosen || current) {
       if (chosen) {
         const loading = loadData(chosen, load, false);
         if (lastLoad === load) lastParameters = Math.max(lastParameters, load.order);
         if (!(await loading)) return isReplaced(load) ? replaced() : undefined;
       }
-      params = { ...fitToHeadings(loaded, chosenNames(loaded)), DATA_FILE: chosen ? chosen.name : state.dataFile!.name };
+      params = { ...fitToHeadings(loaded, named), DATA_FILE: chosen ? chosen.name : (state.dataFile?.name ?? '') };
       // not the categorical variable, which normalizeLoaded warns about
       missing = missingFromData(loaded, categoryNames(state.grid));
     } else {
-      showMessage(
-        'warning',
-        `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. To load both, select the parameters file and ${wanted || 'its data file'} together.`,
-      );
+      let help = `To load both, select the parameters file and ${wanted || 'its data file'} together.`;
+      if (!wanted && dataFiles.length) help = "The parameters don't say which of the selected files is theirs. To load both, select the parameters file with only its data file.";
+      else if (!wanted && named.length && headings.some(Boolean)) help = `The data on the page has none of the columns that the parameters name. ${help}`;
+      showMessage('warning', `Cannot load data file: ${loaded.DATA_FILE.trim() || '(none named)'}. Parameters will be loaded without data. ${help}`);
       params = keepDataFields(loaded, state.params);
     }
   }

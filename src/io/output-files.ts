@@ -190,13 +190,14 @@ export interface OutputFileName {
  * asked for; otherwise OUTPUT_FILE's file name decides: .xlsx or .csv (case
  * ignored), or the format asked for when it has no extension. The browser saves to the user's downloads, so the folder
  * part of OUTPUT_FILE is ignored, and pyDEA's `_1`, `_2` suffixes for an
- * existing file are left to the browser (docs/differences.md).
+ * existing file are left to the browser. Pasted or typed data has no file:
+ * the name is then `data_result`, not `_result` (docs/differences.md).
  */
 export function outputFileName(params: Parameters, format: OutputFormat): OutputFileName {
   const output = params.OUTPUT_FILE;
   let name: string;
   if (output.toLowerCase() === 'auto' || pyStrip(output) === '') {
-    const data = baseName(params.DATA_FILE);
+    const data = pyStrip(baseName(params.DATA_FILE)) === '' ? 'data' : baseName(params.DATA_FILE);
     const dot = data.lastIndexOf('.');
     const stem = dot > 0 && data.slice(0, dot).replace(/\./g, '') !== '' ? data.slice(0, dot) : data;
     name = `${stem}_result.${format}`;

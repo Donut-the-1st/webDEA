@@ -129,6 +129,12 @@ export function pasteMark(cells: readonly (readonly string[])[]): DecimalMark | 
   return values.some((text) => /,\d/.test(text)) ? decimalMark(values) : null;
 }
 
+/** Whether a pasted value is a number only if a comma in it is read, as its decimal mark or between its thousands. */
+export function needsComma(text: string): boolean {
+  const mark = pasteMark([[text]]);
+  return text.includes(',') && (mark === 'ask' || typeof valueAsRead(pyStrip(text), mark ?? '.') === 'number');
+}
+
 /** The value to show in the question about the decimal mark (pasteMark is 'ask'). */
 export function decimalExample(cells: readonly (readonly string[])[]): string {
   return valueToAskAbout(strippedCells(cells))!;

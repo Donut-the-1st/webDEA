@@ -4478,6 +4478,26 @@ test.describe('printing', () => {
     });
   }
 
+  test('a column that cannot be used is printed with the reason, as on screen', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,I2,I3,O1\nA,1,x,,1\nB,2,3,,3\n'));
+    await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+    await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+    await page.getByRole('combobox', { name: 'Use O1 as' }).selectOption('Output');
+    // a chosen column that loses its heading and its data
+    await page.locator('input[data-kind="header"][data-column="0"]').fill('');
+    for (const row of [0, 1]) await page.locator(`input[data-kind="cell"][data-row="${row}"][data-column="0"]`).fill('');
+    await page.locator('input[data-kind="cell"][data-row="0"][data-column="3"]').fill('-1');
+    await expect(page.locator('#data-table-wrap .column-problem')).toHaveText(['Run stops: no heading', "Can't use: check its cells", "Can't use: no data", 'Run stops: check its cells']);
+    await startPrinting(page);
+    await expect(page.locator('#print-view thead tr').first().locator('td')).toHaveText([
+      'Input (run stops: no heading)',
+      "Not used (can't use: check its cells)",
+      "Not used (can't use: no data)",
+      'Output (run stops: check its cells)',
+    ]);
+  });
+
   test('a late end of printing does not move a page that is in use again', async ({ page }) => {
     await open(page);
     await page.evaluate(() => window.scrollTo(0, 150));

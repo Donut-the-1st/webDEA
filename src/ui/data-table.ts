@@ -45,6 +45,14 @@ function isUnused(grid: Grid, c: number): boolean {
   return (grid.categories[c] ?? '').trim() === '' && grid.rows.every((_, r) => cell(grid, r, c).trim() === '');
 }
 
+/** The note below a column's "Use as" list, if it can't be used or stops the run. */
+function problemNote(grid: Grid, c: number, role: ColumnUse | null): string | null {
+  const marked = markedProblem(grid, c, role);
+  if (marked) return `Run stops: ${stopText(grid, c, marked).short}`;
+  const problem = role ? null : columnProblem(grid, c);
+  return problem && !isUnused(grid, c) ? `Can't use: ${shortProblem(problem)}` : null;
+}
+
 /** Why a column can't be used: the note below its "Use as" list. */
 export interface Unusable {
   /** The column is chosen, so a run stops. */
@@ -174,8 +182,8 @@ export class DataTable {
     const uses = grid.categories.map((_, c) => {
       const role = roles[c] ?? null;
       const use = role ? role[0]!.toUpperCase() + role.slice(1) : 'Not used';
-      const problem = unusable(grid, c, role);
-      return el('td', { className: 'num' }, problem ? `${use} (${problem.reason})` : use);
+      const note = problemNote(grid, c, role);
+      return el('td', { className: 'num' }, note ? `${use} (${note[0]!.toLowerCase()}${note.slice(1)})` : use);
     });
     const headings = grid.categories.map((name, c) => {
       const letter = grid.fileLetters?.[c];
@@ -266,9 +274,9 @@ export class DataTable {
     );
     const nodes: Node[] = [select];
     // the reason is visible, not only in a tooltip
-    if (stop) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop.full }, `Run stops: ${stop.short}`));
-    else if (unusable && isUnused(this.grid, c)) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
-    else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: unusable }, `Can't use: ${shortProblem(unusable)}`));
+    const text = problemNote(this.grid, c, role);
+    if (text) nodes.push(el('span', { id: `problem-${c}`, className: 'column-problem', title: stop?.full ?? unusable! }, text));
+    else if (unusable) nodes.push(el('span', { id: `problem-${c}`, className: 'visually-hidden' }, unusable));
     return nodes;
   }
 

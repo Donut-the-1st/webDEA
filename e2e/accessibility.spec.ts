@@ -72,4 +72,15 @@ test.describe('the result tables', () => {
     await page.locator('#solution-view').getByRole('tab', { name: 'Parameters', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Parameters', exact: true }).locator('colgroup')).toHaveCount(0);
   });
+
+  test('the box has the name of the table, and the caption says which rows it has', async ({ page }) => {
+    await open(page);
+    await chooseExample(page, 'book1');
+    await expect(status(page)).toHaveText(/^Loaded the example Book1/);
+    await runAndWait(page);
+    const box = page.getByRole('region', { name: 'Efficiency', exact: true });
+    await expect(box.getByRole('table')).toHaveAccessibleName('Rows 1 to 200 of 1000');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(box.getByRole('table')).toHaveAccessibleName('Rows 201 to 400 of 1000');
+  });
 });

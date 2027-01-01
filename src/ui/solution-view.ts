@@ -27,7 +27,10 @@ function bodyCell(cell: ScreenCell | null, column: number, numeric: boolean): HT
 }
 
 /** The table with its rows from `from` up to, but not including, `to`. */
-function drawRows(table: ScreenTable, caption: string, from: number, to: number): HTMLTableElement {
+function drawRows(table: ScreenTable, from: number, to: number): HTMLTableElement {
+  const rows = table.rows.slice(from, to);
+  // not the name of the table, which its box has: a screen reader would say it twice
+  const caption = `Rows ${from + 1} to ${from + rows.length} of ${table.rows.length}`;
   const head = el('thead');
   table.headings.forEach((row, i) => {
     const scope = i < table.headings.length - 1 ? 'colgroup' : 'col';
@@ -37,7 +40,7 @@ function drawRows(table: ScreenTable, caption: string, from: number, to: number)
   const groups = table.headings.length > 1 ? table.headings[0]!.map(({ span }) => el('colgroup', { span })) : [];
   const numeric = table.headings.at(-1)?.map((heading) => heading.numeric) ?? [];
   const body = el('tbody');
-  for (const row of table.rows.slice(from, to)) body.append(el('tr', {}, ...row.map((cell, c) => bodyCell(cell, c, numeric[c] ?? false))));
+  for (const row of rows) body.append(el('tr', {}, ...row.map((cell, c) => bodyCell(cell, c, numeric[c] ?? false))));
   return el('table', { className: 'sheet' }, el('caption', { className: 'visually-hidden' }, caption), ...groups, head, body);
 }
 
@@ -53,7 +56,7 @@ function drawTable(table: ScreenTable, label: string, name: string): Node[] {
   const next = el('button', { type: 'button' }, 'Next page');
   const position = el('span');
   const draw = () => {
-    box.replaceChildren(...notes, drawRows(table, name, (page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE));
+    box.replaceChildren(...notes, drawRows(table, (page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE));
     box.scrollTop = 0;
     previous.disabled = page === 1;
     next.disabled = page === pages;

@@ -3019,6 +3019,19 @@ test.describe('advanced options', () => {
     await expect(non).toHaveAccessibleDescription('');
   });
 
+  test('the table of marks says which columns are inputs and which are outputs', async ({ page }) => {
+    await open(page);
+    await page.locator('#sample').selectOption('page181');
+    await expect(page.locator('#model-inputs')).toHaveText('Doctors, Nurses');
+    await openAdvanced(page);
+    for (const [name, columns] of [['Inputs', ['Doctors', 'Nurses']], ['Outputs', ['Outpatients', 'Inpatients']]] as const) {
+      const group = section(page).getByRole('rowgroup', { name, exact: true });
+      await expect(group.locator('th[scope="rowgroup"]')).toHaveText(name);
+      await expect(group.locator('th[scope="rowgroup"]')).toBeVisible();
+      await expect(group.locator('th[scope="row"]')).toHaveText([...columns]);
+    }
+  });
+
   test('at 320 pixels the open section fits', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await open(page);

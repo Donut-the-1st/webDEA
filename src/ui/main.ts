@@ -702,11 +702,13 @@ function renderCategoryLists(): void {
     const names = parameterList(state.params[role === 'input' ? 'INPUT_CATEGORIES' : 'OUTPUT_CATEGORIES']);
     const none = `None. Choose ${role === 'input' ? 'Input' : 'Output'} in the Use column as row above a column of the data table.`;
     $(role === 'input' ? 'model-inputs' : 'model-outputs').textContent = names.length ? names.join(', ') : none;
+    const heading = el('tr', {}, el('th', { scope: 'rowgroup', colspan: 3, id: `${role}-marks` }, role === 'input' ? 'Inputs' : 'Outputs'));
     if (!names.length) {
-      container.replaceChildren(el('tr', {}, el('td', { className: 'muted none', colspan: 3 }, none)));
+      container.replaceChildren(heading, el('tr', {}, el('td', { className: 'muted none', colspan: 3 }, none)));
       continue;
     }
     container.replaceChildren(
+      heading,
       ...names.map((name) =>
         el(
           'tr',

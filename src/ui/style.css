@@ -141,7 +141,8 @@ table.data label.select-column, table.data label.select-all { display: inline-fl
 
 table.categories { width: 100%; }
 table.categories th, table.categories td { padding: 0.2rem 0.4rem; border-bottom: 1px solid var(--border); text-align: center; font-size: 0.9rem; }
-table.categories th[scope='row'], table.categories thead th:first-child, table.categories td.none { text-align: left; }
+table.categories th[scope='row'], table.categories thead th:first-child, table.categories td.none, table.categories th[scope='rowgroup'] { text-align: left; }
+table.categories th[scope='rowgroup'] { color: var(--muted); font-weight: 400; }
 /* the names get the room that the other columns leave, and a long one is broken */
 table.categories thead th:first-child { width: 100%; }
 table.categories th[scope='row'] { overflow-wrap: anywhere; }

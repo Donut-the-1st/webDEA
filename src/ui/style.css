@@ -102,7 +102,7 @@ input:disabled + * , label:has(input:disabled) { color: var(--muted); }
 
 .toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem; }
 .toolbar .sep { width: 0.5rem; }
-.file-name { margin: 0.25rem 0 0.5rem; font-weight: 600; }
+.file-name { margin: 0.25rem 0 0.5rem; font-weight: 600; overflow-wrap: anywhere; }
 .used-options { margin: 0.25rem 0 0.5rem; overflow-wrap: anywhere; }
 .out-of-date {
   margin: 0.5rem 0; padding: 0.5rem 0.75rem; background: var(--zero-bg);
@@ -167,6 +167,8 @@ table.sheet .num { text-align: right; }
   padding: 0.6rem 1.25rem; background: var(--panel); border-top: 1px solid var(--border); z-index: 5;
 }
 .run-bar progress { width: 14rem; }
+/* a long name of a file or a column is broken */
+#status, .message { overflow-wrap: anywhere; }
 .run-error {
   flex-basis: 100%; display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem;
   background: var(--invalid-bg); color: var(--invalid-text); border-left: 5px solid var(--invalid-text); border-radius: 6px;

@@ -167,3 +167,74 @@ for (const colorScheme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test.describe('at 320 pixels', () => {
+  // no spaces to break a line at
+  const LONG = 'a_data_file_with_a_long_name_and_no_spaces_2026_final.csv';
+  const HEADING = 'Number_of_full_time_doctors_and_nurses_in_all_wards';
+  const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page);
+  });
+
+  test('the page does not scroll sideways on any tab, and the tables do', async ({ page }) => {
+    await openAdvanced(page);
+    await page.locator('#modify-table > summary').click();
+    const load = async (name: string) => {
+      await page.locator('#data-file').setInputFiles({ ...csvFile(`DMU,${HEADING},Patients,Visits\nA,1,3,1\nB,4,1,2\nC,2,2,2\n`), name });
+      await expect(page.locator('#data-file-name')).toHaveText(`File: ${name}`);
+    };
+    await load('first.csv');
+    await page.getByRole('combobox', { name: `Use ${HEADING} as` }).selectOption('Input');
+    await page.getByRole('combobox', { name: 'Use Patients as' }).selectOption('Output');
+    // the message about the kept choices names them
+    await load(LONG);
+    await expect(page.locator('#messages')).toContainText(HEADING);
+    for (const value of ['CRS', 'VRS', 'NIRS', 'NDRS']) await page.locator(`input[name="rts"][value="${value}"]`).check();
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+    const scrollsSideways = (selector: string) => page.locator(selector).filter({ visible: true }).evaluate((box) => box.scrollWidth > box.clientWidth);
+    expect(await scrollsSideways('#data-table-wrap')).toBe(true);
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+
+    await runAndWait(page);
+    await page.locator('input[name="solution-format"][value="csv"]').check();
+    expect(await scrollsSideways('#solution-view .table-wrap')).toBe(true);
+    const tabs = page.locator('#solution-view').getByRole('tab');
+    expect(await tabs.count()).toBeGreaterThanOrEqual(7);
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+    }
+  });
+
+  test('the links below the page are in view above the run bar when they have the focus', async ({ page }) => {
+    const links = page.locator('footer a');
+    expect(await links.count()).toBeGreaterThan(0);
+    const check = async () => {
+      for (const link of await links.all()) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await link.focus();
+        const bar = (await page.locator('.run-bar').boundingBox())!;
+        // a link can go over two lines
+        await expect
+          .poll(async () => {
+            const box = (await link.boundingBox())!;
+            return box.y >= 0 && box.y + box.height <= bar.y;
+          })
+          .toBe(true);
+      }
+    };
+    await check();
+    // an error makes the bar taller, and the page then leaves more room for it
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#run-error')).not.toHaveText('');
+    await expect
+      .poll(() => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) - document.querySelector('.run-bar')!.getBoundingClientRect().height))
+      .toBeCloseTo(0, 0);
+    await check();
+  });
+});

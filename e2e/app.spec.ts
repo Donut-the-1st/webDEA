@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -4320,6 +4321,44 @@ test.describe('printing', () => {
     page.evaluate(() => [...document.querySelectorAll('button, input, select, textarea, progress, a, .run-bar')].filter((e) => e.getClientRects().length).length);
   const pagesOf = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
 
+  /** The text of each page of a PDF made by Chromium, without spaces: its glyphs, turned into characters by the table that each font has for copying. */
+  function textOfPages(pdf: Buffer): string[] {
+    const objects = new Map([...pdf.toString('latin1').matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/g)].map((m) => [m[1]!, m[2]!]));
+    const reference = (object: string, key: string) => object.match(new RegExp(`/${key}\\s+(\\d+) 0 R`))![1]!;
+    const stream = (id: string) => {
+      const object = objects.get(id)!;
+      const start = object.indexOf('stream\n') + 7;
+      return inflateSync(Buffer.from(object.slice(start, object.lastIndexOf('endstream')), 'latin1')).toString('latin1');
+    };
+    const fonts = new Map<string, Map<string, string>>();
+    const fontOf = (id: string) => {
+      if (fonts.has(id)) return fonts.get(id)!;
+      const table = stream(reference(objects.get(id)!, 'ToUnicode'));
+      const font = new Map<string, string>();
+      const hex = (code: number) => code.toString(16).padStart(4, '0').toUpperCase();
+      for (const [, block] of table.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+        for (const [, glyph, text] of block!.matchAll(/<(\w+)> <(\w{4})/g)) font.set(glyph!, String.fromCharCode(parseInt(text!, 16)));
+      }
+      for (const [, block] of table.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+        for (const [, first, last, text] of block!.matchAll(/<(\w+)> <(\w+)> <(\w{4})>/g)) {
+          for (let g = parseInt(first!, 16); g <= parseInt(last!, 16); g++) font.set(hex(g), String.fromCharCode(parseInt(text!, 16) + g - parseInt(first!, 16)));
+        }
+      }
+      fonts.set(id, font);
+      return font;
+    };
+    return [...objects.values()].filter((object) => /\/Type\s*\/Page\b/.test(object)).map((object) => {
+      const names = new Map([...object.matchAll(/\/(F\d+) (\d+) 0 R/g)].map((m) => [m[1]!, m[2]!]));
+      let font = new Map<string, string>();
+      let text = '';
+      for (const [, name, glyphs] of stream(reference(object, 'Contents')).matchAll(/\/(F\d+) [\d.]+ Tf|<([0-9A-Fa-f]+)>/g)) {
+        if (name) font = fontOf(names.get(name)!);
+        else text += glyphs!.match(/.{4}/g)!.map((glyph) => font.get(glyph.toUpperCase()) ?? '?').join('');
+      }
+      return text.replace(/\s/g, '');
+    });
+  }
+
   async function solveBook1(page: Page): Promise<void> {
     await open(page);
     await chooseExample(page, 'book1');
@@ -4355,7 +4394,12 @@ test.describe('printing', () => {
 
     // only Chromium makes a PDF from a test
     if (browserName !== 'chromium') return;
-    expect(pagesOf(await page.pdf({ format: 'A4' }))).toBeGreaterThan(10);
+    const pdf = await page.pdf({ format: 'A4' });
+    expect(pagesOf(pdf)).toBeGreaterThan(10);
+    // the headings are on every page
+    const texts = textOfPages(pdf);
+    expect(texts).toHaveLength(pagesOf(pdf));
+    for (const [i, text] of texts.entries()) expect(text, `page ${i + 1}`).toMatch(/InputorientationDMUVRS\d/);
     expect(await names()).toEqual(before);
     await expect(tableBox(page)).toBeFocused();
     expect(await tableBox(page).evaluate((box) => box.scrollTop)).toBe(300);

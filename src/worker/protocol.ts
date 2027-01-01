@@ -31,6 +31,12 @@ export interface RunResult {
 
 export type WorkerRequest = { [T in RequestType]: { id: number; type: T } & Requests[T]['request'] }[RequestType];
 
+/** The page's first message to every worker: HiGHS's compiled module. It has no answer but `ready` or `loadError`. */
+export interface WorkerInit {
+  type: 'init';
+  module: WebAssembly.Module;
+}
+
 export type WorkerMessage =
   | { type: 'ready'; highsVersion: string }
   | { type: 'loadError'; message: string }

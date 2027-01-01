@@ -1,22 +1,29 @@
 /**
  * Reads data files, runs DEA models and writes files off the main thread.
  * HiGHS solves synchronously, so the page cancels a run by terminating this
- * worker and starting a new one (see src/ui/solver-client.ts).
+ * worker and starting a new one (see src/ui/solver-client.ts). The page starts
+ * it from a Blob, so it must not download anything or use relative addresses.
  */
 import { DeaError, runDea } from '../core/index.ts';
 import { dataFileBytes, readDataFile, solutionFile, solutionSheets, xlsxSheetNames } from '../io/index.ts';
 import { createBrowserHighs } from '../solver/browser.ts';
 import type { Highs } from '../solver/index.ts';
-import type { Requests, RequestType, WorkerMessage, WorkerRequest } from './protocol.ts';
+import type { Requests, RequestType, WorkerInit, WorkerMessage, WorkerRequest } from './protocol.ts';
 
 const post = (message: WorkerMessage, transfer: Transferable[] = []) => self.postMessage(message, { transfer });
 
-let highsReady: Promise<Highs> = createBrowserHighs();
+/** HiGHS's compiled module and the runtime made from it, both set by `init`, which comes before any request. */
+let highsModule: WebAssembly.Module;
+let highsReady: Promise<Highs>;
 
-highsReady.then(
-  (highs) => post({ type: 'ready', highsVersion: `${highs.version.string} (${highs.version.gitHash})` }),
-  (error: unknown) => post({ type: 'loadError', message: `Could not load HiGHS: ${String(error)}` }),
-);
+function init(message: WorkerInit): void {
+  highsModule = message.module;
+  highsReady = createBrowserHighs(highsModule);
+  highsReady.then(
+    (highs) => post({ type: 'ready', highsVersion: `${highs.version.string} (${highs.version.gitHash})` }),
+    (error: unknown) => post({ type: 'loadError', message: `Could not load HiGHS: ${String(error)}` }),
+  );
+}
 
 type Handlers = { [T in RequestType]: (request: Requests[T]['request'], id: number) => Promise<Requests[T]['response']> };
 
@@ -47,7 +54,8 @@ const handlers: Handlers = {
   dataFile: ({ fileName, table, sheet, existing }) => dataFileBytes(fileName, table, sheet, existing),
 };
 
-self.addEventListener('message', async (event: MessageEvent<WorkerRequest>) => {
+self.addEventListener('message', async (event: MessageEvent<WorkerInit | WorkerRequest>) => {
+  if (event.data.type === 'init') return init(event.data);
   const { id, type, ...request } = event.data;
   try {
     const handler = handlers[type] as (request: unknown, id: number) => Promise<unknown>;
@@ -56,7 +64,7 @@ self.addEventListener('message', async (event: MessageEvent<WorkerRequest>) => {
     post({ type: 'done', id, response }, transfer as Transferable[]);
   } catch (error) {
     // an aborted Wasm module must not be used again: load a new runtime
-    if (error instanceof WebAssembly.RuntimeError) highsReady = createBrowserHighs();
+    if (error instanceof WebAssembly.RuntimeError) highsReady = createBrowserHighs(highsModule);
     post({
       type: 'failed',
       id,

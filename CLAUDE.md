@@ -71,7 +71,7 @@ node scripts/bench.ts env_book1 3               # timing on Book1
   - `radial.ts`: `solveEnvelopment`/`solveMultiplier`, the option-free radial models the worker uses (wrappers over `models.ts`).
   - `checks.ts`: `checkRadialResult` and `checkMultiplierWeights`, solver-independent validity checks of weights and lambdas.
   - `data.ts`: data and result types, pyDEA's DMU-code order and name order, score normalisation.
-- `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, `problem.ts` has `LpProblem` (a PuLP-like LP with named variables and constraints, on which the models are written), and `browser.ts` loads it in a browser with the right `.wasm` URL.
+- `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, `problem.ts` has `LpProblem` (a PuLP-like LP with named variables and constraints, on which the models are written), and `browser.ts` makes it in the worker from the module that the page compiled.
 - `src/io/`: files, pure TypeScript with no DOM (it runs in Node, the worker and the page).
   - `read-data.ts`: `readDataFile` (xlsx with read-excel-file, csv), pyDEA's read_data rules for headers, DMU names and values, and `tableToData` (clear messages for bad cells). It asks nothing itself: the table it returns says what has to be asked, a first row that looks like a title (`titleGuess`) and a semicolon file whose decimal mark isn't clear (`decimalQuestion`). The page asks and reads the file again with the answers (`readDataFile` in `main.ts`). The page also takes from here pyDEA's messages about headings, titles and DMU names. `text.ts`: decoding (UTF-8, else Windows-1252) and `readPythonCsv`, a port of Python's csv reader (not a csv library: malformed quoting must read as in pyDEA).
   - `params-file.ts`: pyDEA's parameters text file, and DATA_FILE as a file name to ask for.
@@ -92,7 +92,7 @@ Keep the core free of UI concerns. Long-running work must never run on the main 
 
 ## Solver
 
-- **Every solve goes through one wrapper in `src/solver/`**: `ReusableLp` in `lp.ts`, the equivalent of pyDEA's `dea_utils.solve_lp()`. Nothing else imports `highs`.
+- **Every solve goes through one wrapper in `src/solver/`**: `ReusableLp` in `lp.ts`, the equivalent of pyDEA's `dea_utils.solve_lp()`. Nothing else imports `highs` (`src/ui/solver-client.ts` imports only the address of its `.wasm` file).
 - `highs` is pinned to **1.16.1**, which embeds the same HiGHS build as pyDEA's highspy 1.16.1 (git hash ae2dc9e). Replaying pyDEA's HiGHS calls in it gives bit-identical results (decision 0001). A solver update can change which of several optimal solutions (weights, lambdas, duals) is returned. Change the pin only together with pyDEA's highspy pin, after rerunning the replay and the reference comparison. Dependabot is told to ignore `highs`.
 - The wrapper is responsible for:
   - converting maximisation to minimisation so dual signs are consistent (as pyDEA's `_DEASolver` does)
@@ -132,9 +132,9 @@ The parity checklist (phase 2) lives in `docs/parity.md`. Keep it current as fea
 
 ## Browser and deployment
 
-- The site must work under the GitHub Pages base path (`/<repo>/`), including loading the `.wasm` file from the worker.
-- Large runs must stay responsive: progress updates from the worker, and a working Cancel button. HiGHS solves synchronously, so a busy worker can't read a cancel message, and `SharedArrayBuffer` needs COOP/COEP headers that GitHub Pages can't send. Cancel therefore terminates the worker and starts a new one (`src/ui/solver-client.ts`).
-- The worker loads `highs.wasm` through `import wasmUrl from 'highs/runtime?url'` (`src/solver/browser.ts`), which Vite emits as a hashed asset under the base path.
+- The site must work under the GitHub Pages base path (`/<repo>/`), including the worker and the `.wasm` file.
+- Large runs must stay responsive: progress updates from the worker, and a working Cancel button. HiGHS solves synchronously, so a busy worker can't read a cancel message, and `SharedArrayBuffer` needs COOP/COEP headers that GitHub Pages can't send. Cancel therefore terminates the worker and starts a new one (`src/ui/solver-client.ts`). The page downloads the worker's script and `highs.wasm` once and keeps them in memory (a Blob URL and the compiled module), and every worker starts from those copies, so saving and running work after Cancel without a connection or after the site was updated. A failed download isn't kept: the next request tries again. Requests wait for the download, and Cancel rejects those too.
+- The page gets the address of `highs.wasm` from `import wasmUrl from 'highs/runtime?url'`, which Vite emits as a hashed asset under the base path, and sends the compiled module to each worker in its first message (`init`). The worker makes HiGHS from it with `instantiateWasm` (`src/solver/browser.ts`; highs-js 1.16.1 ignores `wasmBinary` and `wasmModule`), and again after a Wasm abort. The worker runs from a Blob, so it must not download anything, use relative addresses or import other chunks. In development it starts from its own address, because a Blob can't import Vite's modules.
 - Supported browsers: current Chrome, Edge, Firefox and Safari, unless the decision record says otherwise. The user requires at least Firefox and Chrome. `e2e/` runs in Chromium, Firefox and WebKit.
 - Accessibility: follow the Web Accessibility Standard 1.2 and Web Usability Standard 1.4 where possible (the user's answer in the project plan): labels on every control, keyboard use (ARIA tabs, dialogs), messages announced, and colour never the only cue.
 - csv output has two styles: pyDEA's text (`pyDeaCsvField`: quoted, with a formula guard), and "safe for spreadsheets" (`safeCsvText`), which also guards formulas after spaces or in full-width characters and which the page offers first. xlsx stores text as text, so it is safe as it is.

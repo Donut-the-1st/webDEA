@@ -149,9 +149,9 @@ const pydeaLink = $<HTMLAnchorElement>('pydea-commit');
 pydeaLink.textContent = PYDEA_COMMIT.slice(0, 7);
 pydeaLink.href = `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`;
 
+client.onVersion = (version) => void ($('highs-version').textContent = `HiGHS ${version}`);
 client.ready.then(
-  (version) => {
-    $('highs-version').textContent = `HiGHS ${version}`;
+  () => {
     if (!state.running) status.textContent = 'Ready.';
   },
   (error: Error) => {

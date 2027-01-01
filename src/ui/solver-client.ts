@@ -68,6 +68,8 @@ export class SolverClient {
   private pending = new Map<number, Pending>();
   /** Resolves with the HiGHS version once the first worker has loaded it; rejects if it can't. */
   readonly ready: Promise<string>;
+  /** Called with the HiGHS version each time a worker has loaded it, also after `ready` was rejected. */
+  onVersion: (version: string) => void = () => {};
   private resolveReady!: (version: string) => void;
   private rejectReady!: (error: Error) => void;
 
@@ -158,6 +160,7 @@ export class SolverClient {
     switch (message.type) {
       case 'ready':
         this.filesWork = true;
+        this.onVersion(message.highsVersion);
         this.resolveReady(message.highsVersion);
         break;
       case 'loadError':

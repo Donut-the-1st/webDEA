@@ -2492,6 +2492,17 @@ for (const [what, files] of [['worker', /solver\.worker.*\.js/], ['solver', /\.w
   });
 }
 
+test('the version of the solver is shown once a later download worked', async ({ page }) => {
+  await page.route(/\.wasm/, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+  await page.goto('./');
+  await expect(page.locator('#messages')).toContainText('The solver could not be loaded');
+  await page.unroute(/\.wasm/);
+  await chooseExample(page, 'page181');
+  await expect(page.locator('#status')).toHaveText(/^Loaded the example Hospitals/);
+  await runAndWait(page);
+  await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\.\d+\.\d+ \(ae2dc9e/);
+});
+
 test('the solver loads when the server gives its file another type', async ({ page }) => {
   await page.route(/\.wasm/, async (route) => {
     const response = await route.fetch();

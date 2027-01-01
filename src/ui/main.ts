@@ -14,6 +14,7 @@ import { chosenCategories, describeRestrictionProblems, describeUnusableRestrict
 import type { RestrictionKind } from '../core/restrictions.ts';
 import type { DeaData } from '../core/data.ts';
 import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.ts';
+import { BUILD, PYDEA_COMMIT } from '../version.ts';
 import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
 import { DataTable, describeUnusable, unusable } from './data-table.ts';
 import type { Unusable } from './data-table.ts';
@@ -141,6 +142,11 @@ const status = $<HTMLSpanElement>('status');
 
 const mainTabs = setUpTabs($('tab-data').parentElement!);
 setUpTabs($('tab-params').parentElement!);
+
+$('webdea-version').textContent = `${BUILD.date} (${BUILD.commit})`;
+const pydeaLink = $<HTMLAnchorElement>('pydea-commit');
+pydeaLink.textContent = PYDEA_COMMIT.slice(0, 7);
+pydeaLink.href = `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`;
 
 client.ready.then(
   (version) => {

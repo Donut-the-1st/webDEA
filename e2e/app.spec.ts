@@ -13,6 +13,7 @@ import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
+import { PYDEA_COMMIT } from '../src/version.ts';
 import { chooseExample, csvFile, open, openAdvanced, paste, runAndWait } from './page.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -29,6 +30,16 @@ const NOTICE = "Some of the weight restrictions can't be used. Run stops until t
 test('HiGHS loads in the worker under the Pages base path', async ({ page }) => {
   await open(page);
   await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\.\d+\.\d+ \(ae2dc9e/);
+});
+
+test('the foot of the page shows which versions of webDEA and pyDEA are used', async ({ page }) => {
+  await open(page);
+  const footer = page.locator('footer');
+  const pydea = PYDEA_COMMIT.slice(0, 7);
+  await expect(footer).toContainText(new RegExp(`webDEA \\d{4}-\\d\\d-\\d\\d \\([0-9a-f]{7}\\),\\s+matching pyDEA ${pydea}\\.\\s+Solver: HiGHS 1\\.\\d+\\.\\d+ \\(ae2dc9e`));
+  await expect(footer.getByRole('link', { name: pydea, exact: true })).toHaveAttribute('href', `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`);
+  await expect(footer.getByRole('link', { name: 'pyDEA', exact: true })).toHaveAttribute('href', 'https://github.com/Donut-the-1st/pyDEA');
+  await expect(footer.getByRole('link', { name: 'webDEA', exact: true })).toHaveAttribute('href', 'https://github.com/Donut-the-1st/webDEA');
 });
 
 test('a reference case loaded with its data matches pyDEA', async ({ page }) => {

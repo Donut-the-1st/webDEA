@@ -215,7 +215,7 @@ function cellName(cell: string | number | boolean | Date): Name {
  * one filled cell and a later row has at least three. The first row below it
  * with at least two filled cells is offered as the headings.
  */
-function findTitle(grid: Cell[][]): TitleGuess | undefined {
+export function findTitle(grid: Cell[][]): TitleGuess | undefined {
   const rows = grid.flatMap((row, index) => {
     const filled = filledColumns(row);
     return filled.length ? [{ cells: filled.map((column) => cellName(row[column]!)), line: index + 1 }] : [];
@@ -308,17 +308,20 @@ export function describeBlankHeadings(table: DataTable): string[] {
   return table.categories.flatMap((category, i) => (category === '' ? [blankHeadingMessage(columnLetter(table.columns[i]!))] : []));
 }
 
+/** What a message about a title says after the row, by where the cells are from. */
+const ROWS_OF = { file: '', paste: ' of the pasted cells' };
+
 /** pyDEA's describe_title, as its window asks it. */
-export function describeTitle({ title, titleRow, headingRow, headings }: TitleGuess): string {
-  return `Row ${titleRow} looks like a title: ${title}. Use row ${headingRow} as the headings? Row ${headingRow} has: ${headings.join(', ')}.`;
+export function describeTitle({ title, titleRow, headingRow, headings }: TitleGuess, source: keyof typeof ROWS_OF = 'file'): string {
+  return `Row ${titleRow}${ROWS_OF[source]} looks like a title: ${title}. Use row ${headingRow} as the headings? Row ${headingRow} has: ${headings.join(', ')}.`;
 }
 
 /** pyDEA's describe_left_out_rows: what was left out when the headings below a title were used. */
-export function describeLeftOutRows({ titleRow, headingRow }: TitleGuess): string {
+export function describeLeftOutRows({ titleRow, headingRow }: TitleGuess, source: keyof typeof ROWS_OF = 'file'): string {
   const last = headingRow - 1;
   return last === titleRow
-    ? `Row ${last}, above the headings, was left out. Saved data will not include it.`
-    : `Rows ${titleRow} to ${last}, above the headings, were left out. Saved data will not include them.`;
+    ? `Row ${last}${ROWS_OF[source]}, above the headings, was left out. Saved data will not include it.`
+    : `Rows ${titleRow} to ${last}${ROWS_OF[source]}, above the headings, were left out. Saved data will not include them.`;
 }
 
 /** A semicolon file's table, with decimal commas or points (docs/differences.md). */

@@ -7,7 +7,7 @@
  * The parameters are the single source of truth for the options, as in
  * pyDEA: every control changes them, and the page shows them.
  */
-import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
+import { blankHeadingMessage, describeBlankHeadings, describeLeftOutRows, describeTitle, findTitle, formatParameters, unsavableParameters, matchDataFile, dataFileName, readParametersFile, fileExtension, detectFileFormat, readNumber } from '../io/index.ts';
 import type { CsvStyle, DataTable as FileTable, DecimalMark, OutputSheet, TitleGuess } from '../io/index.ts';
 import { CATEGORY_AND_DATA_PARAMETERS, parameterList, pyStrip } from '../core/params.ts';
 import { chosenCategories, describeRestrictionProblems, describeUnusableRestrictions, renameCategories } from '../core/restrictions.ts';
@@ -527,8 +527,8 @@ async function readDataFile(file: File, load: Load): Promise<{ table: FileTable;
 }
 
 /** Asks whether the headings below a title should be used (pyDEA's ask_about_title). */
-async function askAboutTitle(guess: TitleGuess, signal: AbortSignal): Promise<'yes' | 'no' | 'cancel'> {
-  $('title-question').textContent = describeTitle(guess);
+async function askAboutTitle(guess: TitleGuess, signal: AbortSignal, source?: 'paste'): Promise<'yes' | 'no' | 'cancel'> {
+  $('title-question').textContent = describeTitle(guess, source);
   return (await openDialog($<HTMLDialogElement>('title-dialog'), signal)) as 'yes' | 'no' | 'cancel';
 }
 
@@ -717,12 +717,27 @@ const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
  * the choices follow the headings.
  */
 async function paste(row: number, column: number, cells: string[][]): Promise<void> {
-  const width = cells.reduce((widest, line) => Math.max(widest, line.length), 0);
+  const widthOf = (lines: string[][]) => lines.reduce((widest, line) => Math.max(widest, line.length), 0);
+  let width = widthOf(cells);
   const load = row < 0 && column < 0 && cells.length > 1 && width > 1 ? newLoad() : null;
+  /** A question was not answered: nothing is pasted. */
+  const cancelled = () => {
+    // the load of a file that this one stopped can have left its status
+    if (load && !isReplaced(load)) status.textContent = 'Ready.';
+  };
+  let leftOut: TitleGuess | undefined;
   try {
     if (load) {
       if (!confirmDiscardData()) return;
       startLoad(load);
+      const guess = findTitle(cells);
+      const answer = guess && (await askAboutTitle(guess, load.stop.signal, 'paste'));
+      if (answer === 'cancel') return cancelled();
+      if (answer === 'yes') {
+        leftOut = guess!;
+        cells = cells.slice(leftOut.headingRow - 1);
+        width = widthOf(cells);
+      }
     }
     const values = valuesOf(cells, row, column);
     let mark = pasteMark(values);
@@ -730,11 +745,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
       pasteQuestion = load?.stop ?? new AbortController();
       mark = await chooseDecimalMark(decimalExample(values), pasteQuestion.signal, 'paste');
       pasteQuestion = null;
-      if (!mark) {
-        // the load of a file that this one stopped can have left its status
-        if (load && !isReplaced(load)) status.textContent = 'Ready.';
-        return;
-      }
+      if (!mark) return cancelled();
     }
     const block = readBlock(cells, row, column, mark);
     const before = stateBeforePaste(row, column);
@@ -742,6 +753,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
     if (load) {
       useGrid(gridFromCells(block), null, true, 'the pasted table');
       markDataModified();
+      if (leftOut) showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
       showHeadingWarning(unheadedLetters(state.grid).map(blankHeadingMessage));
       status.textContent = `Pasted a table: ${dataRowIndices(state.grid).length} DMUs.`;
     } else pasteBlock(row, column, block, width);

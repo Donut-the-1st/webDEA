@@ -3739,6 +3739,50 @@ test.describe('pasting from Excel', () => {
     await expect(headerInput(page, 0)).toHaveValue('X');
   });
 
+  test('a title above the headings of a whole table asks, before the decimal mark, and Cancel pastes nothing', async ({ page }) => {
+    const title = page.getByRole('dialog', { name: 'Title above the headings' });
+    const TITLED = 'Survey 2019\r\nDMU\tStaff\tOut\r\nA\t1\t2\r\n';
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    await paste(page, corner(page), TITLED);
+    await expect(title).toContainText('Row 1 of the pasted cells looks like a title: Survey 2019. Use row 2 as the headings? Row 2 has: DMU, Staff, Out.');
+    await title.getByRole('button', { name: 'Cancel' }).click();
+    await expect(title).toBeHidden();
+    await expect(fileName(page)).toHaveText('File: data.csv');
+    await expect(headerInput(page, 1)).toHaveValue('Beds');
+    await expect(pasted(page)).toBeEmpty();
+
+    await paste(page, corner(page), TITLED);
+    await title.getByRole('button', { name: 'Yes' }).click();
+    await expect(pasted(page)).toContainText('Pasted 2 rows and 3 columns.');
+    await expect(inputs(page)).toHaveText(['Staff']);
+    await expect(useAs(page, 0)).toHaveValue('input');
+    expect(await tableTexts(page)).toEqual([['DMU', 'Staff', 'Out'], ['A', '1', '2']]);
+    const leftOut = 'Warning: Row 1 of the pasted cells, above the headings, was left out. Saved data will not include it.×';
+    await expect(page.locator('#messages .message')).toHaveText(['Note: Kept your choices for Staff.×', leftOut]);
+    await undo(page).click();
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+    await expect(headerInput(page, 1)).toHaveValue('Beds');
+
+    // as Excel copies it, with the blank cells beside the title, and a value to ask about
+    await paste(page, corner(page), 'Survey 2019\t\t\r\n\t\t\r\nDMU\tStaff\tOut\r\nA\t1,234\t2\r\n');
+    await title.getByRole('button', { name: 'Yes' }).click();
+    await expect(title).toBeHidden();
+    await expect(dialog(page)).toContainText('In the pasted cells, is 1,234');
+    await dialog(page).getByRole('button', { name: /^Point/ }).click();
+    await expect(cellInput(page, 0, 0)).toHaveValue('1234');
+    await expect(page.locator('#messages')).toContainText('Rows 1 to 2 of the pasted cells, above the headings, were left out.');
+  });
+
+  test('No to the question about a title uses its row as the headings', async ({ page }) => {
+    await open(page);
+    await paste(page, corner(page), 'Survey 2019\nDMU\tStaff\tOut\nA\t1\t2\n');
+    await page.locator('#title-dialog').getByRole('button', { name: 'No' }).click();
+    await expect(pasted(page)).toContainText('Pasted 3 rows and 3 columns.');
+    expect(await tableTexts(page)).toEqual([['Survey 2019', '', ''], ['DMU', 'Staff', 'Out'], ['A', '1', '2']]);
+    await expect(page.locator('#messages .heading-warning > div')).toHaveCount(2);
+  });
+
   test('5,000 rows and 10 columns', async ({ page }) => {
     await open(page);
     const rows = Array.from({ length: 5000 }, (_, r) => [`D${r}`, ...Array.from({ length: 10 }, (_, c) => r + c + 1)].join('\t'));

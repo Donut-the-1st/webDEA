@@ -140,7 +140,7 @@
         <li>The first row has the headings, and the first column has the names of the DMUs.</li>
         <li>Each DMU has one row and a name of its own. Each column has a heading of its own.</li>
         <li>The values are numbers that are zero or more, without units such as kg or $.</li>
-        <li>Leave out rows with totals or averages. webDEA can't tell them from DMUs, so it would compare them with the others.</li>
+        <li>Leave out rows with totals, averages or notes. webDEA can't tell them from DMUs, so it would compare a total or an average with the others, and can list a note as a DMU that was left out.</li>
         <li>If a csv file has semicolons between the values, leave commas out of the title and the headings. Otherwise webDEA can take the commas for the separators.</li>
       </ul>
 
@@ -254,7 +254,7 @@
         <dd>
           <p><strong>Leave DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
           <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input is still left out, and so is one that lacks an input and has 0 for all its others, not counting non-discretionary ones. The same goes for outputs.</p>
-          <p>A DMU that lacks an input can't be a peer of one that has it, which can raise the scores of DMUs with no missing values. For an input that a DMU really doesn't have, neither an empty cell nor a 0 is a full answer. With an empty cell, the DMU gets no credit for doing without the input. With a 0, only DMUs that also have a 0 can be its peers, so it can score 1 whatever its other values are.</p>
+          <p>A DMU that lacks an input can't be a peer of one that has it, which can raise the scores of DMUs with no missing values. For an input that a DMU really doesn't have, neither an empty cell nor a 0 is a full answer. With an empty cell, the DMU gets no credit for doing without the input. With a 0, and without weight restrictions or a multiplier tolerance above 0, only DMUs that also have a 0 can be its peers, so it can score 1 whatever its other values are.</p>
         </dd>
         <dt><strong>Non-discretionary</strong></dt>
         <dd>Marks a column that the DMUs can't control, such as the number of people who live nearby. The score doesn't ask a DMU to change it, but it still counts in the comparison.</dd>
@@ -363,14 +363,14 @@
         <dt><strong>xlsx</strong></dt>
         <dd>An Excel workbook with a sheet for each tab. Numbers have up to 16 digits.</dd>
         <dt><strong>csv (zip file)</strong></dt>
-        <dd>A zip file with a text file for each tab. Numbers have six decimals, so a very small one becomes 0. Under <strong>csv style</strong>, <strong>Safe for spreadsheets</strong> also stops some unusual names from running as formulas, and <strong>pyDEA format (unchanged)</strong> writes the files exactly as pyDEA does.</dd>
+        <dd>A zip file with a text file for each tab. Numbers have six decimals, so a very small one becomes 0. Under <strong>csv style</strong>, <strong>Safe for spreadsheets</strong>, which is chosen at first, also stops some unusual names from running as formulas, and <strong>pyDEA format (unchanged)</strong> writes the files exactly as pyDEA does.</dd>
       </dl>
       <p>On each sheet the models are below each other. Some sheets have a longer name than their tab, for example InputOutputWeights for <strong>Weights</strong>.</p>
       <p><strong>Copy table</strong> copies the table that is open, with all its rows, so that you can paste it into Excel. Excel can change what you paste:</p>
       <ul>
         <li>A name such as 001 becomes 1, and 1-2 becomes a date.</li>
         <li>Text that looks like a formula, such as =1+1 or -x, gets an apostrophe in front so that Excel doesn't run it. The apostrophe shows in the cell: '=1+1.</li>
-        <li>Excel keeps 15 digits of a number.</li>
+        <li>Numbers are copied with all their digits, not only the six decimals shown, but Excel keeps 15 of them.</li>
         <li>An Excel that uses decimal commas can read 1.234 as 1234.</li>
       </ul>
       <p>If any of this matters, save an xlsx file instead.</p>

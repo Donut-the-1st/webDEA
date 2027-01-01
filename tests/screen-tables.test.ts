@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { lpStatusText, makeParameters, runDea } from '../src/core/index.ts';
 import type { Parameters, RunOutcome } from '../src/core/index.ts';
-import { readDataFile, sheetCells, solutionSheets, tableToData } from '../src/io/index.ts';
+import { formatCell, readDataFile, sheetCells, solutionSheets, tableToData } from '../src/io/index.ts';
 import type { InputData, OutputSheet, SheetSection } from '../src/io/index.ts';
 import { createHighs } from '../src/solver/index.ts';
 import type { Highs } from '../src/solver/index.ts';
@@ -167,6 +167,19 @@ describe.each(referenceCases().filter((c) => !isErrorCase(c)))('each number on s
     }
   });
 
+  test('a number that six decimals show is shown as in the csv files', () => {
+    const { sheets } = result;
+    const tables = [efficiencyTable(sheets), ...sheets.flatMap((s) => (s.name === 'EfficiencyScores' ? [] : (s.sections ?? []).map((section) => modelTable(s, section))))];
+    const different: string[] = [];
+    for (const table of tables) {
+      for (const cell of table.rows.flat()) {
+        const text = cell && formatCell(cell.value, cell.kind);
+        if (cell && text !== '0.000000' && text !== '-0.000000' && screenText(cell) !== text) different.push(`${text}: ${screenText(cell)}`);
+      }
+    }
+    expect(different).toEqual([]);
+  });
+
   test('Parameters', () => {
     const sheet = sheetOf(result.sheets, 'Parameters');
     const table = parametersTable(sheet);
@@ -287,6 +300,8 @@ test('a small number is noise only beside much larger values of the same categor
   const targets = ['DMU', 'Category', 'Original', 'Target', 'Radial', 'Non-radial'];
   expect(oneRow('Targets', targets, ['A', 'I1', 0.5, 0.5, 0, 3.2e-7])).toEqual(['A', 'I1', '0.500000', '0.500000', '0.000000', '3.2e-7']);
   expect(oneRow('Targets', targets, ['A', 'I1', 500, 500, 0, -3.2e-7])!.at(-1)).toBe('0.000000');
+  // but never a number that six decimals show, as in Book1
+  expect(oneRow('Targets', targets, ['A', 'Out', 31397927, 31397927, 0, 0.0000012740492820739746])!.at(-1)).toBe('0.000001');
   // the score and the categorical value are not in the category's units
   expect(oneRow('Targets', [...targets, 'Categorical: X'], [1, 'I1', 3e-10, 3e-10, 0, 0, 4])!.slice(2, 4)).toEqual(['3.0e-10', '3.0e-10']);
   // a tiny weight beside a large one is real

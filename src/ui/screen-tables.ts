@@ -16,7 +16,7 @@ export interface ScreenCell {
   value: OutputValue;
   /** A DMU name, which is shown as it is, also if it is a number. */
   kind?: 'name';
-  /** A difference left by rounding, which is shown as 0. The value is still the one in the files. */
+  /** Left by rounding: shown as 0 if six decimals don't show it. The value is still the one in the files. */
   noise?: true;
 }
 
@@ -91,12 +91,14 @@ export function screenTabs(sheets: readonly OutputSheet[]): ScreenTab[] {
   }));
 }
 
-/** A cell as shown: as in the files, except that a small number isn't shown as 0, and that rounding noise is. */
+/**
+ * A cell as shown: as in the csv files, except that a number which six
+ * decimals would show as 0 is written like 3.2e-7, unless it is rounding noise.
+ */
 export function screenText(cell: ScreenCell): string {
   const text = formatCell(cell.value, cell.kind);
-  if (typeof cell.value !== 'number' || cell.kind === 'name') return text;
-  if (cell.noise || Math.abs(cell.value) < 1e-15) return formatCell(0);
-  return /^-?0\.000000$/.test(text) ? cell.value.toExponential(1) : text;
+  if (typeof cell.value !== 'number' || cell.kind === 'name' || !/^-?0\.000000$/.test(text)) return text;
+  return cell.noise || Math.abs(cell.value) < 1e-15 ? formatCell(0) : cell.value.toExponential(1);
 }
 
 type Row = (ScreenCell | undefined)[];

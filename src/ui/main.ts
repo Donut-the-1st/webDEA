@@ -1392,6 +1392,25 @@ cancelButton.addEventListener('click', () => {
   client.cancel();
   status.textContent = 'Cancelled.';
 });
+// the focus goes from one to the other, and a key that is held down must not press that one too
+for (const button of [runButton, cancelButton]) {
+  button.addEventListener('keydown', (event) => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+  });
+}
+
+/** Whether the focus is on Run or Cancel, or nowhere: if not, the user moved it, and it stays. */
+function focusIsAtRun(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || active === runButton || active === cancelButton;
+}
+
+/** Moves the focus. Run, Cancel and the error are always in view, so the page doesn't scroll for them. */
+function moveFocus(element: HTMLElement): void {
+  element.focus({ preventScroll: document.querySelector('.run-bar')!.contains(element) });
+}
+
+const runErrorText = (): HTMLElement => document.querySelector<HTMLElement>('#run-error .run-error-text')!;
 
 async function run(): Promise<void> {
   if (state.running) return;
@@ -1405,7 +1424,8 @@ async function run(): Promise<void> {
   }
   if (problem) {
     status.textContent = 'The run stopped with an error.';
-    return showRunError(problem);
+    showRunError(problem);
+    return moveFocus(runErrorText());
   }
   // only now, as the messages can still apply when a run is stopped
   clearMessages();
@@ -1418,8 +1438,12 @@ async function run(): Promise<void> {
   if (categorical) categories.push(categorical);
   const key = { data: dataKey(state.grid, categories), settings: settingsKey(params) };
   state.running = true;
-  runButton.disabled = true;
   cancelButton.disabled = false;
+  // before Run is disabled, as a button loses the focus when it is
+  moveFocus(cancelButton);
+  runButton.disabled = true;
+  /** Where the focus goes at the end. */
+  let next: () => HTMLElement = () => runButton;
   progress.value = 0;
   status.textContent = 'Solving…';
   const started = performance.now();
@@ -1438,7 +1462,9 @@ async function run(): Promise<void> {
     // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
     state.solution = { sheets: result.sheets, params, dataFile, saved: false, categories, key };
     renderSolutionTab();
-    mainTabs.select($('tab-solution'));
+    // a user who is in the data table stays there; the status and the tab's * say that there are results
+    if (!$('panel-data').contains(document.activeElement)) mainTabs.select($('tab-solution'));
+    next = () => document.querySelector<HTMLElement>('#solution-view [role="tab"][aria-selected="true"]') ?? $('tab-solution');
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
     for (const warning of result.warnings) showMessage('warning', warning);
     for (const error of result.errors) showMessage('error', error);
@@ -1448,10 +1474,12 @@ async function run(): Promise<void> {
     else {
       status.textContent = 'The run stopped with an error.';
       showRunError(withPlace(errorText(error, 'The run failed')));
+      next = runErrorText;
     }
   } finally {
     state.running = false;
     runButton.disabled = false;
+    if (focusIsAtRun()) moveFocus(next());
     cancelButton.disabled = true;
   }
 }

@@ -238,3 +238,151 @@ test.describe('at 320 pixels', () => {
     await check();
   });
 });
+
+test.describe('the focus around a run', () => {
+  const runButton = (page: Page) => page.getByRole('button', { name: 'Run', exact: true });
+  const cancelButton = (page: Page) => page.locator('#cancel');
+  const resultTab = (page: Page) => page.locator('#solution-view').getByRole('tab', { name: 'Efficiency', exact: true });
+  const errorText = (page: Page) => page.locator('#run-error .run-error-text');
+  const firstCell = (page: Page) => page.locator('input[data-kind="cell"][data-row="0"][data-column="0"]');
+
+  /** Opens the page with data. A run waits for the solver until the function that this returns is called. */
+  async function openWithSolverHeld(page: Page): Promise<(answer: 'solve' | 'fail') => void> {
+    let answer!: (answer: 'solve' | 'fail') => void;
+    const answered = new Promise<'solve' | 'fail'>((resolve) => (answer = resolve));
+    await page.route(/solver\.worker.*\.js/, async (route) => ((await answered) === 'solve' ? route.continue() : route.abort()));
+    await page.goto('./');
+    await page.locator('#sample').waitFor();
+    await chooseExample(page, 'page181');
+    await expect(status(page)).toHaveText(/^Loaded the example Hospitals/);
+    return answer;
+  }
+
+  /** Presses Run with the keyboard, and waits until the run is going on. */
+  async function pressRun(page: Page): Promise<void> {
+    await runButton(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(cancelButton(page)).toBeFocused();
+    await expect(runButton(page)).toBeDisabled();
+  }
+
+  const solved = (page: Page) => expect(status(page)).toHaveText(/^Solved 1 model in/, { timeout: 90_000 });
+
+  test('Run moves it to Cancel, and the end of the run to the open result tab', async ({ page }) => {
+    const answer = await openWithSolverHeld(page);
+    await pressRun(page);
+    answer('solve');
+    await solved(page);
+    await expect(resultTab(page)).toBeFocused();
+    // the keys of the tabs work from there
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#solution-view').getByRole('tab', { name: 'Peers', exact: true })).toBeFocused();
+  });
+
+  test('a run started with the mouse moves it too', async ({ page }) => {
+    const answer = await openWithSolverHeld(page);
+    await runButton(page).click();
+    await expect(cancelButton(page)).toBeFocused();
+    answer('solve');
+    await solved(page);
+    await expect(resultTab(page)).toBeFocused();
+  });
+
+  test('Cancel moves it to Run, and Run can be pressed again at once', async ({ page }) => {
+    const answer = await openWithSolverHeld(page);
+    await pressRun(page);
+    await page.keyboard.press('Enter');
+    await expect(status(page)).toHaveText('Cancelled.');
+    await expect(runButton(page)).toBeFocused();
+    await expect(cancelButton(page)).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await expect(cancelButton(page)).toBeFocused();
+    await cancelButton(page).click();
+    await expect(runButton(page)).toBeFocused();
+    await runButton(page).click();
+    answer('solve');
+    await solved(page);
+    await expect(resultTab(page)).toBeFocused();
+  });
+
+  test('a key held down on Run does not cancel the run it starts', async ({ page }) => {
+    const answer = await openWithSolverHeld(page);
+    await runButton(page).focus();
+    await page.keyboard.down('Enter');
+    await expect(cancelButton(page)).toBeFocused();
+    // the repeats of a key that is held
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(status(page)).not.toHaveText('Cancelled.');
+    await expect(cancelButton(page)).toBeFocused();
+    answer('solve');
+    await solved(page);
+  });
+
+  for (const [when, cell, error] of [
+    ['the page finds before it starts', 'x', /^Error: DMU <A> has <x> for category <I1>/],
+    ['the solver finds at once', '1', 'Error: Both input and output categories must be specified'],
+  ] as const) {
+    test(`an error that ${when} gets it`, async ({ page }) => {
+      await open(page);
+      await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1\nA,1,3\nB,4,1\n'));
+      await page.getByRole('combobox', { name: 'Use I1 as' }).selectOption('Input');
+      await firstCell(page).fill(cell);
+      await runButton(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(errorText(page)).toHaveText(error);
+      await expect(errorText(page)).toBeFocused();
+      // closing it goes back to Run
+      await page.locator('#run-error').getByRole('button', { name: 'Dismiss error' }).press('Enter');
+      await expect(runButton(page)).toBeFocused();
+    });
+  }
+
+  test('a run that fails moves it to the error', async ({ page }) => {
+    const answer = await openWithSolverHeld(page);
+    await pressRun(page);
+    answer('fail');
+    await expect(errorText(page)).toContainText('The run failed');
+    await expect(errorText(page)).toBeFocused();
+    await expect(runButton(page)).toBeEnabled();
+  });
+
+  for (const [end, answered] of [['a run that ends', 'solve'], ['a run that fails', 'fail']] as const) {
+    test(`${end} leaves it in a settings box where the user is typing`, async ({ page }) => {
+      const answer = await openWithSolverHeld(page);
+      await openAdvanced(page);
+      await pressRun(page);
+      await page.locator('#tolerance').focus();
+      answer(answered);
+      if (answered === 'solve') await solved(page);
+      else await expect(errorText(page)).toContainText('The run failed');
+      await expect(runButton(page)).toBeEnabled();
+      await expect(page.locator('#tolerance')).toBeFocused();
+    });
+
+    test(`${end} leaves it in a cell where the user is typing`, async ({ page }) => {
+      const answer = await openWithSolverHeld(page);
+      await pressRun(page);
+      await firstCell(page).fill('12');
+      answer(answered);
+      if (answered === 'solve') await solved(page);
+      else await expect(errorText(page)).toContainText('The run failed');
+      await expect(runButton(page)).toBeEnabled();
+      await expect(firstCell(page)).toBeFocused();
+      await page.keyboard.type('3');
+      await expect(firstCell(page)).toHaveValue('123');
+      if (answered === 'solve') await expect(page.locator('#tab-solution')).toHaveText('Solution*');
+    });
+  }
+
+  test('a cancelled run leaves it where the user moved it', async ({ page }) => {
+    await openWithSolverHeld(page);
+    await pressRun(page);
+    await page.getByRole('tab', { name: 'Weights editor' }).focus();
+    // pressed by a script: a click would move the focus
+    await cancelButton(page).dispatchEvent('click');
+    await expect(status(page)).toHaveText('Cancelled.');
+    await expect(runButton(page)).toBeEnabled();
+    await expect(page.getByRole('tab', { name: 'Weights editor' })).toBeFocused();
+  });
+});

@@ -3802,6 +3802,29 @@ test.describe('pasting from Excel', () => {
     await expect(page.locator('#status')).toHaveText('Ready.');
   });
 
+  for (const answer of ['Yes', 'Cancel']) {
+    test(`a title above headings alone during a run leaves the progress in the run bar (${answer})`, async ({ page }) => {
+      await open(page);
+      await startLongRun(page);
+      await page.evaluate(() => {
+        const texts: string[] = [];
+        Object.assign(window, { texts });
+        const bar = document.getElementById('status')!;
+        new MutationObserver((changes) => {
+          for (const change of changes) for (const node of change.addedNodes) texts.push(node.textContent!);
+        }).observe(bar, { childList: true });
+      });
+      await paste(page, corner(page), 'Survey 2019\t\t\r\nUnit\tNurses\tRooms\r\n');
+      await page.locator('#title-dialog').getByRole('button', { name: answer }).click();
+      await expect(page.locator('#title-dialog')).toBeHidden();
+      if (answer === 'Yes') await expect(pasted(page)).toContainText('Pasted 1 row and 3 columns.');
+      // the page gets the answer a little after the dialog is hidden
+      await page.waitForTimeout(100);
+      await expect(page.locator('#cancel')).toBeEnabled();
+      expect(await page.evaluate(() => (window as unknown as { texts: string[] }).texts)).not.toContain('Ready.');
+    });
+  }
+
   test('No to the question about a title uses its row as the headings', async ({ page }) => {
     await open(page);
     await paste(page, corner(page), 'Survey 2019\nDMU\tStaff\tOut\nA\t1\t2\n');
@@ -3866,11 +3889,13 @@ test.describe('copying to Excel', () => {
   async function openWithClipboard(page: Page, clipboard: 'write' | 'refuse' | 'missing' = 'write'): Promise<void> {
     await page.addInitScript((kind) => {
       const copied: string[] = [];
+      const statuses: string[] = [];
       const writeText = async (text: string) => {
-        if (kind === 'refuse') throw new DOMException('Not allowed', 'NotAllowedError');
+        statuses.push(document.getElementById('status')!.textContent!);
+        if (kind === 'refuse' || 'refuseNext' in window) throw new DOMException('Not allowed', 'NotAllowedError');
         copied.push(text);
       };
-      Object.assign(window, { copied });
+      Object.assign(window, { copied, statuses });
       Object.defineProperty(navigator, 'clipboard', { value: kind === 'missing' ? undefined : { writeText } });
     }, clipboard);
     await open(page);
@@ -3904,6 +3929,23 @@ test.describe('copying to Excel', () => {
     await expect.poll(() => copiedTexts(page)).toHaveLength(2);
     expect(await copiedRows(page)).toEqual([['DMU', 'Staff', 'Out'], ["'=1+1", '7', '2'], ['001', '8', '4']]);
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  });
+
+  test('a second copy is announced again, and a refused one takes away that the first was copied', async ({ page }) => {
+    await openWithClipboard(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I\nA,1\nB,2\n'));
+    await expect(status(page)).toHaveText('Loaded data.csv: 2 DMUs.');
+    for (let i = 1; i <= 2; i++) {
+      await copyButton(page).click();
+      await expect.poll(async () => (await copiedTexts(page)).length).toBe(i);
+      await expect(status(page)).toHaveText('Copied 2 rows. Paste them into Excel.');
+    }
+    // the text goes before it comes again: a screen reader reads only what changes
+    expect(await page.evaluate(() => (window as unknown as { statuses: string[] }).statuses)).toEqual(['Loaded data.csv: 2 DMUs.', '']);
+    await page.evaluate(() => Object.assign(window, { refuseNext: true }));
+    await copyButton(page).click();
+    await expect(page.locator('#messages .message')).toHaveText([`${REFUSED} Save data instead.×`]);
+    await expect(status(page)).toBeEmpty();
   });
 
   test('a table without rows is not copied, and one row is', async ({ page }) => {

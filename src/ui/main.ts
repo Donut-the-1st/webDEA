@@ -728,10 +728,9 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
   const widthOf = (lines: string[][]) => lines.reduce((widest, line) => Math.max(widest, line.length), 0);
   const isTable = (lines: string[][]) => lines.length > 1 && widthOf(lines) > 1;
   const load = row < 0 && column < 0 && isTable(cells) ? newLoad() : null;
-  /** A question was not answered: nothing is pasted. */
-  const cancelled = () => {
-    // the load of a file that this one stopped can have left its status
-    if (load && !isReplaced(load)) status.textContent = 'Ready.';
+  /** Takes away the status that the load of a file can have left, if this paste stopped it. During a run the status is the progress. */
+  const clearStatus = () => {
+    if (load && !isReplaced(load) && !state.running) status.textContent = 'Ready.';
   };
   let leftOut: TitleGuess | undefined;
   try {
@@ -743,11 +742,11 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
       if (!discardsLater && !confirmDiscardData()) return;
       startLoad(load);
       const answer = guess && (await askAboutTitle(guess, load.stop.signal, 'paste'));
-      if (answer === 'cancel') return cancelled();
+      if (answer === 'cancel') return clearStatus();
       if (answer === 'yes') {
         leftOut = guess!;
         cells = below!;
-      } else if (discardsLater && !confirmDiscardData()) return cancelled();
+      } else if (discardsLater && !confirmDiscardData()) return clearStatus();
     }
     const values = valuesOf(cells, row, column);
     let mark = pasteMark(values);
@@ -755,7 +754,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
       pasteQuestion = load?.stop ?? new AbortController();
       mark = await chooseDecimalMark(decimalExample(values), pasteQuestion.signal, 'paste');
       pasteQuestion = null;
-      if (!mark) return cancelled();
+      if (!mark) return clearStatus();
     }
     const block = readBlock(cells, row, column, mark);
     const width = widthOf(cells);
@@ -772,8 +771,7 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
       pasteBlock(row, column, block, width);
       if (leftOut) {
         showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
-        // the load of a file that this paste stopped can have left its status
-        status.textContent = 'Ready.';
+        clearStatus();
       }
     }
     table.focusCell(row, column);
@@ -951,17 +949,19 @@ $('data-save-as').addEventListener('click', () => void saveDataAs());
 
 // copying a table for a spreadsheet
 
-/** The last message about a copy that is above the page: the next one replaces it. */
-let copyMessage: HTMLElement | null = null;
+/** What the last copy said, in the run bar or above the page. The next one removes it first, so that the same text is announced again. */
+let copyMessage: ChildNode | null = null;
+
+function showCopyStatus(text: string): void {
+  copyMessage = document.createTextNode(text);
+  status.replaceChildren(copyMessage);
+}
 
 /** Copies these cells, of which `rows` rows are below the headings. `instead` is the button to use if the browser refuses. */
 async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save data' | 'Save solution'): Promise<void> {
   copyMessage?.remove();
   copyMessage = null;
-  if (!rows) {
-    status.textContent = 'There are no rows to copy.';
-    return;
-  }
+  if (!rows) return showCopyStatus('There are no rows to copy.');
   try {
     // it is missing on a page that is not https or localhost
     await navigator.clipboard.writeText(textFromCells(cells));
@@ -972,7 +972,7 @@ async function copyTable(cells: OutputValue[][], rows: number, instead: 'Save da
   const text = `Copied ${counted(rows, 'row')}. Paste ${rows === 1 ? 'it' : 'them'} into Excel.`;
   // the progress of a run would replace it in the run bar
   if (state.running) copyMessage = showMessage('info', text);
-  else status.textContent = text;
+  else showCopyStatus(text);
 }
 
 $('data-copy').addEventListener('click', () => {

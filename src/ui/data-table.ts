@@ -421,7 +421,8 @@ export class DataTable {
       target.select();
     } else if (!up && tr.parentElement?.tagName === 'TBODY') {
       const last = this.page === this.pages;
-      if (last && event.key !== 'Enter') return;
+      // a key held down repeats, and would add row after row
+      if (last && (event.key !== 'Enter' || event.repeat)) return;
       event.preventDefault();
       if (last) this.events.addRow();
       // the new row can be the first of a new page

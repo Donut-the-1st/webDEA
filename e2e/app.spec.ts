@@ -4214,6 +4214,20 @@ test.describe('Enter in the last row', () => {
     await expect(row(page, 3)).toHaveCount(0);
   });
 
+  test('held down, it stops at the last row, and adds no more than one', async ({ page }) => {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,2\nB,3,4\n'));
+    await row(page, 0).focus();
+    // a key pressed again before it is released repeats
+    for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+    await expect(row(page, 1)).toBeFocused();
+    await expect(row(page, 2)).toHaveCount(0);
+    await page.keyboard.up('Enter');
+    for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+    await expect(row(page, 2)).toBeFocused();
+    await expect(row(page, 3)).toHaveCount(0);
+  });
+
   test('goes to a new page if this one is full', async ({ page }) => {
     await open(page);
     await page.locator('#data-file').setInputFiles(csvFile(`DMU,I,O\n${Array.from({ length: 50 }, (_, i) => `D${i},1,2`).join('\n')}\n`));

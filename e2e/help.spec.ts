@@ -30,7 +30,8 @@ test('Help at the top of the page opens the guide in a new tab, and the work sta
   expect(new URL(guide.url()).pathname).toBe(new URL('help.html', page.url()).pathname);
   await expect(guide.getByRole('heading', { level: 1 })).toHaveText(['How to use webDEA']);
   await expect(page.locator('#data-file-name')).toHaveText('File: page181.csv');
-  await guide.getByRole('link', { name: 'Back to webDEA' }).click();
+  await expect(guide.locator('body > p').first()).toHaveText('Open webDEA. If you came here from webDEA, your work is still open in its own tab.');
+  await guide.getByRole('link', { name: 'Open webDEA', exact: true }).click();
   await expect(guide.locator('#data-file-name')).toBeVisible();
 });
 

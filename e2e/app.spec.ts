@@ -85,7 +85,8 @@ test('the links at the foot of the page open the licences and the privacy text i
     'href',
     'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement',
   );
-  await privacy.getByRole('link', { name: 'Back to webDEA' }).click();
+  await expect(privacy.locator('body > p').first()).toHaveText('Open webDEA. If you came here from webDEA, your work is still open in its own tab.');
+  await privacy.getByRole('link', { name: 'Open webDEA', exact: true }).click();
   await expect(privacy.locator('#data-file-name')).toBeVisible();
 
   // the work in the first tab is as it was, and nothing was asked of another site

@@ -17,7 +17,7 @@ import type { ParameterName, Parameters, ReturnsToScale } from '../core/params.t
 import { decimalExample, gridCells, pasteMark, readBlock, screenTableCells, textFromCells, valuesOf } from './clipboard.ts';
 import { DataTable, describeUnusable, unusable } from './data-table.ts';
 import type { Unusable } from './data-table.ts';
-import { $, clearMessages, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
+import { $, clearMessages, columnBlocks, download, el, MIME, openDialog, readFile, setUpTabs, showMessage } from './dom.ts';
 import {
   addColumns,
   addRows,
@@ -1657,7 +1657,7 @@ $('solution-copy').addEventListener('click', () => {
  * scrolling, is left alone, also if a run ends before the printing does.
  */
 function printedPage(): Node[] {
-  if ($('panel-solution').hidden) return [el('p', {}, $('data-file-name').textContent), el('h2', {}, 'Data'), table.printed()];
+  if ($('panel-solution').hidden) return [el('p', {}, $('data-file-name').textContent), el('h2', {}, 'Data'), ...columnBlocks(table.printed())];
   const details = [$('solution-options'), ...$('solution-notice').children].filter((line) => !(line as HTMLElement).hidden);
   const copies = details.map((line) => el('p', { className: line.className }, ...line.cloneNode(true).childNodes));
   return [el('p', {}, $('solution-data-file').textContent), ...printedSolution(copies)];

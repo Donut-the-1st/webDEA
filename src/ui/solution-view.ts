@@ -6,7 +6,7 @@
  * shown in pages.
  */
 import type { OutputSheet, SheetSection } from '../io/index.ts';
-import { el, numberClass, setUpTabs } from './dom.ts';
+import { columnBlocks, el, numberClass, setUpTabs } from './dom.ts';
 import { pageCount } from './grid.ts';
 import { efficiencyTable, modelLabel, modelTable, parametersTable, screenTabs, screenText, STATUS_MEANINGS } from './screen-tables.ts';
 import type { ScreenCell, ScreenHeading, ScreenTab, ScreenTable } from './screen-tables.ts';
@@ -89,11 +89,11 @@ let open: { table: ScreenTable; title: string } | null = null;
 /** The table on the open tab, with the rows of all its pages; null without a solution. */
 export const openTable = (): ScreenTable | null => open?.table ?? null;
 
-/** The open tab for printing, with its `details` below the title: all rows on one page, and the chosen model as text. */
+/** The open tab for printing, with its `details` below the title: all rows together, and the chosen model as text. */
 export function printedSolution(details: readonly Node[]): Node[] {
   if (!open) return [el('h2', {}, 'Solution'), el('p', {}, NO_SOLUTION)];
   const { table, title } = open;
-  return [el('h2', {}, title), ...details, ...drawNotes(table), drawRows(table, 0, table.rows.length), ...drawMeanings(table)];
+  return [el('h2', {}, title), ...details, ...drawNotes(table), ...columnBlocks(drawRows(table, 0, table.rows.length)), ...drawMeanings(table)];
 }
 
 /** Shows the sheets, with the tab called `label` open if there is one, or else the first. */

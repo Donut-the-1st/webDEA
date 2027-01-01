@@ -4510,7 +4510,7 @@ test.describe('printing', () => {
     expect(Math.max(...lines)).toBe(1);
   });
 
-  for (const columns of [6, 7, 9, 10, 30]) {
+  for (const columns of [6, 7, 8, 9, 30]) {
     test(`a data table with ${columns} columns of long numbers fits on a page`, async ({ page }) => {
       await open(page);
       const line = (name: string, value: (c: number) => string) => [name, ...Array.from({ length: columns }, (_, c) => value(c))].join();
@@ -4521,6 +4521,52 @@ test.describe('printing', () => {
       expect(await printedWidth(page)).toBeLessThan(1.5);
     });
   }
+
+  /** A long and wide Peer count table: every DMU, and a column for each of more than 100 peers. */
+  test('a table with more than 100 columns is printed in blocks, each column once', async ({ page, browserName }) => {
+    await open(page);
+    // points on a sphere, so that most are efficient, from a fixed sequence
+    let seed = 1;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const rows = Array.from({ length: 300 }, (_, d) => {
+      const values = Array.from({ length: 10 }, () => 0.2 + random());
+      const length = Math.hypot(...values.slice(5));
+      return [`D${d + 1}`, ...values.map((v, i) => (i < 5 ? 2 - v / Math.hypot(...values.slice(0, 5)) : v / length).toFixed(6))].join();
+    });
+    await page.locator('#data-file').setInputFiles(csvFile(['DMU,I1,I2,I3,I4,I5,O1,O2,O3,O4,O5', ...rows].join('\n')));
+    await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+    for (let i = 1; i <= 5; i++) {
+      await page.getByRole('combobox', { name: `Use I${i} as` }).selectOption('Input');
+      await page.getByRole('combobox', { name: `Use O${i} as` }).selectOption('Output');
+    }
+    await runAndWait(page);
+    await solutionTab(page, 'Peer count').click();
+    const table = (visible: boolean) =>
+      page.evaluate(
+        (only) =>
+          [...document.querySelectorAll<HTMLTableElement>('table.sheet')]
+            .filter((t) => (only ? t.getClientRects().length : t.closest('[role="tabpanel"]:not([hidden])') && t.closest('#solution-view')))
+            .map((t) => [...t.rows].map((row) => [...row.cells].map((cell) => cell.textContent))),
+        visible,
+      );
+    const [screen] = (await table(false)).slice(-1);
+    expect(screen![0]!.length).toBeGreaterThan(100);
+
+    expect(await printedWidth(page)).toBeLessThan(1.5);
+    const blocks = await table(true);
+    expect(blocks.length).toBeGreaterThan(5);
+    // the headings, the DMUs and the totals
+    for (const block of blocks) expect(block).toHaveLength(302);
+    // side by side again, without the DMUs that each block repeats, they are the table
+    for (const [r, row] of screen!.slice(0, 200).entries()) {
+      for (const block of blocks) expect(block[r]![0]).toBe(row[0]);
+      expect([row[0], ...blocks.flatMap((block) => block[r]!.slice(1))]).toEqual(row);
+    }
+
+    if (browserName !== 'chromium') return;
+    const text = textOfPages(await page.pdf({ format: 'A4' }));
+    for (const page of text) expect(page).toMatch(/DMU/);
+  });
 
   test('a column that cannot be used is printed with the reason, as on screen', async ({ page }) => {
     await open(page);

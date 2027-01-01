@@ -203,14 +203,13 @@ dialog select, dialog input[type='text'] { display: block; margin: 0.5rem 0 1rem
   #print-view { display: block; font-size: 9pt; overflow-wrap: anywhere; }
   #print-view .visually-hidden { display: none; }
   #print-view p, #print-view h2 { margin: 0 0 0.5rem; }
-  /* nothing scrolls on paper: text wraps, and the browser shrinks a page that is still too wide */
+  /* nothing scrolls on paper: text wraps, and the browser shrinks a page that is still too wide.
+     But Chrome shrinks it only to two thirds, and cuts off the rest: many columns are small, and more are in blocks (columnBlocks) */
   #print-view th, #print-view td { padding: 0.1rem 0.35em; white-space: normal; }
   #print-view :is(th, td):not(.num) { min-width: 6.5em; }
   #print-view tbody td.num:not(.long) { white-space: nowrap; }
-  /* but Chrome shrinks it only to two thirds, and cuts off the rest: many columns are small, and then numbers wrap too.
-     Not scores (the only table with groups of columns): they are short, and 16 models fit */
-  #print-view table:has(thead tr > :nth-child(8)) { font-size: 6.5pt; }
-  #print-view table:not(:has(colgroup)):has(thead tr > :nth-child(11)) tbody td.num { white-space: normal; }
+  #print-view table:has(thead tr > :nth-child(8)), #print-view table + table { font-size: 6.5pt; }
+  #print-view table + table { margin-top: 1.5rem; }
   /* some browsers repeat headings on each page only if they can't be split */
   #print-view thead, #print-view tr { break-inside: avoid; }
 }

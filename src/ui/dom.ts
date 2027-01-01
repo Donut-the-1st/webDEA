@@ -44,6 +44,31 @@ export const MIME = {
   text: 'text/plain',
 };
 
+/** On an A4 page this many columns of long numbers can still be read. */
+const COLUMNS_PER_BLOCK = 8;
+
+/**
+ * A table for paper: with many columns, in blocks below each other, each with
+ * the first column and its headings. Not a table with groups of columns
+ * (the scores): 16 models, the most a run has, fit on a page.
+ */
+export function columnBlocks(table: HTMLTableElement): HTMLTableElement[] {
+  const columns = table.rows[0]?.cells.length ?? 0;
+  if (columns <= COLUMNS_PER_BLOCK + 1 || table.querySelector('colgroup')) return [table];
+  const parts = [table.tHead!, ...table.tBodies].map((part) => ({ part, rows: [...part.rows].map((row) => [...row.cells]) }));
+  const blocks: HTMLTableElement[] = [];
+  for (let from = 1; from < columns; from += COLUMNS_PER_BLOCK) {
+    const block = el('table', { className: table.className });
+    for (const { part, rows } of parts) {
+      const copy = part.cloneNode() as HTMLElement;
+      copy.append(...rows.map((cells) => el('tr', {}, cells[0]!.cloneNode(true), ...cells.slice(from, from + COLUMNS_PER_BLOCK))));
+      block.append(copy);
+    }
+    blocks.push(block);
+  }
+  return blocks;
+}
+
 export type MessageKind = 'error' | 'warning' | 'info';
 
 /** Shows a message above the page until dismissed, and returns it. Errors and warnings are announced. */

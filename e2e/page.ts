@@ -1,6 +1,6 @@
 /** What the browser tests of the page share. */
 import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export async function open(page: Page): Promise<void> {
   await page.goto('./');
@@ -28,4 +28,20 @@ export async function runAndWait(page: Page): Promise<void> {
 
 export function csvFile(rows: string): { name: string; mimeType: string; buffer: Buffer } {
   return { name: 'data.csv', mimeType: 'text/csv', buffer: Buffer.from(rows) };
+}
+
+/** Pastes this text where the cursor is put, as the browser does; says whether the page handled it itself. */
+export async function paste(page: Page, at: Locator, text: string): Promise<boolean> {
+  await at.focus();
+  return at.evaluate((element, copied) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', copied);
+    data.setData('text/html', '<table><tr><td>HTML</td></tr></table>');
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+    // not every browser takes the data of an event that a script makes
+    if (event.clipboardData?.getData('text/plain') !== copied) {
+      Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : 'HTML') } });
+    }
+    return !element.dispatchEvent(event);
+  }, text);
 }

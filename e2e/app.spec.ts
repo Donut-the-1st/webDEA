@@ -12,7 +12,7 @@ import type { Download, Locator, Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import readXlsxFile from 'read-excel-file/universal-single-thread';
 import writeXlsxFile from 'write-excel-file/universal-single-thread';
-import { chooseExample, csvFile, open, openAdvanced, runAndWait } from './page.ts';
+import { chooseExample, csvFile, open, openAdvanced, paste, runAndWait } from './page.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pydeaData = (name: string) => path.join(root, 'tests/reference/data/pydea-tests', name);
@@ -3355,22 +3355,6 @@ test.describe('advanced options', () => {
     expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
-
-/** Pastes this text where the cursor is put, as the browser does; says whether the page handled it itself. */
-async function paste(page: Page, at: Locator, text: string): Promise<boolean> {
-  await at.focus();
-  return at.evaluate((element, copied) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', copied);
-    data.setData('text/html', '<table><tr><td>HTML</td></tr></table>');
-    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
-    // not every browser takes the data of an event that a script makes
-    if (event.clipboardData?.getData('text/plain') !== copied) {
-      Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === 'text/plain' ? copied : 'HTML') } });
-    }
-    return !element.dispatchEvent(event);
-  }, text);
-}
 
 test.describe('pasting from Excel', () => {
   const WARDS = 'DMU,Staff,Beds,Patients\nA,20,15,10\nB,19,13,15\nC,25,16,16\n';

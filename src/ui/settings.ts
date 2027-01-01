@@ -5,7 +5,7 @@
  * source of truth: the page shows them and every control changes them, as
  * in pyDEA. No DOM, so it is tested in Node.
  */
-import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isPyFloat, parameterItems, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
+import { CATEGORY_AND_DATA_PARAMETERS, DeaError, emptyParameters, isOn, isPyFloat, parameterItems, parameterList, parseMissingValues, parseReturnsToScale, pyFloat, pyStrip, RETURNS_TO_SCALE } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import { checkRestriction, newNamesOf, renameRestriction, restrictionCategories } from '../core/restrictions.ts';
 import type { RestrictionKind } from '../core/restrictions.ts';
@@ -428,4 +428,28 @@ export function leaveOutRestrictions(
 /** The text of a restrictions box for a parameter value: every restriction in it, one per line. */
 export function restrictionsText(value: string): string {
   return parameterItems(value).join('\n');
+}
+
+/** The advanced options that are on, as short texts. Those at their default are left out. */
+export function advancedOptions(params: Parameters): string[] {
+  const multiplier = params.DEA_FORM === 'multi';
+  const tolerance = pyStrip(params.MULTIPLIER_MODEL_TOLERANCE);
+  const hasTolerance = multiplier && tolerance !== '' && !(isPyFloat(tolerance) && pyFloat(tolerance) === 0);
+  const categorical = pyStrip(params.CATEGORICAL_CATEGORY);
+  const count = (n: number, what: string) => n > 0 && `${n} ${what}${n === 1 ? '' : 's'}`;
+  const options = [
+    isSbm(params) && 'SBM',
+    multiplier && 'Multiplier form',
+    hasTolerance && `Tolerance ${tolerance}`,
+    isOn(params.MAXIMIZE_SLACKS) && 'Two phase',
+    isOn(params.USE_SUPER_EFFICIENCY) && 'Super efficiency',
+    isOn(params.PEEL_THE_ONION) && 'Peel the onion',
+    // as the page shows a value that can't be read: the default
+    normalizeLoaded(params, []).params.MISSING_VALUES === 'dummy values' && 'Dummy values',
+    categorical !== '' && `Categorical: ${categorical}`,
+    count(parameterList(params.NON_DISCRETIONARY_CATEGORIES).length, 'non-discretionary column'),
+    count(parameterList(params.WEAKLY_DISPOSAL_CATEGORIES).length, 'weakly disposable column'),
+    count(RESTRICTION_KINDS.reduce((n, { name }) => n + parameterList(params[name]).length, 0), 'weight restriction'),
+  ];
+  return options.filter((text) => text !== false);
 }

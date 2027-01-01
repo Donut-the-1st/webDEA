@@ -2690,3 +2690,156 @@ test('a long table has pages of 200 rows', async ({ page }) => {
   await expect(rows).toHaveCount(200);
   expect((await names()).filter((name) => first.includes(name))).toEqual([]);
 });
+
+test.describe('results that are out of date', () => {
+  const notice = (page: Page) => page.locator('#solution-notice');
+  const outOfDate = (changed: string) => `These results are out of date. You changed ${changed} after this run. Press Run to update them.`;
+  const cellOf = (page: Page, row: number, column: number) => page.locator(`input[data-kind="cell"][data-row="${row}"][data-column="${column}"]`);
+  const dataTab = (page: Page) => page.getByRole('tab', { name: 'Data', exact: true }).click();
+
+  /** Solves a small file with the columns I1 and O1, and X that is not used. */
+  async function solveSmall(page: Page): Promise<void> {
+    await open(page);
+    await page.locator('#data-file').setInputFiles(csvFile('DMU,I1,O1,X\nA,1,3,5\nB,4,1,6\nC,2,4,7\n'));
+    await expect(page.locator('#status')).toHaveText(/^Loaded data\.csv/);
+    await page.getByRole('combobox', { name: 'Use I1 as', exact: true }).selectOption('Input');
+    await page.getByRole('combobox', { name: 'Use O1 as', exact: true }).selectOption('Output');
+    await runAndWait(page);
+    await expect(notice(page)).toHaveText('');
+  }
+
+  test('the notice says what changed, and goes when it is undone or after a run', async ({ page }) => {
+    await solveSmall(page);
+    await expect(notice(page)).toHaveAttribute('role', 'status');
+    const crs = page.locator('input[name="rts"][value="CRS"]');
+    await crs.check();
+    await expect(notice(page)).toBeVisible();
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+    await dataTab(page);
+    await cellOf(page, 0, 0).fill('2');
+    await expect(notice(page)).toHaveText(outOfDate('the data and the settings'));
+    await crs.uncheck();
+    await expect(notice(page)).toHaveText(outOfDate('the data'));
+    await cellOf(page, 0, 0).fill('1');
+    await expect(notice(page)).toHaveText('');
+
+    // a column that is not used does not count, until it is chosen
+    await cellOf(page, 0, 2).fill('9');
+    await expect(notice(page)).toHaveText('');
+    const use = page.getByRole('combobox', { name: 'Use X as', exact: true });
+    await use.selectOption('Input');
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+    await use.selectOption('Not used');
+    await expect(notice(page)).toHaveText('');
+
+    const name = page.locator('input[data-kind="name"][data-row="1"]');
+    await name.fill('D');
+    await expect(notice(page)).toHaveText(outOfDate('the data'));
+    await runAndWait(page);
+    await expect(notice(page)).toHaveText('');
+  });
+
+  test('every setting counts, also the marks and the tolerance', async ({ page }) => {
+    await solveSmall(page);
+    for (const box of [page.getByLabel('I1 is weakly disposable'), page.locator('input[value="PEEL_THE_ONION"]')]) {
+      await box.check();
+      await expect(notice(page)).toHaveText(outOfDate('the settings'));
+      await box.uncheck();
+      await expect(notice(page)).toHaveText('');
+    }
+    await page.locator('#tolerance').fill('0.1');
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+    await page.locator('#tolerance').fill('0');
+    await expect(notice(page)).toHaveText('');
+  });
+
+  test('a restriction counts once it is typed, before it is validated', async ({ page }) => {
+    await solveSmall(page);
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    const box = page.getByLabel('Enter absolute weight restrictions:');
+    await box.pressSequentially('I1 <= 1');
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+    await box.fill('');
+    await expect(notice(page)).toHaveText('');
+    await box.fill('I1 <= 1');
+    await runAndWait(page);
+    await expect(notice(page)).toHaveText('');
+    await expect(page.locator('#solution-options')).toHaveText('Advanced options used: 1 weight restriction');
+    await box.fill('I1 <= 2');
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+  });
+
+  test('loading a parameters file with the same settings written differently changes nothing', async ({ page }) => {
+    await solveSmall(page);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await runAndWait(page);
+    const file = (rts: string) => ({
+      name: 'p.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(`<DATA_FILE> {data.csv}\n<INPUT_CATEGORIES> {I1 ;}\n<OUTPUT_CATEGORIES> {O1;}\n<DEA_FORM> {env}\n<ORIENTATION> {input}\n<RETURN_TO_SCALE> {${rts}}\n<MULTIPLIER_MODEL_TOLERANCE> {0.0}\n`),
+    });
+    for (const [rts, text] of [['both', ''], ['vrs', outOfDate('the settings')], ['VRS; crs', '']] as const) {
+      await page.locator('#status').evaluate((status) => (status.textContent = ''));
+      await page.locator('#params-file').setInputFiles([file(rts)]);
+      await expect(page.locator('#status')).toHaveText('Loaded parameters from p.txt.');
+      await expect(notice(page)).toHaveText(text);
+    }
+  });
+
+  test('a run that fails keeps the earlier results with the notice, and they are saved with their own parameters', async ({ page }) => {
+    await solveSmall(page);
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+    await dataTab(page);
+    await page.getByRole('combobox', { name: 'Use I1 as', exact: true }).selectOption('Not used');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#run-error')).toHaveText('Error: Both input and output categories must be specified');
+    await page.getByRole('tab', { name: 'Solution*' }).click();
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+    // the line is about the run, not the settings now
+    await expect(page.locator('#solution-options')).toBeHidden();
+    await expect(tableBox(page).getByRole('rowheader')).toHaveText(['A', 'B', 'C']);
+
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Save solution' }).click();
+    const sheets = await readXlsxFile(await bytesOf(await downloading));
+    const saved = new Map(sheets.find((s) => s.sheet === 'Parameters')!.data.map((row) => [row[0], row[1]]));
+    expect(saved.get('INPUT_CATEGORIES')).toBe('I1');
+    expect(saved.get('USE_SUPER_EFFICIENCY') ?? '').toBe('');
+    await expect(notice(page)).toHaveText(outOfDate('the settings'));
+  });
+
+  test('a cancelled run keeps the earlier results with the notice', async ({ page }) => {
+    await solveThenCancel(page, async () => {});
+    await page.getByRole('tab', { name: 'Solution*' }).click();
+    await expect(notice(page)).toHaveText(outOfDate('the data and the settings'));
+    await expect(page.locator('#solution-data-file')).toHaveText('Data from file: page181.csv');
+    await expect(tableBox(page).getByRole('rowheader', { name: 'H1', exact: true })).toBeVisible();
+  });
+
+  test('a change while the run is going on marks its results', async ({ page }) => {
+    await open(page);
+    await page.locator('#sample').selectOption('book1');
+    await expect(page.locator('#status')).toHaveText(/^Loaded the example Book1/);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#cancel')).toBeEnabled();
+    await cellOf(page, 0, 0).fill('11');
+    await expect(page.locator('#status')).toHaveText(/^Solved 1 model in/, { timeout: 90_000 });
+    await expect(notice(page)).toHaveText(outOfDate('the data'));
+  });
+
+  test('a line lists the advanced options of the run', async ({ page }) => {
+    await solveSmall(page);
+    const line = page.locator('#solution-options');
+    await expect(line).toBeHidden();
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
+    await page.getByRole('tab', { name: 'Weights editor' }).click();
+    await page.getByLabel('Enter absolute weight restrictions:').fill('I1 <= 9\nO1 <= 9');
+    await expect(line).toBeHidden();
+    await runAndWait(page);
+    await expect(line).toBeVisible();
+    await expect(line).toHaveText('Advanced options used: Super efficiency, 2 weight restrictions');
+    await page.locator('#tab-params').click();
+    await page.locator('input[value="USE_SUPER_EFFICIENCY"]').uncheck();
+    await expect(line).toHaveText('Advanced options used: Super efficiency, 2 weight restrictions');
+  });
+});

@@ -45,6 +45,7 @@ import {
 } from './grid.ts';
 import type { Grid } from './grid.ts';
 import {
+  advancedOptions,
   checkRestrictions,
   followEdit,
   leaveOutRestrictions,
@@ -69,6 +70,7 @@ import {
   unavailable,
 } from './settings.ts';
 import type { CategoryFlag, CheckedLine, ColumnUse } from './settings.ts';
+import { changeSince, dataKey, settingsKey } from './run-state.ts';
 import { SolverClient, UserError } from './solver-client.ts';
 import { renderSolution } from './solution-view.ts';
 
@@ -86,6 +88,10 @@ interface Solution {
   params: Parameters;
   dataFile: string;
   saved: boolean;
+  /** The columns the run used. */
+  categories: string[];
+  /** The data and settings of the run, to compare with those of now (run-state.ts). */
+  key: { data: string; settings: string };
 }
 
 const state = {
@@ -731,6 +737,7 @@ for (const id of ['input-categories', 'output-categories']) {
     const input = event.target as HTMLInputElement;
     if (!input.dataset.flag) return;
     state.params = setFlag(state.params, input.dataset.flag as CategoryFlag, input.dataset.category!, input.checked);
+    renderOutOfDate();
   });
 }
 
@@ -788,15 +795,19 @@ options.addEventListener('change', (event) => {
   }
   state.params = p;
   renderOptions();
+  renderOutOfDate();
 });
 // pyDEA stores the tolerance as typed, on every keystroke; the run checks it
 $<HTMLInputElement>('tolerance').addEventListener('input', (event) => {
   state.params = { ...state.params, MULTIPLIER_MODEL_TOLERANCE: (event.target as HTMLInputElement).value };
+  renderOutOfDate();
 });
 
+/** After the data or the chosen columns changed. */
 function renderAfterCategories(): void {
   renderCategoryLists();
   renderOptions();
+  renderOutOfDate();
 }
 
 // loading and saving parameters (pyDEA's ParamsFrame)
@@ -987,6 +998,7 @@ $('weights').addEventListener('input', (event) => {
   const textarea = event.target as HTMLTextAreaElement;
   const kind = textarea.dataset.kind as RestrictionKind;
   state.weightTexts[kind] = textarea.value;
+  renderOutOfDate();
   if (!state.weightLines) return;
   // the marks go with their lines; the box itself stays as it is, with the focus
   state.weightLines[kind] = followEdit(state.weightLines[kind], textarea.value);
@@ -1062,6 +1074,11 @@ async function run(): Promise<void> {
   const input = gridToInput(state.grid);
   const dataFile = state.dataFile?.name ?? '';
   const params: Parameters = { ...state.params, DATA_FILE: dataFile || state.params.DATA_FILE };
+  // of now, as the table and the options can change while it runs
+  const categories = [...parameterList(params.INPUT_CATEGORIES), ...parameterList(params.OUTPUT_CATEGORIES)];
+  const categorical = pyStrip(params.CATEGORICAL_CATEGORY);
+  if (categorical) categories.push(categorical);
+  const key = { data: dataKey(state.grid, categories), settings: settingsKey(params) };
   state.running = true;
   runButton.disabled = true;
   cancelButton.disabled = false;
@@ -1081,7 +1098,7 @@ async function run(): Promise<void> {
     );
     progress.value = 1;
     // the solution keeps the parameters and data file of the run; options changed meanwhile stay as they are
-    state.solution = { sheets: result.sheets, params, dataFile, saved: false };
+    state.solution = { sheets: result.sheets, params, dataFile, saved: false, categories, key };
     renderSolutionTab();
     mainTabs.select($('tab-solution'));
     status.textContent = `Solved ${result.models} ${result.models === 1 ? 'model' : 'models'} in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
@@ -1103,9 +1120,37 @@ async function run(): Promise<void> {
 
 // ---------------------------------------------------------------- solution tab
 
+const CHANGED = { data: 'the data', settings: 'the settings', both: 'the data and the settings' };
+
+/** The notice above the results, as long as the data or the settings are not those of the run, also with restrictions not validated yet. */
+function renderOutOfDate(): void {
+  const { solution } = state;
+  const change =
+    solution &&
+    changeSince(solution.key, {
+      data: dataKey(state.grid, solution.categories),
+      settings: settingsKey(storeTypedLines(state.params, state.weightTexts, state.storedTexts)),
+    });
+  const text = change ? ` You changed ${CHANGED[change]} after this run. Press Run to update them.` : '';
+  const notice = $('solution-notice');
+  // it is announced when it is written, so not again while it stays the same
+  if ((notice.querySelector('span')?.textContent ?? '') === text) return;
+  notice.replaceChildren(...(text ? [el('p', { className: 'out-of-date' }, el('strong', {}, 'These results are out of date.'), el('span', {}, text))] : []));
+}
+
+/** The line with the advanced options of the run, not of the settings now. */
+function renderUsedOptions(): void {
+  const used = state.solution ? advancedOptions(state.solution.params) : [];
+  const line = $('solution-options');
+  line.hidden = !used.length;
+  line.textContent = used.length ? `Advanced options used: ${used.join(', ')}` : '';
+}
+
 function renderSolutionTab(): void {
   const solution = state.solution;
   renderSolution($('solution-view'), solution?.sheets ?? []);
+  renderUsedOptions();
+  renderOutOfDate();
   $<HTMLButtonElement>('solution-save').disabled = !solution;
   $('solution-data-file').textContent = solution ? `Data from file: ${solution.dataFile || '(typed in the table)'}` : '';
   $('tab-solution').textContent = solution && !solution.saved ? 'Solution*' : 'Solution';

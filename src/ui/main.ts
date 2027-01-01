@@ -749,6 +749,15 @@ const REASON_PLACES: Record<BlockedOption, readonly [control: string, id: string
   superEfficiency: ['input[value="USE_SUPER_EFFICIENCY"]', 'super-efficiency-why'],
 };
 
+/** Shows a reason below a control and links it, or takes it away. */
+function showReason(control: string, id: string, reason: string | undefined): void {
+  $(id).textContent = reason ?? '';
+  $(id).hidden = reason === undefined;
+  const input = options.querySelector<HTMLInputElement>(control)!;
+  if (reason === undefined) input.removeAttribute('aria-describedby');
+  else input.setAttribute('aria-describedby', id);
+}
+
 function renderOptions(): void {
   const p = state.params;
   const rts = returnsToScale(p);
@@ -776,14 +785,9 @@ function renderOptions(): void {
   if (sbm) $('form').removeAttribute('aria-describedby');
   else $('form').setAttribute('aria-describedby', 'form-note');
   const reasons = blockedReasons(p);
-  for (const [option, [control, id]] of Object.entries(REASON_PLACES) as [BlockedOption, readonly [string, string]][]) {
-    const reason = reasons[option];
-    $(id).textContent = reason ?? '';
-    $(id).hidden = reason === undefined;
-    const input = options.querySelector<HTMLInputElement>(control)!;
-    if (reason === undefined) input.removeAttribute('aria-describedby');
-    else input.setAttribute('aria-describedby', id);
-  }
+  for (const [option, [control, id]] of Object.entries(REASON_PLACES) as [BlockedOption, readonly [string, string]][]) showReason(control, id, reasons[option]);
+  // a loaded file can have it without SBM: the run then stops, and the Measure can be in the closed section
+  showReason('input[value="non"]', 'non-oriented-why', p.ORIENTATION === 'non' && !sbm ? 'Needs SBM: choose it as the Measure under Advanced options' : undefined);
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="measure"]')) radio.checked = radio.value === (pyStrip(p.MODEL_TYPE) || 'radial');
   for (const radio of options.querySelectorAll<HTMLInputElement>('input[name="missing"]')) radio.checked = radio.value === p.MISSING_VALUES;
   const tolerance = $<HTMLInputElement>('tolerance');

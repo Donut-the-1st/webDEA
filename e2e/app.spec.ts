@@ -3002,6 +3002,23 @@ test.describe('advanced options', () => {
     await expect(form).toHaveAccessibleDescription(note);
   });
 
+  test('Non-oriented without SBM says where to choose SBM', async ({ page }) => {
+    await load(page, '<MODEL_TYPE> {radial}\n<ORIENTATION> {non}\n');
+    const non = option(page, 'orientation', 'non');
+    const why = 'Needs SBM: choose it as the Measure under Advanced options';
+    await expect(page.locator('#non-oriented-why')).toBeVisible();
+    await expect(non).toHaveAccessibleDescription(why);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.locator('#run-error')).toContainText('Orientation <non>');
+    await expect(page.locator('#non-oriented-why')).toHaveText(why);
+    await expect(section(page)).not.toHaveAttribute('open');
+    await openAdvanced(page);
+    await option(page, 'measure', 'SBM').check();
+    await expect(non).toBeChecked();
+    await expect(page.locator('#non-oriented-why')).toBeHidden();
+    await expect(non).toHaveAccessibleDescription('');
+  });
+
   test('at 320 pixels the open section fits', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await open(page);

@@ -8,7 +8,7 @@
  * selection: the controller owns the grid and is told about every edit.
  */
 import { shortList } from '../io/read-data.ts';
-import { cellsFromText } from './clipboard.ts';
+import { cellsFromText, needsComma } from './clipboard.ts';
 import { el, numberClass } from './dom.ts';
 import { cell, cellKind, columnProblem, headerProblem, isUnnamed, letterOf, markedProblem, pageCount, tableRow } from './grid.ts';
 import type { Grid } from './grid.ts';
@@ -386,12 +386,20 @@ export class DataTable {
     if (all) all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
   }
 
-  /** Several cells go to the controller; the browser pastes one itself, into the text of the cell. */
+  /**
+   * Several cells go to the controller, and so does one that replaces all of a
+   * value and has a comma to read. Any other the browser pastes itself, into
+   * the text of the cell.
+   */
   private onPaste(event: ClipboardEvent): void {
-    const { kind, row, column } = (event.target as HTMLInputElement).dataset;
+    const input = event.target as HTMLInputElement;
+    const { kind, row, column } = input.dataset;
     if (!kind || !['cell', 'name', 'header', 'dmu-header'].includes(kind)) return;
     const cells = cellsFromText(event.clipboardData?.getData('text/plain') ?? '');
-    if (cells.length < 2 && (cells[0]?.length ?? 0) < 2) return;
+    if (cells.length < 2 && (cells[0]?.length ?? 0) < 2) {
+      const replacesAll = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+      if (kind !== 'cell' || !replacesAll || !needsComma(cells[0]?.[0] ?? '')) return;
+    }
     event.preventDefault();
     this.events.paste(Number(row ?? -1), Number(column ?? -1), cells);
   }

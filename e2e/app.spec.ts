@@ -3626,6 +3626,43 @@ test.describe('pasting from Excel', () => {
     await expect(nameInput(page, 3)).toHaveCount(0);
   });
 
+  test('one cell with a comma number is read as several are, if it replaces all of a value', async ({ page }) => {
+    await loadWards(page);
+    const at = cellInput(page, 0, 0);
+    const select = (from: number, to: number) => at.evaluate((input, [start, end]) => (input as HTMLInputElement).setSelectionRange(start!, end!), [from, to]);
+    await at.focus();
+    await select(0, 2);
+    expect(await paste(page, at, '1,5\r\n')).toBe(true);
+    await expect(at).toHaveValue('1.5');
+    await expect(at).toBeFocused();
+    await expect(pasted(page)).toContainText('Pasted 1 row and 1 column.');
+    await undo(page).click();
+    await expect(at).toHaveValue('20');
+
+    // an empty cell has nothing else to replace
+    await at.fill('');
+    expect(await paste(page, at, '1,234')).toBe(true);
+    await dialog(page).getByRole('button', { name: /^Point/ }).click();
+    await expect(at).toHaveValue('1234');
+    await at.fill('');
+    expect(await paste(page, at, '1,234,567.5')).toBe(true);
+    await expect(at).toHaveValue('1234567.5');
+    await at.fill('');
+    expect(await paste(page, at, '0,000')).toBe(true);
+    await expect(at).toHaveValue('0');
+
+    // the browser pastes what needs no reading, a part of a cell, names and headings
+    await at.fill('');
+    for (const text of ['1.5', '1.234', 'a,5', '1,2,3', 'n/a']) expect(await paste(page, at, text)).toBe(false);
+    await at.fill('20');
+    await select(1, 2);
+    expect(await paste(page, at, '1,5')).toBe(false);
+    for (const input of [nameInput(page, 0), headerInput(page, 0), corner(page)]) {
+      await input.fill('');
+      expect(await paste(page, input, '1,5')).toBe(false);
+    }
+  });
+
   test('on the second page, it starts at the row shown there and can go past its end', async ({ page }) => {
     await open(page);
     await page.locator('#data-file').setInputFiles(csvFile(`DMU,I\n${Array.from({ length: 110 }, (_, i) => `D${i},1`).join('\n')}\n`));

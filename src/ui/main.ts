@@ -935,6 +935,7 @@ $('remove-columns').addEventListener('click', () => {
     // before another column can take the name
     if (state.params.CATEGORICAL_CATEGORY === own.name) state.params = { ...state.params, CATEGORICAL_CATEGORY: '' };
   }
+  updateColumnStatus(true);
   removeColumns(state.grid, removed);
   state.roles = state.roles.filter((_, c) => !removed.has(c));
   table.selectedColumns.clear();

@@ -672,6 +672,21 @@ test.describe('a column that becomes unusable', () => {
     expect(await written()).toEqual([]);
   });
 
+  test('the message goes with its column', async ({ page }) => {
+    await load(page);
+    await cellInput(page, 0, 1).fill('x');
+    await cellInput(page, 0, 2).fill('y');
+    await cellInput(page, 0, 1).fill('1');
+    await cellInput(page, 0, 1).fill('x');
+    await expect(columnStatus(page)).toHaveText("Column Beds can't be used: check its cells.");
+    await page.locator('#modify-table > summary').click();
+    await page.locator('input[data-kind="select-column"][data-column="1"]').check();
+    await page.getByRole('button', { name: 'Remove selected columns' }).click();
+    // Patients, which has the same problem, is in its place
+    await expect(page.locator('input[data-kind="header"][data-column="1"]')).toHaveValue('Patients');
+    await expect(columnStatus(page)).toHaveText('');
+  });
+
   test('a load or a new column says nothing of its columns', async ({ page }) => {
     page.on('dialog', (dialog) => void dialog.accept());
     const written = await load(page);

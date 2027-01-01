@@ -3774,6 +3774,34 @@ test.describe('pasting from Excel', () => {
     await expect(page.locator('#messages')).toContainText('Rows 1 to 2 of the pasted cells, above the headings, were left out.');
   });
 
+  test('a title above headings alone: Yes pastes the headings and keeps the data, as without the title', async ({ page }) => {
+    const title = page.locator('#title-dialog');
+    const asked = answerConfirm(page, false);
+    await loadWards(page);
+    await useAs(page, 0).selectOption('Input');
+    await cellInput(page, 0, 0).fill('21');
+    await paste(page, corner(page), 'Survey 2019\t\t\r\nUnit\tNurses\tRooms\r\n');
+    await title.getByRole('button', { name: 'Yes' }).click();
+    await expect(pasted(page)).toContainText('Pasted 1 row and 3 columns.');
+    expect(await tableTexts(page)).toEqual([['Unit', 'Nurses', 'Rooms', 'Patients'], ['A', '21', '15', '10'], ['B', '19', '13', '15'], ['C', '25', '16', '16']]);
+    await expect(inputs(page)).toHaveText(['Nurses']);
+    await expect(fileName(page)).toHaveText('File: data.csv*');
+    await expect(page.locator('#messages .message')).toHaveText(['Warning: Row 1 of the pasted cells, above the headings, was left out. Saved data will not include it.×']);
+    // no data goes, so there is nothing to ask
+    expect(asked).toEqual([]);
+    await undo(page).click();
+    expect((await tableTexts(page))[0]).toEqual(['DMU', 'Staff', 'Beds', 'Patients']);
+    await expect(page.locator('#messages .message')).toHaveCount(0);
+
+    // No makes it a table of its own, which would replace the edited data
+    await paste(page, corner(page), 'Survey 2019\t\t\r\nUnit\tNurses\tRooms\r\n');
+    await title.getByRole('button', { name: 'No' }).click();
+    await expect.poll(() => asked).toEqual(['The data has changes that are not saved. Discard them?']);
+    await expect(pasted(page)).toBeEmpty();
+    await expect(cellInput(page, 0, 0)).toHaveValue('21');
+    await expect(page.locator('#status')).toHaveText('Ready.');
+  });
+
   test('No to the question about a title uses its row as the headings', async ({ page }) => {
     await open(page);
     await paste(page, corner(page), 'Survey 2019\nDMU\tStaff\tOut\nA\t1\t2\n');

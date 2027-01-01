@@ -721,12 +721,13 @@ const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 /**
  * Pastes cells from this row and column on (pasteCells). A table pasted at the
  * heading of the DMU names replaces the data, as loading a file does, so that
- * the choices follow the headings.
+ * the choices follow the headings. Headings alone, also below a title that is
+ * left out, don't.
  */
 async function paste(row: number, column: number, cells: string[][]): Promise<void> {
   const widthOf = (lines: string[][]) => lines.reduce((widest, line) => Math.max(widest, line.length), 0);
-  let width = widthOf(cells);
-  const load = row < 0 && column < 0 && cells.length > 1 && width > 1 ? newLoad() : null;
+  const isTable = (lines: string[][]) => lines.length > 1 && widthOf(lines) > 1;
+  const load = row < 0 && column < 0 && isTable(cells) ? newLoad() : null;
   /** A question was not answered: nothing is pasted. */
   const cancelled = () => {
     // the load of a file that this one stopped can have left its status
@@ -735,16 +736,18 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
   let leftOut: TitleGuess | undefined;
   try {
     if (load) {
-      if (!confirmDiscardData()) return;
-      startLoad(load);
       const guess = findTitle(cells);
+      const below = guess && cells.slice(guess.headingRow - 1);
+      // only No then replaces the data
+      const discardsLater = below !== undefined && !isTable(below);
+      if (!discardsLater && !confirmDiscardData()) return;
+      startLoad(load);
       const answer = guess && (await askAboutTitle(guess, load.stop.signal, 'paste'));
       if (answer === 'cancel') return cancelled();
       if (answer === 'yes') {
         leftOut = guess!;
-        cells = cells.slice(leftOut.headingRow - 1);
-        width = widthOf(cells);
-      }
+        cells = below!;
+      } else if (discardsLater && !confirmDiscardData()) return cancelled();
     }
     const values = valuesOf(cells, row, column);
     let mark = pasteMark(values);
@@ -755,16 +758,24 @@ async function paste(row: number, column: number, cells: string[][]): Promise<vo
       if (!mark) return cancelled();
     }
     const block = readBlock(cells, row, column, mark);
+    const width = widthOf(cells);
     const before = stateBeforePaste(row, column);
     const earlier = new Set($('messages').children);
-    if (load) {
+    if (load && isTable(cells)) {
       if (savedWarning?.isConnected) before.savedWarning = savedWarning;
       useGrid(gridFromCells(block), null, true, 'the pasted table');
       markDataModified();
       if (leftOut) showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
       showHeadingWarning(unheadedLetters(state.grid).map(blankHeadingMessage));
       status.textContent = `Pasted a table: ${dataRowIndices(state.grid).length} DMUs.`;
-    } else pasteBlock(row, column, block, width);
+    } else {
+      pasteBlock(row, column, block, width);
+      if (leftOut) {
+        showMessage('warning', describeLeftOutRows(leftOut, 'paste'));
+        // the load of a file that this paste stopped can have left its status
+        status.textContent = 'Ready.';
+      }
+    }
     table.focusCell(row, column);
     const undo = el('button', { type: 'button' }, 'Undo');
     undo.addEventListener('click', undoPaste);

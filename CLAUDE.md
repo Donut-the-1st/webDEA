@@ -69,7 +69,7 @@ node scripts/bench.ts env_book1 3               # timing on Book1
   - `multiplier-check.ts`: pyDEA's multiplier solution check and strict re-solve. `params.ts`, `restrictions.ts`, `pyformat.ts`: parameters, weight restriction parsing, Python number formatting for messages.
   - `scaling.ts`: the powers of 2 that inputs and outputs are divided by, as in pyDEA, because HiGHS works with absolute tolerances. `createLp` (`models.ts`) takes the scales as an argument; it converts the bounds and tolerance, and the models convert the weights back, so nothing outside `models.ts` sees scaled numbers. Messages read the user's data.
   - `bad-cells.ts`: which values a run can't use (`isBadValue`) and pyDEA's message about them (`describeBadCells`). Both `runDea` and the page use it; `src/io/read-data.ts` exports it.
-  - `radial.ts`: `solveEnvelopment`/`solveMultiplier`, the option-free radial models the worker uses (wrappers over `models.ts`).
+  - `radial.ts`: `solveEnvelopment`/`solveMultiplier`, the option-free radial models that `scripts/bench.ts` and some tests use (wrappers over `models.ts`). The worker uses `runDea`.
   - `checks.ts`: `checkRadialResult` and `checkMultiplierWeights`, solver-independent validity checks of weights and lambdas.
   - `data.ts`: data and result types, pyDEA's DMU-code order and name order, score normalisation.
 - `src/solver/`: the only code that talks to highs-js (see "Solver"). `highs.ts` loads the runtime, `lp.ts` has `ReusableLp`, `problem.ts` has `LpProblem` (a PuLP-like LP with named variables and constraints, on which the models are written), and `browser.ts` makes it in the worker from the module that the page compiled.

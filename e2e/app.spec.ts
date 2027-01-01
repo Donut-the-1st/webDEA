@@ -4376,6 +4376,7 @@ test.describe('printing', () => {
     await page.locator('input[value="USE_SUPER_EFFICIENCY"]').check();
     await startPrinting(page);
     expect(await shownText(page)).toContain('These results are out of date. You changed the settings after this run.');
+    await expect(page.locator('.out-of-date strong').filter({ visible: true })).toHaveText('These results are out of date.');
     await endPrinting(page);
 
     await page.locator('input[value="MAXIMIZE_SLACKS"]').uncheck();

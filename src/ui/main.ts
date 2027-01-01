@@ -1659,7 +1659,7 @@ $('solution-copy').addEventListener('click', () => {
 function printedPage(): Node[] {
   if ($('panel-solution').hidden) return [el('p', {}, $('data-file-name').textContent), el('h2', {}, 'Data'), table.printed()];
   const details = [$('solution-options'), ...$('solution-notice').children].filter((line) => !(line as HTMLElement).hidden);
-  const copies = details.map((line) => el('p', { className: line.className }, line.textContent));
+  const copies = details.map((line) => el('p', { className: line.className }, ...line.cloneNode(true).childNodes));
   return [el('p', {}, $('solution-data-file').textContent), ...printedSolution(copies)];
 }
 

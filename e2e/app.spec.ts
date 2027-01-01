@@ -2492,6 +2492,40 @@ for (const [what, files] of [['worker', /solver\.worker.*\.js/], ['solver', /\.w
   });
 }
 
+test('what was said about a file read before the solver has loaded stays', async ({ page }) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.wasm/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.goto('./');
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  release();
+  await expect(page.locator('#highs-version')).toHaveText(/^HiGHS 1\./);
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+});
+
+test('files are read and saved without the solver, and only a run fails', async ({ page }) => {
+  await page.route(/\.wasm/, (route) => route.fulfill({ status: 404, body: 'Not found' }));
+  await page.goto('./');
+  await expect(page.locator('#messages')).toContainText('The solver could not be loaded');
+  await page.locator('#data-file').setInputFiles(csvFile('DMU,I,O\nA,1,3\nB,4,1\n'));
+  await expect(page.locator('#status')).toHaveText('Loaded data.csv: 2 DMUs.');
+  await cellInput(page, 0, 0).fill('2');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save data', exact: true }).click();
+  expect(strFromU8(await bytesOf(await downloading))).toContain('A,2,3');
+  await useAs(page, 0).selectOption('Input');
+  await useAs(page, 1).selectOption('Output');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#run-error')).toContainText('could not be downloaded');
+  await page.unroute(/\.wasm/);
+  await runAndWait(page);
+  await expect(page.locator('#run-error')).toHaveText('');
+});
+
 test('the version of the solver is shown once a later download worked', async ({ page }) => {
   await page.route(/\.wasm/, (route) => route.fulfill({ status: 404, body: 'Not found' }));
   await page.goto('./');

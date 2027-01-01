@@ -150,12 +150,15 @@ pydeaLink.textContent = PYDEA_COMMIT.slice(0, 7);
 pydeaLink.href = `https://github.com/Donut-the-1st/pyDEA/commit/${PYDEA_COMMIT}`;
 
 client.onVersion = (version) => void ($('highs-version').textContent = `HiGHS ${version}`);
+const loadingStatus = status.textContent;
+/** Files can be read and saved before HiGHS has loaded: what was said about them since stays. */
+const sayLoaded = (text: string): void => {
+  if (status.textContent === loadingStatus) status.textContent = text;
+};
 client.ready.then(
-  () => {
-    if (!state.running) status.textContent = 'Ready.';
-  },
+  () => sayLoaded('Ready.'),
   (error: Error) => {
-    status.textContent = `Error: ${error.message}`;
+    sayLoaded(`Error: ${error.message}`);
     // a run that waits for the solver reports the failure itself
     if (!state.running) showMessage('error', `The solver could not be loaded: ${error.message}`);
   },

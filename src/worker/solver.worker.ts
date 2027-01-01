@@ -12,7 +12,7 @@ import type { Requests, RequestType, WorkerInit, WorkerMessage, WorkerRequest } 
 
 const post = (message: WorkerMessage, transfer: Transferable[] = []) => self.postMessage(message, { transfer });
 
-/** HiGHS's compiled module and the runtime made from it, both set by `init`, which comes before any request. */
+/** HiGHS's compiled module and the runtime made from it, both set by `init`, which comes before any run. Files need neither. */
 let highsModule: WebAssembly.Module;
 let highsReady: Promise<Highs>;
 

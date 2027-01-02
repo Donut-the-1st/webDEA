@@ -409,6 +409,11 @@ test('the heading rows are found below notes, and with DMUs named like them', as
   for (const s of targets.sections!) expect(s.headingRow).toBe(s.firstRow + 2);
 });
 
+test('text longer than a cell of an xlsx file can hold is cut, as openpyxl does', async () => {
+  const book = await readXlsxFile(await sheetsToXlsx([{ name: 'S', writes: [[0, 0, 'x'.repeat(32768)], [0, 1, 'y'.repeat(32767)]] }]));
+  expect(book[0]!.data[0]!.map((cell) => String(cell).length)).toEqual([32767, 32767]);
+});
+
 test('sheet cells keep the last value written to each cell', () => {
   const sheet: OutputSheet = { name: 'S', writes: [[0, 0, 'a'], [0, 0, 'b'], [1, 2, 3]] };
   expect([...sheetCells(sheet)].map(([r, cells]) => [r, [...cells]])).toEqual([

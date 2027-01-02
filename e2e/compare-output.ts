@@ -22,7 +22,7 @@
  *   compared within SCORE_TOLERANCE; the other sheets must have pyDEA's
  *   layout, with numbers where pyDEA has numbers, the data values on the
  *   Targets sheet, and the Peers and PeerCount sheets the same DMUs and
- *   efficient DMUs.
+ *   the same peers with a column.
  * - csv files: pyDEA writes the platform's line ends (\r\n on Windows),
  *   webDEA writes \n (docs/differences.md); lines are compared without them.
  * - csv files: both programs start them with the UTF-8 byte order mark. A

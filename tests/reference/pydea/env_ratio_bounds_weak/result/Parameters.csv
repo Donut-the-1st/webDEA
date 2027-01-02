@@ -1,6 +1,6 @@
 ﻿
-Run date and time:,Sat Jan  2 01:35:12 2027
-Calculation time:,0.026762 seconds
+Run date and time:,Sat Jan  2 14:49:23 2027
+Calculation time:,0.015378 seconds
 Parameter name,Value
 DATA_FILE,ratio_bounds.csv
 INPUT_CATEGORIES,I1;I2;I3

@@ -120,6 +120,9 @@ export function sheetToCsv(sheet: OutputSheet, style: CsvStyle = 'pydea'): strin
   return text;
 }
 
+/** The most characters a cell of an xlsx file can have. openpyxl cuts longer text there, and Excel calls a file with more damaged. */
+const LONGEST_CELL_TEXT = 32767;
+
 /**
  * An xlsx workbook with the sheets, numbers as numbers. pyDEA writes it with
  * openpyxl, which keeps 16 significant digits of each number; so does webDEA,
@@ -144,7 +147,7 @@ export async function sheetsToXlsx(sheets: readonly OutputSheet[]): Promise<Uint
           // number cell (Excel has no such numbers)
           return Number.isFinite(value) ? { value: roundSignificant(value, 16), type: Number } : null;
         }
-        return { value, type: String };
+        return { value: value.slice(0, LONGEST_CELL_TEXT), type: String };
       });
     });
     return { data, sheet: sheet.name };

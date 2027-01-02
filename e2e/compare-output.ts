@@ -22,7 +22,7 @@
  *   compared within SCORE_TOLERANCE; the other sheets must have pyDEA's
  *   layout, with numbers where pyDEA has numbers, the data values on the
  *   Targets sheet, and the Peers and PeerCount sheets the same DMUs and
- *   efficient DMUs.
+ *   the same peers with a column.
  * - csv files: pyDEA writes the platform's line ends (\r\n on Windows),
  *   webDEA writes \n (docs/differences.md); lines are compared without them.
  * - csv files: both programs start them with the UTF-8 byte order mark. A
@@ -266,8 +266,8 @@ export function compareXlsx(got: Sheet[], want: Sheet[], options: CompareOptions
       if (options.otherSolution) {
         const firsts = (rows: XlsxCell[][]) => rows.filter((r) => r.length && r[0] !== null).map((r) => r[0]);
         if (JSON.stringify(firsts(gotRows)) !== JSON.stringify(firsts(wantRows))) out.push(`${label}: the DMUs in column A differ from pyDEA's`);
-        const efficient = (rows: XlsxCell[][]) => JSON.stringify(rows.filter((r) => r[0] === 'Efficient Peers'));
-        if (efficient(gotRows) !== efficient(wantRows)) out.push(`${label}: the efficient peers differ from pyDEA's`);
+        const columns = (rows: XlsxCell[][]) => JSON.stringify(rows.filter((r) => r[0] === 'Peers'));
+        if (columns(gotRows) !== columns(wantRows)) out.push(`${label}: the peers with a column differ from pyDEA's`);
       } else {
         comparePeers(gotRows, wantRows, label, true, out);
       }
@@ -356,8 +356,8 @@ export function compareCsv(got: Map<string, string>, want: Map<string, string>, 
       if (options.otherSolution) {
         const firsts = (lines: string[]) => lines.filter((l) => l !== '' && !l.startsWith(',')).map((l) => l.split(',')[0]).join('\n');
         if (firsts(g) !== firsts(w)) out.push(`${label}: the DMUs in the first column differ from pyDEA's`);
-        const efficient = (lines: string[]) => lines.filter((l) => l === 'Efficient Peers' || l.startsWith('Efficient Peers,')).join('\n');
-        if (efficient(g) !== efficient(w)) out.push(`${label}: the efficient peers differ from pyDEA's`);
+        const columns = (lines: string[]) => lines.filter((l) => l === 'Peers' || l.startsWith('Peers,')).join('\n');
+        if (columns(g) !== columns(w)) out.push(`${label}: the peers with a column differ from pyDEA's`);
       } else {
         // as in the xlsx file; a lambda printed with 6 decimals may differ by one unit
         const before = out.length;

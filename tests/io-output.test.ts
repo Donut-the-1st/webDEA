@@ -18,7 +18,7 @@
  *   compared value by value. The others must have pyDEA's layout: the same
  *   rows, text and empty cells, numbers where pyDEA has numbers, the data
  *   values on the Targets sheet, and on the Peers and PeerCount sheets the
- *   same DMUs and efficient DMUs. Every case's xlsx cells are also checked
+ *   same DMUs and the same peers with a column. Every case's xlsx cells are also checked
  *   against the sheets written from webDEA's own run, so its numbers are
  *   written as computed.
  */
@@ -126,7 +126,7 @@ function checkSections(sheets: OutputSheet[], outcome: RunOutcome): void {
       expect(s.headingRow, where).toBeGreaterThan(s.firstRow);
       expect(s.lastRow, where).toBeGreaterThan(s.headingRow);
       expect(cells.get(s.firstRow)!.get(0), where).toBe(s.model);
-      expect(cells.get(s.headingRow)!.get(0), where).toBe(sheet.name === 'PeerCount' ? 'Efficient Peers' : 'DMU');
+      expect(cells.get(s.headingRow)!.get(0), where).toBe(sheet.name === 'PeerCount' ? 'Peers' : 'DMU');
       expect(cells.has(s.lastRow), where).toBe(true);
       for (let r = s.firstRow; r <= s.lastRow; r++) covered.add(r);
       end = s.lastRow;
@@ -187,11 +187,11 @@ describe.each(solvedCases)('%s', (name) => {
       }
       if (multiplier && (sheet.sheet === 'Peers' || sheet.sheet === 'PeerCount')) {
         // the peers, and so which DMUs a row counts, can differ with the
-        // lambdas: the same DMUs and labels in order, and the same efficient DMUs
+        // lambdas: the same DMUs and labels in order, and the same peers with a column
         const firsts = (rows: XlsxCell[][]) => rows.filter((r) => r.length && r[0] !== null).map((r) => r[0]);
         expect(firsts(gotRows), label).toEqual(firsts(wantRows));
-        const efficient = (rows: XlsxCell[][]) => rows.filter((r) => r[0] === 'Efficient Peers');
-        expect(efficient(gotRows), label).toEqual(efficient(wantRows));
+        const columns = (rows: XlsxCell[][]) => rows.filter((r) => r[0] === 'Peers');
+        expect(columns(gotRows), label).toEqual(columns(wantRows));
         return;
       }
       if (multiplier && !['EfficiencyScores', 'OnionRank'].includes(sheet.sheet)) {
@@ -268,8 +268,8 @@ describe.each(solvedCases)('%s', (name) => {
         // as in the xlsx file (a further peer's line starts with ',')
         const firsts = (lines: string[]) => lines.filter((l) => l !== '' && !l.startsWith(',')).map((l) => l.split(',')[0]);
         expect(firsts(got), label).toEqual(firsts(exp));
-        const efficient = (lines: string[]) => lines.filter((l) => l.startsWith('Efficient Peers,') || l === 'Efficient Peers');
-        expect(efficient(got), label).toEqual(efficient(exp));
+        const columns = (lines: string[]) => lines.filter((l) => l.startsWith('Peers,') || l === 'Peers');
+        expect(columns(got), label).toEqual(columns(exp));
         continue;
       }
       if (multiplier && sheet.name !== 'EfficiencyScores' && sheet.name !== 'OnionRank') {
@@ -340,8 +340,8 @@ test.each([
   const sheets = solutionSheets({ outcome, input, params, runDate: RUN_DATE, seconds: 0 });
   const book = await readXlsxFile(await sheetsToXlsx(sheets), { trim: false });
   const written = trimRows(book.find((s) => s.sheet === 'PeerCount')!.data);
-  const headings = written.filter((row) => row[0] === 'Efficient Peers');
-  expect(headings).toEqual(counts.map(() => ['Efficient Peers', ...names]));
+  const headings = written.filter((row) => row[0] === 'Peers');
+  expect(headings).toEqual(counts.map(() => ['Peers', ...names]));
   const ends = written.flatMap((row, i) => (row[0] === 'Peer count' ? [i] : []));
   expect(ends.map((i) => written[i]!.slice(1))).toEqual(counts);
   // each count is the number of lambdas above it
@@ -351,10 +351,44 @@ test.each([
   }
 });
 
+const BELOW_1 = 'These peers score below 1, so they are not examples of best practice: ';
+
+test.each([
+  {
+    what: 'scores below 1, because the DMU with it was scored without itself',
+    rows: ['DMU,I1,O1', 'A,1,4', 'B,1,3', 'C,1,2'],
+    options: { RETURN_TO_SCALE: 'CRS', USE_SUPER_EFFICIENCY: 'yes' },
+    // without A, the best of the others is B
+    want: [[`${BELOW_1}B`], ['Peers', 'A', 'B'], ['DMU'], ['A', '-', 1.333333333], ['B', 0.75, '-'], ['C', 0.5, '-'], ['Peer count', 2, 1]],
+  },
+  {
+    what: 'scores below 1, because of zeros',
+    rows: ['DMU,I1,I2,O1', 'A,0,10,1', 'B,0,5,1', 'M,1,1,3', 'T,1,100,2'],
+    options: { INPUT_CATEGORIES: 'I1;I2', RETURN_TO_SCALE: 'VRS' },
+    // I2 has no weight in T's score, so A is as good a peer as B
+    want: [[`${BELOW_1}A`], ['Peers', 'A', 'B', 'M'], ['DMU'], ['A', '-', 1, '-'], ['B', '-', 1, '-'], ['M', '-', '-', 1], ['T', 0.5, '-', 0.5], ['Peer count', 1, 2, 2]],
+  },
+  {
+    what: 'has no score, because no other DMU makes as much',
+    rows: ['DMU,I1,O1', 'B,1,3', '007,1,4'],
+    options: { RETURN_TO_SCALE: 'VRS', USE_SUPER_EFFICIENCY: 'yes' },
+    want: [['These peers have no score: 007'], ['Peers', 'B', '007'], ['DMU'], ['B', '-', 1], ['007', 'Infeasible'], ['Peer count', 0, 1]],
+  },
+])('the peer count has a column and a note for a peer that $what', async ({ rows, options, want }) => {
+  const input = tableToData(await readDataFile('data.csv', new TextEncoder().encode(rows.join('\n'))));
+  const params = makeParameters({ INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', DEA_FORM: 'env', ORIENTATION: 'input', OUTPUT_FILE: 'out.xlsx', ...options });
+  const outcome = runDea(highs, input.data, params);
+  const sheets = solutionSheets({ outcome, input, params, runDate: RUN_DATE, seconds: 0 });
+  checkSections(sheets, outcome);
+  const sheet = sheets.find((s) => s.name === 'PeerCount')!;
+  const written = [...sheetCells(sheet).values()].map((cells) => [...cells.values()].map((v) => (typeof v === 'number' ? Number(v.toFixed(9)) : v)));
+  expect(written.slice(1)).toEqual(want);
+});
+
 // no reference case has a second phase with super efficiency's note above the
 // Targets headings, or a DMU named like a heading
 test('the heading rows are found below notes, and with DMUs named like them', async () => {
-  const text = ['DMU,I1,O1', 'DMU,1,5', 'Efficient Peers,1,4', 'C,1,6', ''].join('\n');
+  const text = ['DMU,I1,O1', 'DMU,1,5', 'Peers,1,4', 'C,1,6', ''].join('\n');
   const input = tableToData(await readDataFile('data.csv', new TextEncoder().encode(text)));
   const params = makeParameters({
     INPUT_CATEGORIES: 'I1',
@@ -373,6 +407,11 @@ test('the heading rows are found below notes, and with DMUs named like them', as
   checkSections(sheets, outcome);
   const targets = sheets.find((s) => s.name === 'Targets')!;
   for (const s of targets.sections!) expect(s.headingRow).toBe(s.firstRow + 2);
+});
+
+test('text longer than a cell of an xlsx file can hold is cut, as openpyxl does', async () => {
+  const book = await readXlsxFile(await sheetsToXlsx([{ name: 'S', writes: [[0, 0, 'x'.repeat(32768)], [0, 1, 'y'.repeat(32767)]] }]));
+  expect(book[0]!.data[0]!.map((cell) => String(cell).length)).toEqual([32767, 32767]);
 });
 
 test('sheet cells keep the last value written to each cell', () => {

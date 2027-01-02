@@ -2,7 +2,7 @@
 // No DOM: vite.config.ts and the tests use it in Node.
 
 /** The pyDEA commit that the reference files (tests/reference) were made from. Change it when they are made again. */
-export const PYDEA_COMMIT = 'd36c5d293c2963497c64b2e648b433038079fe00';
+export const PYDEA_COMMIT = 'f4657dd393c86cce78594a00ba241aa018d0e1d4';
 
 export interface Build {
   date: string;

@@ -1,6 +1,6 @@
 ﻿
 "output orientation, CRS"
-Efficient Peers,A,B,C,E,F,G,M
+Peers,A,B,C,E,F,G,M
 DMU
 A,1.000000,-,-,-,-,-,-
 B,-,1.000000,-,-,-,-,-
@@ -13,7 +13,7 @@ H,-,-,-,-,-,2.000000,-
 M,-,-,-,-,-,-,1.000000
 Peer count,1.000000,2.000000,1.000000,2.000000,1.000000,2.000000,1.000000
 "output orientation, VRS"
-Efficient Peers,A,B,C,E,F,G,M
+Peers,A,B,C,E,F,G,M
 DMU
 A,1.000000,-,-,-,-,-,-
 B,-,1.000000,-,-,-,-,-

@@ -205,6 +205,24 @@ test('the tabs have plain names, and the models each can show', async () => {
   ]);
 });
 
+test('a peer that scores below 1 has a column of its own and is named in a note', async () => {
+  const { sheets } = await solveCsv(
+    ['DMU,I1,O1', 'A,1,4', 'B,1,3', 'C,1,2'],
+    { INPUT_CATEGORIES: 'I1', OUTPUT_CATEGORIES: 'O1', RETURN_TO_SCALE: 'CRS', USE_SUPER_EFFICIENCY: 'yes' },
+  );
+  const sheet = sheetOf(sheets, 'PeerCount');
+  const table = modelTable(sheet, sheet.sections![0]!);
+  expect(table.notes).toEqual(['These peers score below 1, so they are not examples of best practice: B']);
+  expect(headingTexts(table)).toEqual([['DMU', 'A', 'B']]);
+  expect(texts(table)).toEqual([
+    ['A', '-', '1.333333'],
+    ['B', '0.750000', '-'],
+    ['C', '0.500000', '-'],
+    ['Peer count', '2.000000', '1.000000'],
+  ]);
+  expect(table.statuses).toEqual([]);
+});
+
 test("names that look like labels don't move rows", async () => {
   const names = ['DMU', 'Peer count', 'input orientation, VRS'];
   const { sheets, outcome } = await solveCsv(

@@ -1,15 +1,16 @@
 ﻿
 "input orientation, CRS"
-Efficient Peers,B
+Peers,B
 DMU
 A,5.000000
 B,1.000000
 C,2.000000
 Peer count,3.000000
 "output orientation, CRS"
-Efficient Peers,B
+"These peers score below 1, so they are not examples of best practice: A"
+Peers,A,B
 DMU
-A,1.000000
-B,1.000000
+A,-,1.000000
+B,-,1.000000
 C,0.428571,0.571429
-Peer count,3.000000
+Peer count,1.000000,3.000000

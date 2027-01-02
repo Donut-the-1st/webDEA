@@ -1332,16 +1332,16 @@ $('params-save').addEventListener('click', () => {
   download(state.paramsFile ?? 'parameters.txt', formatParameters(params), MIME.text);
   const lost = unsavableParameters(params);
   // the names of the files are not settings
-  if (lost.every((name) => name === 'DATA_FILE' || name === 'OUTPUT_FILE')) {
-    markOptionsSaved();
-    markChoicesSaved();
-    // Undo keeps them saved, if the paste did not change them
-    if (beforePaste) {
-      const { params, weightTexts, storedTexts } = beforePaste.state;
-      const before = storeTypedLines(params, weightTexts, storedTexts);
-      if (optionsKey(before) === state.savedOptions) beforePaste.state.savedOptions = state.savedOptions;
-      if (choicesKey(before) === state.savedChoices) beforePaste.state.savedChoices = state.savedChoices;
-    }
+  const lostSettings = lost.filter((name) => name !== 'DATA_FILE' && name !== 'OUTPUT_FILE');
+  const isChoice = (name: ParameterName) => (CATEGORY_AND_DATA_PARAMETERS as readonly ParameterName[]).includes(name);
+  if (lostSettings.every(isChoice)) markOptionsSaved();
+  if (!lostSettings.some(isChoice)) markChoicesSaved();
+  // Undo keeps them saved, if the paste did not change them
+  if (beforePaste) {
+    const { params, weightTexts, storedTexts } = beforePaste.state;
+    const before = storeTypedLines(params, weightTexts, storedTexts);
+    if (optionsKey(before) === state.savedOptions) beforePaste.state.savedOptions = state.savedOptions;
+    if (choicesKey(before) === state.savedChoices) beforePaste.state.savedChoices = state.savedChoices;
   }
   if (lost.length) {
     // a value that starts with a space or a tab is read back empty

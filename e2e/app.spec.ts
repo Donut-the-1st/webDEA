@@ -4474,9 +4474,13 @@ test.describe('leaving the page', () => {
   test('parameters that the file can\'t hold do not count as saved', async ({ page }) => {
     await open(page);
     await load(page, 'DMU,Doctors}#1,O1\nA,2,1\nB,4,3\n');
+    await page.locator('input[name="rts"][value="CRS"]').check();
     await roleList(page, 'Doctors}#1').selectOption('Input');
     await saveParameters(page);
     expect(await warns(page)).toBe(true);
+    // the options are in the file, so nothing is left to lose without the choice
+    await roleList(page, 'Doctors}#1').selectOption('Not used');
+    expect(await warns(page)).toBe(false);
   });
 
   test('choices that a corrected file keeps are warned about, unless they were saved before', async ({ page }) => {

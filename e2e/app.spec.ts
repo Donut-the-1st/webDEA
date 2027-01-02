@@ -4402,6 +4402,11 @@ test.describe('leaving the page', () => {
     await expect(page.locator('#paste-message')).toContainText('Pasted');
   }
 
+  async function clearAll(page: Page): Promise<void> {
+    await page.locator('#modify-table').evaluate((menu) => void ((menu as HTMLDetailsElement).open = true));
+    await page.getByRole('button', { name: 'Clear all' }).click();
+  }
+
   async function saveData(page: Page): Promise<void> {
     const downloading = page.waitForEvent('download');
     await page.locator('#data-save-as').click();
@@ -4511,11 +4516,56 @@ test.describe('leaving the page', () => {
     await loadExample(page);
     expect(await warns(page)).toBe(false);
 
-    await page.locator('input[name="rts"][value="CRS"]').check();
+    await roleList(page, 'Doctors').selectOption('Not used');
     expect(await warns(page)).toBe(true);
-    await page.locator('#modify-table > summary').click();
-    await page.getByRole('button', { name: 'Clear all' }).click();
+    await clearAll(page);
     expect(await warns(page)).toBe(false);
+  });
+
+  test('an option that was not saved stays warned about after the data is replaced', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    await open(page);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await load(page, DATA);
+    expect(await warns(page)).toBe(true);
+    await load(page, OTHER);
+    expect(await warns(page)).toBe(true);
+    await loadExample(page);
+    expect(await warns(page)).toBe(true);
+    await pasteTable(page, COPIED);
+    await saveData(page);
+    expect(await warns(page)).toBe(true);
+    await clearAll(page);
+    expect(await warns(page)).toBe(true);
+    // the same options again, or saving them
+    await page.locator('input[name="rts"][value="CRS"]').uncheck();
+    await page.locator('input[name="rts"][value="VRS"]').check();
+    expect(await warns(page)).toBe(false);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await saveParameters(page);
+    await load(page, DATA);
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('choices undone after loading options are not warned about', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await page.getByLabel('Load without data').check();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(true);
+    await roleList(page, 'Staff').selectOption('Not used');
+    await roleList(page, 'Patients').selectOption('Not used');
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('an option that was not saved is still warned about when a paste is undone', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await pasteTable(page, COPIED);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(await warns(page)).toBe(true);
   });
 
   test('loading parameters with their data gives no warning, also when a column is missing', async ({ page }) => {

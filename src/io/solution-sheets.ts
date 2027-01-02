@@ -16,12 +16,13 @@
 import { lpStatusText } from '../core/run.ts';
 import type { DmuOutcome, ModelOutcome, RunOutcome } from '../core/run.ts';
 import { ZERO_TOLERANCE } from '../core/data.ts';
-import { isEfficientScore, UNBOUNDED_SECOND_PHASE_NOTE } from '../core/models.ts';
+import { UNBOUNDED_SECOND_PHASE_NOTE } from '../core/models.ts';
 import { formatFloat } from '../core/pyformat.ts';
 import { isOn, parameterList, PARAMETER_NAMES, pyStrip } from '../core/params.ts';
 import type { Parameters, ReturnsToScale } from '../core/params.ts';
 import type { ModelOrientation } from '../core/models.ts';
 import { missingByDmu } from '../core/missing-values.ts';
+import { nameText } from './read-data.ts';
 import type { InputData, Name } from './read-data.ts';
 
 export type OutputValue = string | number;
@@ -42,7 +43,7 @@ export interface SheetSection {
   phase: 1 | 2;
   /** The model's label. */
   firstRow: number;
-  /** The row that starts with "DMU", or "Efficient Peers" on PeerCount. */
+  /** The row that starts with "DMU", or "Peers" on PeerCount. */
   headingRow: number;
   /** The last row with a value. */
   lastRow: number;
@@ -201,48 +202,43 @@ function peers(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, l
   return { end: row, heading: start + 1 };
 }
 
+/** Above the headings of PeerCount, followed by the names of the peers. */
+const INEFFICIENT_PEERS_NOTE = 'These peers score below 1, so they are not examples of best practice: ';
+// with super efficiency such a peer can be the best there is: no other DMU can take its place
+const PEERS_WITHOUT_SCORE_NOTE = 'These peers have no score: ';
+
 function peerCount(ctx: Context, sheet: Sheet, model: ModelOutcome, start: number, label: string): Written {
   sheet.name = 'PeerCount';
+  /** The peers of each DMU that has a solution, and their lambdas. */
+  const lambdas = model.dmus.map((dmu) => (optimal(dmu) ? new Map(lambdasOf(ctx, dmu).filter(([, value]) => value)) : null));
+  const counts = new Map<number, number>();
+  for (const peers of lambdas) for (const peer of peers?.keys() ?? []) counts.set(peer, (counts.get(peer) ?? 0) + 1);
+  // an efficient DMU has a column even if it is nobody's peer, and a peer has one even if it is not efficient
+  const efficient = (d: number) => lambdas[d] !== null && model.dmus[d]!.efficient;
+  const columns = [...model.dmus.keys()].filter((d) => efficient(d) || counts.has(d));
+
   sheet.write(start, 0, label);
-  sheet.write(start + 1, 0, 'Efficient Peers');
-  let column = 1;
-  const peerColumns = new Map<number, number>();
-  model.dmus.forEach((dmu, d) => {
-    if (optimal(dmu) && dmu.efficient) {
-      peerColumns.set(d, column);
-      sheet.writeName(start + 1, column++, ctx.names[d]!);
-    }
-  });
+  const inefficient = columns.filter((d) => !efficient(d));
+  for (const [note, peers] of [
+    [INEFFICIENT_PEERS_NOTE, inefficient.filter((d) => lambdas[d])],
+    [PEERS_WITHOUT_SCORE_NOTE, inefficient.filter((d) => !lambdas[d])],
+  ] as const) {
+    if (peers.length) sheet.write(++start, 0, note + peers.map((d) => nameText(ctx.names[d]!)).join(', '));
+  }
+
+  sheet.write(start + 1, 0, 'Peers');
+  columns.forEach((d, i) => sheet.writeName(start + 1, i + 1, ctx.names[d]!));
   sheet.write(start + 2, 0, 'DMU');
   let row = start + 3;
-  const counts = new Map<number, number>();
   model.dmus.forEach((dmu, d) => {
     sheet.writeName(row, 0, ctx.names[d]!);
-    if (optimal(dmu)) {
-      column = 1;
-      const lambdas = new Map(lambdasOf(ctx, dmu));
-      model.dmus.forEach((candidate, c) => {
-        if (!optimal(candidate)) return;
-        // Solution.is_efficient(candidate, lambdas of the row's DMU): the
-        // candidate's own lambda is read from the row DMU's lambdas, unless
-        // those are empty, when pyDEA loads the candidate's own
-        let efficient: boolean;
-        if (model.superEfficiency) efficient = candidate.efficiency! >= 1;
-        else if (lambdas.size === 0) efficient = candidate.efficient!;
-        else efficient = isEfficientScore(candidate.efficiency!, lambdas.get(c) ?? 0);
-        if (!efficient) return;
-        const value = lambdas.get(c) ?? 0;
-        if (value) {
-          sheet.write(row, column, value);
-          counts.set(c, (counts.get(c) ?? 0) + 1);
-        } else sheet.write(row, column, '-');
-        column++;
-      });
-    } else sheet.write(row, 1, statusText(dmu));
+    const peers = lambdas[d];
+    if (peers) columns.forEach((peer, i) => sheet.write(row, i + 1, peers.get(peer) ?? '-'));
+    else sheet.write(row, 1, statusText(dmu));
     row++;
   });
   sheet.write(row, 0, 'Peer count');
-  for (const [d, c] of peerColumns) sheet.write(row, c, counts.get(d) ?? 0);
+  columns.forEach((d, i) => sheet.write(row, i + 1, counts.get(d) ?? 0));
   return { end: row, heading: start + 1 };
 }
 

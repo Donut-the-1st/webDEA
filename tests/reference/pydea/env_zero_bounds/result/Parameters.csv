@@ -1,6 +1,6 @@
 ﻿
-Run date and time:,Sat Jan  2 01:36:34 2027
-Calculation time:,0.042569 seconds
+Run date and time:,Sat Jan  2 14:49:28 2027
+Calculation time:,0.047065 seconds
 Parameter name,Value
 DATA_FILE,zero_bounds.csv
 INPUT_CATEGORIES,I1;I2

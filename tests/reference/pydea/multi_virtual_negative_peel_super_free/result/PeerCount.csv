@@ -1,15 +1,17 @@
 ﻿
 "input orientation, CRS"
-Efficient Peers,A
+These peers have no score: C
+Peers,A,C
 DMU
-A,-
+A,-,2.000000
 B,Infeasible
 C,Infeasible
-Peer count,0.000000
+Peer count,0.000000,1.000000
 "input orientation, VRS"
-Efficient Peers
+These peers have no score: A
+Peers,A
 DMU
 A,Unbounded
 B,No valid score: weight restrictions are inconsistent with the data
-C
-Peer count
+C,1.000000
+Peer count,1.000000

@@ -178,7 +178,7 @@ test('editing the table: names, highlighting and usable columns', async ({ page 
   // a number is not a valid category name
   await page.locator('input[data-kind="header"][data-column="0"]').fill('12');
   await expect(page.locator('input[data-kind="header"][data-column="0"]')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.locator('#data-file-name')).toHaveText('File: *');
+  await expect(page.locator('#data-file-name')).toHaveText('File: none (not saved)');
 });
 
 // 60 DMUs, so row 55 is on the second page of 50; one row on each page has no name
@@ -918,7 +918,7 @@ test('missing values: a column with empty cells can be chosen, and both options 
   // the control is a labelled group of radio buttons that works with the keyboard
   await openAdvanced(page);
   const group = page.getByRole('group', { name: 'Missing values' });
-  const leaveOut = group.getByRole('radio', { name: 'Leave DMU out' });
+  const leaveOut = group.getByRole('radio', { name: 'Leave the DMU out' });
   const dummy = group.getByRole('radio', { name: 'Dummy values' });
   await expect(group).toHaveAccessibleDescription(/is not evaluated.*scored without the missing value/);
   await expect(leaveOut).toBeChecked();
@@ -3559,7 +3559,7 @@ test.describe('pasting from Excel', () => {
     expect(await paste(page, corner(page), WARDS_COPIED)).toBe(true);
     await expect(pasted(page)).toContainText('Pasted 4 rows and 4 columns.');
     await expect(pasted(page)).toHaveAttribute('role', 'status');
-    await expect(fileName(page)).toHaveText('File: *');
+    await expect(fileName(page)).toHaveText('File: none (not saved)');
     await expect(corner(page)).toBeFocused();
     expect(await tableTexts(page)).toEqual(WARDS.trim().split('\n').map((line) => line.split(',')));
     expect(asked).toEqual([]);
@@ -3879,7 +3879,7 @@ test.describe('pasting from Excel', () => {
     await paste(page, corner(page), 'DMU\tX\nQ\t1,234\n');
     await dialog(page).getByRole('button', { name: /^Comma/ }).click();
     await expect(cellInput(page, 0, 0)).toHaveValue('1.234');
-    await expect(fileName(page)).toHaveText('File: *');
+    await expect(fileName(page)).toHaveText('File: none (not saved)');
   });
 
   test('a file chosen while the question is open takes its place, and nothing is pasted', async ({ page }) => {
@@ -3916,7 +3916,7 @@ test.describe('pasting from Excel', () => {
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect(headerInput(page, 0)).toHaveValue('Staff');
     await expect(page.locator('#status')).toHaveText('Pasted a table: 3 DMUs.');
-    await expect(fileName(page)).toHaveText('File: *');
+    await expect(fileName(page)).toHaveText('File: none (not saved)');
   });
 
   test('a paste at a heading from a later page shows the first page, where its values are', async ({ page }) => {
@@ -4402,6 +4402,11 @@ test.describe('leaving the page', () => {
     await expect(page.locator('#paste-message')).toContainText('Pasted');
   }
 
+  async function clearAll(page: Page): Promise<void> {
+    await page.locator('#modify-table').evaluate((menu) => void ((menu as HTMLDetailsElement).open = true));
+    await page.getByRole('button', { name: 'Clear all' }).click();
+  }
+
   async function saveData(page: Page): Promise<void> {
     const downloading = page.waitForEvent('download');
     await page.locator('#data-save-as').click();
@@ -4469,9 +4474,13 @@ test.describe('leaving the page', () => {
   test('parameters that the file can\'t hold do not count as saved', async ({ page }) => {
     await open(page);
     await load(page, 'DMU,Doctors}#1,O1\nA,2,1\nB,4,3\n');
+    await page.locator('input[name="rts"][value="CRS"]').check();
     await roleList(page, 'Doctors}#1').selectOption('Input');
     await saveParameters(page);
     expect(await warns(page)).toBe(true);
+    // the options are in the file, so nothing is left to lose without the choice
+    await roleList(page, 'Doctors}#1').selectOption('Not used');
+    expect(await warns(page)).toBe(false);
   });
 
   test('choices that a corrected file keeps are warned about, unless they were saved before', async ({ page }) => {
@@ -4511,11 +4520,56 @@ test.describe('leaving the page', () => {
     await loadExample(page);
     expect(await warns(page)).toBe(false);
 
-    await page.locator('input[name="rts"][value="CRS"]').check();
+    await roleList(page, 'Doctors').selectOption('Not used');
     expect(await warns(page)).toBe(true);
-    await page.locator('#modify-table > summary').click();
-    await page.getByRole('button', { name: 'Clear all' }).click();
+    await clearAll(page);
     expect(await warns(page)).toBe(false);
+  });
+
+  test('an option that was not saved stays warned about after the data is replaced', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    await open(page);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await load(page, DATA);
+    expect(await warns(page)).toBe(true);
+    await load(page, OTHER);
+    expect(await warns(page)).toBe(true);
+    await loadExample(page);
+    expect(await warns(page)).toBe(true);
+    await pasteTable(page, COPIED);
+    await saveData(page);
+    expect(await warns(page)).toBe(true);
+    await clearAll(page);
+    expect(await warns(page)).toBe(true);
+    // the same options again, or saving them
+    await page.locator('input[name="rts"][value="CRS"]').uncheck();
+    await page.locator('input[name="rts"][value="VRS"]').check();
+    expect(await warns(page)).toBe(false);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await saveParameters(page);
+    await load(page, DATA);
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('choices undone after loading options are not warned about', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await choose(page);
+    await page.getByLabel('Load without data').check();
+    await loadParametersFile(page, [OPTIONS], 'options.txt');
+    expect(await warns(page)).toBe(true);
+    await roleList(page, 'Staff').selectOption('Not used');
+    await roleList(page, 'Patients').selectOption('Not used');
+    expect(await warns(page)).toBe(false);
+  });
+
+  test('an option that was not saved is still warned about when a paste is undone', async ({ page }) => {
+    await open(page);
+    await load(page, DATA);
+    await page.locator('input[name="rts"][value="CRS"]').check();
+    await pasteTable(page, COPIED);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(await warns(page)).toBe(true);
   });
 
   test('loading parameters with their data gives no warning, also when a column is missing', async ({ page }) => {
@@ -4707,7 +4761,7 @@ test.describe('a parameters file that names no data file', () => {
     await loadFiles(page, [textFile(LINES.replace('{Staff}', '{Staff;Nurses}'))]);
     await loaded(page);
     await expectChoices(page);
-    await expect(fileName(page)).toHaveText('File: *');
+    await expect(fileName(page)).toHaveText('File: none (not saved)');
     await expect(message(page)).toHaveText(['Warning: The parameters name <Nurses>, which is not in the data.×']);
     // the choices changed, so the paste can't be undone; the data is still not saved
     await expect(page.locator('#paste-message')).toBeEmpty();
@@ -4798,7 +4852,7 @@ test.describe('a parameters file that names no data file', () => {
       await loadFiles(page, files);
       await loaded(page);
       await expect(inputs(page)).toHaveCount(0);
-      await expect(fileName(page)).toHaveText('File: *');
+      await expect(fileName(page)).toHaveText('File: none (not saved)');
       await expect(output(page)).toBeChecked();
       await expect(message(page)).toHaveCount(0);
     }

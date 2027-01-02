@@ -204,7 +204,7 @@
 
       <h2 id="options">Options</h2>
       <p>The options are on the <strong>Parameters</strong> tab, except weight restrictions, which are on the <strong>Weights editor</strong> tab. The <a href="https://araith.github.io/pyDEA/">pyDEA user guide</a> explains the models in more detail, but doesn't cover SBM, NIRS, NDRS or missing values. pyDEA is the program that webDEA is based on.</p>
-      <p id="options-default">If you don't change the options, webDEA uses <strong>VRS: Variable</strong>, <strong>Input: Reduce inputs</strong>, <strong>Radial: Change all inputs or outputs in proportion</strong>, <strong>Envelopment: Compare with peers</strong> and <strong>Leave DMU out</strong>, and none of the others.</p>
+      <p id="options-default">If you don't change the options, webDEA uses <strong>VRS: Variable</strong>, <strong>Input: Reduce inputs</strong>, <strong>Radial: Change all inputs or outputs in proportion</strong>, <strong>Envelopment: Compare with peers</strong> and <strong>Leave the DMU out</strong>, and none of the others.</p>
 
       <h3 id="options-basic">Returns to scale and orientation</h3>
       <p><strong>Returns to scale</strong> sets how size is treated, through what the lambdas of a DMU's peers add up to. You can tick more than one, and compare the scores side by side.</p>
@@ -252,7 +252,7 @@
         <dd>Puts the efficient DMUs in tier 1, takes them away and runs the rest again for tier 2, and so on until every DMU has a tier. It stops early if a DMU has no score.</dd>
         <dt><strong>Missing values</strong></dt>
         <dd>
-          <p><strong>Leave DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
+          <p><strong>Leave the DMU out</strong> leaves out each DMU with an empty cell in a column you use.</p>
           <p><strong>Dummy values: Score it without the missing value</strong> keeps it. A missing input is left out while that DMU is scored, and a missing output counts as 0. Its score is then not fully comparable with the others. A DMU with no value for any input is still left out, and so is one that lacks an input and has 0 for all its others, not counting non-discretionary ones. The same goes for outputs.</p>
           <p>A DMU that lacks an input can't be a peer of one that has it, which can raise the scores of DMUs with no missing values. For an input that a DMU really doesn't have, neither an empty cell nor a 0 is a full answer. With an empty cell, the DMU gets no credit for doing without the input. With a 0, and without weight restrictions or a multiplier tolerance above 0, only DMUs that also have a 0 can be its peers, so it can score 1 whatever its other values are.</p>
         </dd>
@@ -386,7 +386,6 @@
       <ul>
         <li>A new run replaces the results of the last one.</li>
         <li>Loading an example, or data with none of the columns you chose, clears your choices of columns and your weight restrictions.</li>
-        <li>Options that you changed before you loaded an example or other data may not count as unsaved.</li>
       </ul>
 
       <h3 id="saving-limits">Limits</h3>

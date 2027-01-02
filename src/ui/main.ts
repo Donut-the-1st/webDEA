@@ -390,8 +390,9 @@ function updateHeadingWarning(): void {
 }
 
 function renderFileName(): void {
-  const name = state.dataFile?.name ?? '';
-  $('data-file-name').textContent = name || state.dataModified ? `File: ${name}${state.dataModified ? '*' : ''}` : 'File: none (type data into the table, or load a file)';
+  const name = state.dataFile?.name;
+  const none = state.dataModified ? 'none (not saved)' : 'none (type data into the table, or load a file)';
+  $('data-file-name').textContent = `File: ${name ? `${name}${state.dataModified ? '*' : ''}` : none}`;
 }
 
 /** The warning about restrictions that the last saved parameters file has and a run can't use: the next save replaces it. */

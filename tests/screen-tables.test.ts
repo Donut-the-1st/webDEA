@@ -334,7 +334,7 @@ test('an original value or a target is never noise, however small', () => {
 
 test('the meanings of the status words', () => {
   expect(STATUS_MEANINGS['Infeasible']).toBe('No score exists for this DMU with these settings.');
-  expect(STATUS_MEANINGS['Unbounded']).toBe('The score has no limit with these settings, so there is none to show.');
+  expect(STATUS_MEANINGS['Unbounded']).toBe('The model has no finite best solution with these settings, so there is no score to show.');
   for (const status of ['notSolved', 'error', 'unknown', 'infeasibleOrUnbounded', 'negativeScore'] as const) {
     expect(STATUS_MEANINGS[lpStatusText(status)]).toBe('The solver could not find a score for this DMU.');
   }

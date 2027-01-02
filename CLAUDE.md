@@ -169,6 +169,7 @@ pyDEA is MIT licensed (© 2016 Andrea Raith, Fariza Fauzi, Olga Perederieieva). 
 - For bugs, find the root cause with evidence before fixing: reproduce the problem, measure it, recompute values. Don't settle on the first plausible hypothesis.
 - Use subagents for broad read-only work, such as mapping pyDEA's code, searching, reviewing by area, or researching libraries. Verify their findings yourself before relying on them. Make the edits in the main session, especially when several items touch the same files.
 - Keep to the agreed scope. List other bugs or improvements you notice as optional extras, and don't fold them in silently.
+- When research uses outside sources (papers, manuals, other programs' code), add each one to the user's Zotero library when applicable: the collection `pyDEA`, with `zotero-cli`. Check first that it isn't there, and check its details (authors, title, DOI) against the source. Leave out sources that were found but not opened.
 - Plans should name the files to change, the risks, and how each change will be verified. Don't include time estimates.
 - Start each session in plan mode.
 

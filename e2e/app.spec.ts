@@ -918,7 +918,7 @@ test('missing values: a column with empty cells can be chosen, and both options 
   // the control is a labelled group of radio buttons that works with the keyboard
   await openAdvanced(page);
   const group = page.getByRole('group', { name: 'Missing values' });
-  const leaveOut = group.getByRole('radio', { name: 'Leave DMU out' });
+  const leaveOut = group.getByRole('radio', { name: 'Leave the DMU out' });
   const dummy = group.getByRole('radio', { name: 'Dummy values' });
   await expect(group).toHaveAccessibleDescription(/is not evaluated.*scored without the missing value/);
   await expect(leaveOut).toBeChecked();
